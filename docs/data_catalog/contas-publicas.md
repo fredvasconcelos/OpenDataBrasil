@@ -82,3 +82,27 @@ de todos os dicionários de benefícios, servidores, sanções ou outros temas d
 Na perspectiva de recursos transferidos, o painel usa os valores da lente A. Área, tipo de transferência, território e período são cruzados pela API sobre a Gold; a classificação da transferência não comprova a área de execução posterior pelo ente. A tabela de recebedores acompanha os mesmos filtros. Não se somam as lentes A/B/C.
 
 O valor e o percentual aplicado pelo estado ou município **ainda não estão disponíveis**. Os cartões com “—” não indicam aplicação zero. Siconfi/MSC e Transferegov são caminhos candidatos para uma integração futura, não fontes já incorporadas. É necessário comprovar a correspondência e a cobertura antes de dividir a execução pelo total transferido; execução de um subconjunto não comprova execução do universo inteiro. Ver [ADR-0042](../adr/0042-navegacao-e-contexto-das-contas.md).
+
+
+## Conferir a composição do montante por fonte
+
+A lente A permite `group_by=value_source` em `/api/v1/contas/table`, com os mesmos
+parâmetros `geography_key`, `periods` e `filter` das outras consultas. Exemplo:
+`?lens=A&geography_key=municipio:2506301&periods=2025&group_by=value_source`.
+O portal constrói esse link usando os filtros efetivos, inclusive área e meses
+publicados, e mostra a composição ao lado das notas e da proveniência.
+
+`provenance.source_components` informa código da fonte, nome, valor numérico,
+`value_exact` decimal textual, referências oficiais, condições de licença e instruções.
+Os componentes cobrem todo o recorte, independente da página da tabela. Nas outras
+consultas a lista vazia significa composição não solicitada, nunca complemento zero.
+Os valores vêm da `fact_federal_transfer` fixada no release; nada é somado no navegador.
+Os rótulos `cgu` e `tesouro_fpm` distinguem registro original e complemento, conforme
+ADR-0038. O complemento não é o FPM inteiro do Tesouro e não pode ser somado novamente.
+
+A consulta oficial da CGU e os arquivos do Tesouro podem ter sido revisados depois
+da captura. Os links externos abrem os mecanismos oficiais, sem garantir a aplicação
+automática dos filtros. Conferir códigos oficiais, meses e classificações. O recurso
+FPM utiliza COD_MUN/SIAFI, não o código IBGE da API do portal. Consultas atuais não
+substituem os bytes usados no release. Diagnósticos nacionais mensais permanecem
+rotulados como nacionais, sem atribuir suas cifras a um município selecionado.

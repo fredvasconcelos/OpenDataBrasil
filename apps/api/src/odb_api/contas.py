@@ -33,6 +33,7 @@ from odb_api.contas_schemas import (
     ContasRankingOut,
     ContasSearchOut,
     ContasSeriesOut,
+    ContasSourceOut,
     ContasTableOut,
     ContasTableRowOut,
     ExecutionRowOut,
@@ -100,6 +101,41 @@ LENS_NOTES = {
         "individualizado permanecem separados; não são rateados entre localidades.",
     ],
 }
+TRANSFER_SOURCES: dict[str, dict[str, str]] = {
+    "cgu": {
+        "label": "CGU — recursos transferidos",
+        "reference_url": "https://portaldatransparencia.gov.br/transferencias/consulta",
+        "download_url": "https://portaldatransparencia.gov.br/download-de-dados/transferencias",
+        "license": "Dados abertos CGU; atribuição obrigatória",
+        "instructions": "Na consulta de Recursos transferidos, selecione o período, o território "
+        "do favorecido e os mesmos filtros de área. Para reprodução por arquivo, baixe cada "
+        "mês da seleção e filtre os códigos oficiais do município e da função. "
+        "Some VALOR TRANSFERIDO, preservando negativos e linhas repetidas legítimas. "
+        "Este componente contém somente os registros CGU do release, sem o complemento STN.",
+    },
+    "tesouro_fpm": {
+        "label": "Tesouro Nacional — complemento do FPM",
+        "reference_url": "https://www.tesourotransparente.gov.br/ckan/dataset/"
+        "transferencias-obrigatorias-da-uniao-por-municipio",
+        "download_url": "https://www.tesourotransparente.gov.br/ckan/dataset/"
+        "3b5a779d-78f5-4602-a6b7-23ece6d60f27/resource/"
+        "d69ff32a-6681-4114-81f0-233bb6b17f58/download/fpm-por-municipio.csv",
+        "license": "ODbL 1.0; atribuição ao Tesouro Nacional e compartilhamento pela mesma licença",
+        "instructions": "No recurso FPM por município, selecione COD_MUN (código SIAFI, "
+        "não IBGE), ano e meses. O componente é somente a diferença Tesouro menos FPM "
+        "registrado na CGU, ação 0045, nos meses complementados do release; não é o FPM "
+        "inteiro do Tesouro. A conferência usa agg_fpm_reconciliation fixada no release. "
+        "O valor é líquido da retenção do FUNDEB. O complemento conserva os atributos "
+        "da linha de referência do FPM conforme o método documentado.",
+    },
+}
+SOURCE_COMPARISON_NOTE = (
+    "Total do recorte = registros da CGU + complemento do FPM pelo Tesouro, quando presente. "
+    "Não somar o FPM inteiro do Tesouro à CGU: isso duplicaria a parcela já registrada. "
+    "As fontes podem revisar arquivos e consultas após a captura. Diferença com a consulta "
+    "atual deve ser reconciliada; o complemento não explica automaticamente toda divergência."
+)
+
 NOTES = [
     "As lentes não se somam: cada uma responde uma pergunta diferente.",
     "Valores nominais, sem correção pela inflação.",
@@ -111,6 +147,7 @@ HOMONYM_NOTE = (
 
 # Dimensão → rótulo (a ordem é a da interface).
 DIMENSION_LABELS = {
+    "value_source": "Fonte do montante",
     "transfer_type": "Tipo de transferência",
     "function": "Função",
     "subfunction": "Subfunção",
@@ -148,6 +185,7 @@ class _Column:
 # r favorecido).
 _TABLE_COLUMNS: Mapping[str, Mapping[str, _Column]] = {
     "A": {
+        "value_source": _Column("f.value_source", "f.value_source"),
         "transfer_type": _Column("f.transfer_type", "f.transfer_type"),
         "function": _Column("a.function_code", "a.function_name", ("a",)),
         "subfunction": _Column("a.subfunction_code", "a.subfunction_name", ("a",)),
@@ -786,6 +824,33 @@ class ContasService:
         used = [*tables.values()]
         if group_by in ("recipient", "territory"):
             used.append("dim_recipient" if group_by == "recipient" else "dim_geography")
+        provenance = self._provenance(ctx, lens, months, used)
+        if lens == "A" and group_by == "value_source":
+            # A composição cobre o recorte inteiro, independente da página solicitada.
+            components = self._rows(ctx, named, tables, params)
+            provenance = provenance.model_copy(
+                update={
+                    "source_components": [
+                        ContasSourceOut(
+                            source_id=str(r["key"]),
+                            value=_float(r["value"]),
+                            value_exact=str(r["value"]),
+                            periods=list(r["source_periods"]),
+                            **TRANSFER_SOURCES.get(
+                                str(r["key"]),
+                                {
+                                    "label": str(r["key"]),
+                                    "instructions": (
+                                        "Fonte sem referência cadastrada; conferir a linhagem."
+                                    ),
+                                },
+                            ),
+                        )
+                        for r in sorted(components, key=lambda item: str(item["key"]))
+                    ],
+                }
+            )
+            notes.append(SOURCE_COMPARISON_NOTE)
         return ContasTableOut(
             lens=lens,  # type: ignore[arg-type]
             geography_key=geography_key,
@@ -800,7 +865,7 @@ class ContasService:
             page_value=sum(r.value for r in out),
             rows=out,
             notes=notes,
-            provenance=self._provenance(ctx, lens, months, used),
+            provenance=provenance,
         )
 
     def _table_rows(
@@ -867,7 +932,13 @@ class ContasService:
                 )
                 for r in rows
             ]
-        labels = CLASS_LABELS if group_by == "recipient_class" else {}
+        labels = (
+            CLASS_LABELS
+            if group_by == "recipient_class"
+            else {k: v["label"] for k, v in TRANSFER_SOURCES.items()}
+            if group_by == "value_source"
+            else {}
+        )
         return [
             ContasTableRowOut(
                 key=str(r["key"]),
@@ -1190,8 +1261,13 @@ def _table_sql(
         name, table, on = _JOINS[alias]
         tables[name] = table
         join_sql += f" LEFT JOIN {{{{{name}}}}} {name} ON {on}"
+    source_periods = (
+        ", list_sort(list(DISTINCT f.period)) AS source_periods"
+        if lens == "A" and group_by == "value_source"
+        else ""
+    )
     grouped = (
-        f"SELECT {key_sql} AS key, {label_sql} AS label, sum(f.value) AS value "
+        f"SELECT {key_sql} AS key, {label_sql} AS label, sum(f.value) AS value{source_periods} "
         f"FROM {{{{f}}}} f{join_sql} WHERE {' AND '.join(where)} GROUP BY 1"
     )
     named = grouped

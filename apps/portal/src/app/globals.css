@@ -2004,3 +2004,14 @@ a.kpi-link:hover { text-decoration: underline; }
   .contas-execution-table th:first-child { width: calc(var(--odbr-control-h) * 3); max-width: calc(var(--odbr-control-h) * 3); }
   .contas-execution-table th:first-child .text-btn { white-space: normal; text-align: left; }
 }
+
+/* DS 2.24.0 — composição por fonte: rótulos quebram para manter o valor visível no celular. */
+.data-table.contas-source-table th:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1600px) and (min-height: 851px) {
+  .contas-dashboard .contas-grid:has(.contas-source-table) {
+    grid-template-rows: auto auto minmax(min-content, 1.2fr) minmax(min-content, 1fr) auto;
+  }
+}

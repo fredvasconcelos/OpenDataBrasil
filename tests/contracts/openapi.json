@@ -5593,6 +5593,14 @@
             },
             "type": "array",
             "title": "Period Notes"
+          },
+          "source_components": {
+            "items": {
+              "$ref": "#/components/schemas/ContasSourceOut"
+            },
+            "type": "array",
+            "title": "Source Components",
+            "description": "Composição do recorte da tabela quando group_by=value_source, lente A. Valores do release fixado; ausência da lista não significa complemento zero."
           }
         },
         "type": "object",
@@ -5755,6 +5763,81 @@
         ],
         "title": "ContasSeriesOut",
         "description": "Série mensal ou anual (ADR-0034, decisão 2)."
+      },
+      "ContasSourceOut": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "value_exact": {
+            "type": "string",
+            "title": "Value Exact"
+          },
+          "periods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
+          "reference_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Url"
+          },
+          "download_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Url"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "label",
+          "value",
+          "value_exact",
+          "periods",
+          "instructions"
+        ],
+        "title": "ContasSourceOut",
+        "description": "Componente monetário do recorte consultado, com referência e método de conferência."
       },
       "ContasTableOut": {
         "properties": {

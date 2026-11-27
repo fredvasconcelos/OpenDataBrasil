@@ -994,6 +994,11 @@ export interface components {
             partial: boolean;
             /** Period Notes */
             period_notes?: components["schemas"]["PeriodStatusOut"][];
+            /**
+             * Source Components
+             * @description Composição do recorte da tabela quando group_by=value_source, lente A. Valores do release fixado; ausência da lista não significa complemento zero.
+             */
+            source_components?: components["schemas"]["ContasSourceOut"][];
         };
         /**
          * ContasRankingOut
@@ -1057,6 +1062,30 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["SeriesLineOut"][];
             provenance: components["schemas"]["ContasProvenance"];
+        };
+        /**
+         * ContasSourceOut
+         * @description Componente monetário do recorte consultado, com referência e método de conferência.
+         */
+        ContasSourceOut: {
+            /** Source Id */
+            source_id: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: number;
+            /** Value Exact */
+            value_exact: string;
+            /** Periods */
+            periods: string[];
+            /** Reference Url */
+            reference_url?: string | null;
+            /** Download Url */
+            download_url?: string | null;
+            /** License */
+            license?: string | null;
+            /** Instructions */
+            instructions: string;
         };
         /**
          * ContasTableOut

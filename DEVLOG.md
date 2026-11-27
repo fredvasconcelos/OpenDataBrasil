@@ -1,5 +1,12 @@
 # Dev Log — novidades do Open Data Brasil
 
+
+## 27/11/2026 — Composição dos repasses por fonte — validada localmente
+
+- Notas passam a distinguir os registros da CGU do complemento do FPM pelo Tesouro no recorte selecionado.
+- Referências explicam como conferir os valores nas fontes e consultar sua composição pela API do portal.
+- Validada localmente; ainda não disponível na beta.
+
 A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.

@@ -936,6 +936,24 @@
       "aboutSection": "Sobre {label}",
       "searchCount": "{count, plural, one {# favorecido encontrado} other {# favorecidos encontrados}}",
       "filterLimit": "Limite de dez recortes. Remova um filtro para incluir outra dimensão."
+    },
+    "sources": {
+      "title": "De onde vem este montante",
+      "componentMonths": "Meses com registros deste componente",
+      "allAreas": "Todas as áreas",
+      "source": "Componente do montante",
+      "value": "Valor no recorte",
+      "total": "Total do recorte",
+      "unavailable": "Composição por fonte indisponível nesta versão da API. Isso não significa complemento zero.",
+      "explanation": "O total reúne registros da CGU e, quando houver, somente o complemento do FPM pelo Tesouro Nacional. A composição acima usa o território, o período e a área selecionados.",
+      "consult": "Como conferir nas fontes e na API",
+      "scope": "As referências oficiais abrem a consulta ou o arquivo da fonte. Selecione os mesmos meses, território e área exibidos acima; os links externos não aplicam esses filtros automaticamente. Os registros e seus complementos pertencem ao release indicado. Arquivos oficiais podem ter sido revisados depois da captura.",
+      "official": "Abrir consulta ou catálogo oficial",
+      "download": "Abrir dados oficiais para download",
+      "newTab": "(abre em nova aba)",
+      "api": "Consultar composição deste recorte na API do portal (JSON)",
+      "apiNote": "O link de API é construído com os meses efetivamente publicados, território e filtros deste recorte. A resposta informa os valores exatos de cada fonte, notas e versões utilizadas. Ela consulta o release servido no momento da abertura; confira se seu identificador coincide com o exibido neste painel.",
+      "periodScope": "Diagnóstico nacional do mês, sem filtro territorial ou de área:"
     }
   }
 }
