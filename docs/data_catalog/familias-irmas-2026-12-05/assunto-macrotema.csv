@@ -1,0 +1,205 @@
+assunto_sidra,macrotema_proposto,tabelas
+Abate de animais,agro,14
+Agricultura Familiar,agro,4
+Agroindústria rural,agro,13
+Características dos estabelecimentos agropecuários,agro,230
+Características dos produtores agropecuários,agro,113
+Couro,agro,5
+Extração vegetal,agro,13
+Floricultura,agro,10
+Horticultura,agro,20
+Lavouras temporárias,agro,19
+Leite,agro,9
+Movimentação financeira,agro,30
+Ovos de galinha,agro,4
+Pecuária,agro,121
+Pessoal ocupado,agro,25
+Produção de pescado marítima e continental,agro,2
+Produção vegetal,agro,27
+Silvicultura,agro,19
+Terras em uso agrossilvipastoril,agro,4
+Uso de agrotóxicos,agro,4
+Uso de fertilizantes,agro,3
+Valores monetários na agropecuária,agro,27
+Balança comercial,comercio,2
+Comércio,comercio,27
+Construção civil,construcao,38
+Aquisição,consumo,5
+Comportamento alimentar,consumo,1
+Consumo alimentar,consumo,1
+Despesa,consumo,23
+Fome zero e agricultura sustentável,consumo,10
+Segurança alimentar,consumo,38
+Consumo de energia per capita,contas,1
+Contas Nacionais e Regionais,contas,5
+Energia limpa e acessível,contas,5
+Grau de endividamento,contas,1
+Intensidade energética,contas,1
+Parcerias e meios de implementação,contas,5
+Participação de fontes renováveis na oferta de energia,contas,2
+Produto Interno Bruto per capita,contas,2
+Taxa de investimento,contas,3
+Adequação de moradia,domicilios,1
+Características do domicílio,domicilios,49
+Domicílios,domicilios,97
+Famílias,domicilios,47
+Responsável pelo domicílio/família,domicilios,6
+Educação,educacao,105
+Educação de qualidade,educacao,2
+Escolaridade,educacao,2
+Frequência escolar,educacao,3
+Instrução e Educação,educacao,14
+Taxa de alfabetização,educacao,2
+Taxa de escolarização,educacao,2
+Empresas,empresas,9
+Empresas e outras organizações,empresas,1
+Entidades sem fins lucrativos,empresas,8
+Fundações e Associações sem fins lucrativos,empresas,8
+Gastos com Pesquisa e Desenvolvimento - P D,empresas,1
+Organizações da Sociedade Civil,empresas,1
+Unidades locais,empresas,8
+Agenda 21 Local,gestao,5
+Articulações interinstitucionais,gestao,2
+Existência de conselhos municipais,gestao,1
+Geral,gestao,165
+Informações básicas municipais,gestao,1
+Patrimônio cultural,gestao,1
+Indústria,industria,47
+"Indústria, inovação e infraestrutura",industria,7
+Biodiversidade,meio_ambiente,3
+Cidades e comunidades sustentáveis,meio_ambiente,4
+Comitês de Bacias Hidrográficas,meio_ambiente,1
+Desenvolvimento sustentável,meio_ambiente,3
+Desertificação e arenização,meio_ambiente,1
+Emissões de origem antrópica dos gases associados ao efeito estufa,meio_ambiente,3
+Espécies extintas e ameaçadas de extinção,meio_ambiente,10
+Espécies invasoras,meio_ambiente,3
+Gasto público com proteção ao meio ambiente,meio_ambiente,1
+Meio ambiente,meio_ambiente,5
+Queimadas e incêndios florestais,meio_ambiente,1
+Rejeitos radioativos: geração e armazenamento,meio_ambiente,1
+"Tráfico, criação e comércio de animais silvestres",meio_ambiente,8
+Vida na água,meio_ambiente,3
+Vida terrestre,meio_ambiente,4
+Vida útil das reservas minerais,meio_ambiente,1
+Áreas protegidas,meio_ambiente,10
+Características da pessoa,populacao,2
+Características gerais da população,populacao,6
+Características gerais dos indígenas,populacao,14
+Cor ou raça,populacao,6
+Emigração,populacao,2
+Esperança de vida ao nascer,populacao,2
+Etnia,populacao,2
+Fecundidade,populacao,7
+Língua falada,populacao,1
+Migração,populacao,1
+Migração e deslocamento,populacao,18
+Mortalidade,populacao,3
+Nupcialidade,populacao,1
+Nupcialidade e fecundidade,populacao,4
+Pessoas,populacao,30
+População e terras indígenas,populacao,3
+População residente em áreas costeiras,populacao,1
+Razão de dependência,populacao,1
+Registro civil,populacao,1
+Registro de nascimento,populacao,2
+Religião,populacao,2
+Taxa de crescimento da população,populacao,1
+Taxa de fecundidade,populacao,2
+Taxa de mortalidade infantil,populacao,2
+Terras indígenas,populacao,7
+Território,populacao,7
+Índice de Preços ao Produtor,precos,2
+Índices de preços,precos,6
+Casamentos,registro_civil,12
+Divórcios,registro_civil,20
+Nascidos vivos,registro_civil,15
+Separações,registro_civil,20
+Óbitos,registro_civil,10
+Abastecimento de água,saneamento,55
+Coleta seletiva de lixo,saneamento,2
+Destinação final do lixo,saneamento,1
+Doenças relacionadas ao saneamento ambiental inadequado,saneamento,1
+Esgotamento sanitário,saneamento,32
+Gestão municipal de saneamento básico,saneamento,24
+Limpeza urbana e Coleta de lixo,saneamento,2
+Manejo de resíduos sólidos,saneamento,45
+Manejo de águas pluviais,saneamento,7
+Tratamento de esgoto,saneamento,1
+Água potável e saneamento,saneamento,14
+Acidentes,saude,96
+Alimentação,saude,76
+Antropometria,saude,13
+Atenção primária à saúde,saude,41
+Atividade física,saude,47
+Boa saúde e bem-estar,saude,9
+Características do domicílio e serviços domiciliares de saúde,saude,14
+Características do trabalho e apoio social,saude,52
+Cobertura de plano de saúde,saude,91
+Coeficiente de mortalidade por homicídios ou por acidentes de transporte,saude,1
+Covid-19,saude,26
+Crianças com menos de 2 anos,saude,28
+Deficiência,saude,290
+Doenças crônicas,saude,305
+Doenças transmissíveis,saude,15
+Higiene e saúde bucal,saude,36
+Idosos,saude,87
+Incidência de AIDS,saude,1
+Oferta de serviços básicos de saúde,saude,1
+Paternidade e pré-natal do parceiro,saude,42
+Percepção do estado de saúde,saude,49
+Prevalência de desnutrição total,saude,1
+Pré-natal,saude,105
+Saúde,saude,14
+Saúde da mulher,saude,102
+Tabagismo,saude,92
+Uso de serviço de saúde,saude,151
+Uso de álcool,saude,31
+Vida sexual,saude,27
+Violência,saude,133
+Furto e roubo,seguranca,20
+"Paz, justiça e instituições eficazes",seguranca,10
+Sensação de segurança,seguranca,24
+Alojamento e/ou alimentação,servicos,21
+Atividades imobiliárias,servicos,14
+Correio e/ou telecomunicações,servicos,14
+Empresarial não-financeiro,servicos,2
+Hospedagem,servicos,11
+Informática,servicos,13
+Outras atividades de serviços,servicos,5
+Publicidade,servicos,5
+Receitas,servicos,2
+Serviços,servicos,3
+Serviços audiovisuais,servicos,2
+Serviços empresariais não-financeiros,servicos,2
+Serviços prestados às empresas,servicos,1
+Tecnologia da Informação,servicos,5
+Transportes,servicos,20
+Turismo,servicos,45
+Acesso a serviços de telefonia,tecnologia,2
+Acesso à internet,tecnologia,3
+Internet,tecnologia,152
+Tecnologia de informação e comunicação,tecnologia,175
+Características adicionais do mercado de trabalho,trabalho,34
+Erradicação da pobreza,trabalho,30
+Igualdade de gênero,trabalho,13
+Igualdade Étnico-Racial,trabalho,1
+Mercado de trabalho,trabalho,47
+Mulheres em trabalhos formais,trabalho,1
+Outras formas de trabalho,trabalho,67
+População desocupada,trabalho,1
+Programas Sociais do Governo,trabalho,13
+Redução das desigualdades,trabalho,6
+Rendimento,trabalho,73
+Rendimento de todas as fontes,trabalho,46
+Rendimento domiciliar per capita,trabalho,2
+Rendimento familiar per capita,trabalho,1
+Rendimento médio mensal,trabalho,8
+Teletrabalho,trabalho,45
+Trabalho,trabalho,47
+Trabalho de crianças e adolescentes,trabalho,80
+Trabalho decente e crescimento econômico,trabalho,21
+Trabalho e rendimento,trabalho,40
+Trabalho infantil,trabalho,22
+Trabalho por meio de plataformas digitais,trabalho,79
+Índice de Gini da distribuição do rendimento,trabalho,3

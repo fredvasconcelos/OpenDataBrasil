@@ -1,0 +1,93 @@
+unidade_publicada,kpis_no_release,exemplo_kpi,tipo,fator,unidade_base_singular,unidade_base_plural,abreviar,observacao
+%,3273,sidra_t1034_v2332,proporção,,,,nunca,
+Mil pessoas,2615,sidra_t5644_v6330,quantidade,1000,pessoa,pessoas,sim,
+Mil Reais,2019,sidra_t74_v215,moeda,1000,R$,R$,sim,
+Unidades,1830,sidra_t1092_v151,quantidade,1,unidade,unidades,sim,
+Pessoas,674,sidra_t156_v134,quantidade,1,pessoa,pessoas,sim,
+Reais,426,sidra_t3263_v847,moeda,1,R$,R$,sim,Pode ser total ou média; a média raramente passa de 10 mil
+Mil unidades,182,sidra_t391_v96,quantidade,1000,unidade,unidades,sim,
+Hectares,181,sidra_t1034_v2331,quantidade,1,hectare,hectares,sim,
+Cabeças,167,sidra_t19_v33,quantidade,1,cabeça,cabeças,sim,
+Índice,59,sidra_t155_v95,índice ou escala,,,,nunca,
+Anos,58,sidra_t7126_v3593,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: média ou duração
+Salários mínimos,58,sidra_t874_v2125,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: média ou duração
+Mil domicílios,46,sidra_t880_v800,quantidade,1000,domicílio,domicílios,sim,
+Ponto percentual,42,sidra_t6469_v9163,proporção,,,,nunca,
+Milhões de Reais,39,sidra_t5606_v6293,moeda,1000000,R$,R$,sim,
+Horas,36,sidra_t6371_v8186,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: média ou duração
+Quilogramas,34,sidra_t20_v34,quantidade,1,quilograma,quilogramas,sim,
+Mil litros,33,sidra_t932_v2071,quantidade,1000,litro,litros,sim,
+Número-índice,31,sidra_t2296_v49,índice ou escala,,,,nunca,
+Toneladas,31,sidra_t100_v60,quantidade,1,tonelada,toneladas,sim,
+Proporção (%),29,sidra_t10207_v13494,proporção,,,,nunca,
+Quilômetros quadrados,18,sidra_t1104_v2023,quantidade,1,km²,km²,sim,
+Domicílios,16,sidra_t9922_v381,quantidade,1,domicílio,domicílios,sim,
+Milhões de toneladas,16,sidra_t8904_v12660,quantidade,1000000,tonelada,toneladas,sim,
+Espécies,14,sidra_t1123_v2450,quantidade,1,espécie,espécies,sim,
+Metros cúbicos,13,sidra_t858_v2032,quantidade,1,metro cúbico,metros cúbicos,sim,
+Mil dúzias,11,sidra_t941_v2262,quantidade,1000,dúzia,dúzias,sim,
+Toneladas por dia,10,sidra_t1158_v1219,quantidade,1,tonelada por dia,toneladas por dia,sim,
+Quilogramas por Hectare,9,sidra_t768_v2395,razão entre grandezas,,,,nunca,
+Óbitos,8,sidra_t8191_v11725,quantidade,1,óbito,óbitos,sim,
+Milhões de Dólares,7,sidra_t9465_v14191,moeda,1000000,US$,US$,sim,
+Centímetros,6,sidra_t8472_v12380,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: percentil da altura
+Litros,6,sidra_t488_v193,quantidade,1,litro,litros,sim,
+Milímetros de mercúrio,6,sidra_t8498_v12430,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: percentil da pressão arterial
+Quilômetros,6,sidra_t2238_v1165,quantidade,1,quilômetro,quilômetros,sim,
+Mil cabeças,5,sidra_t939_v2104,quantidade,1000,cabeça,cabeças,sim,
+Reais por hora,5,sidra_t6582_v8828,razão entre grandezas,,,,nunca,
+Óbitos por 100 mil habitantes,5,sidra_t8191_v9737,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
+Mil metros cúbicos,4,sidra_t1201_v2524,quantidade,1000,metro cúbico,metros cúbicos,sim,
+Razão,4,sidra_t5799_v6533,índice ou escala,,,,nunca,
+Casos por 100 mil,3,sidra_t8414_v12381,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
+Dúzias,3,sidra_t997_v2281,quantidade,1,dúzia,dúzias,sim,
+Mil dólares FOB,3,sidra_t5945_v2153,moeda,1000,US$ FOB,US$ FOB,sim,
+Mil árvores,3,sidra_t814_v1978,quantidade,1000,árvore,árvores,sim,
+Milhões de dólares FOB,3,sidra_t900_v2153,moeda,1000000,US$ FOB,US$ FOB,sim,
+Número de pessoas,3,sidra_t4277_v93,quantidade,1,pessoa,pessoas,sim,
+Dólares,2,sidra_t1143_v2476,moeda,1,US$,US$,sim,
+Mil toneladas equivalentes de petróleo,2,sidra_t901_v2155,quantidade,1000,tonelada equivalente de petróleo,toneladas equivalentes de petróleo,sim,
+Milhões de barris,2,sidra_t1201_v2523,quantidade,1000000,barril,barris,sim,
+Nenhuma,2,sidra_t10512_v14014,categoria codificada,,,,nunca,Categoria de cobertura (10512); o valor é um código
+Pontos,2,sidra_t8752_v12734,índice ou escala,,,,nunca,
+Pontuação,2,sidra_t10347_v13577,índice ou escala,,,,nunca,
+Porcentagem,2,sidra_t4277_v11754,proporção,,,,nunca,
+Terajoules,2,sidra_t903_v2159,quantidade,1,TJ,TJ,sim,Prefixo do SI mantido
+Toneladas de potencial de destruição da camada de ozônio,2,sidra_t891_v2140,quantidade,1,tonelada PDO,toneladas PDO,sim,
+Unidades por 100 mil habitantes,2,sidra_t1230_v2608,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
+‰,2,sidra_t1175_v1940,proporção,,,,nunca,
+10¹² Bq,1,sidra_t1207_v2547,quantidade,1,10¹² Bq,10¹² Bq,sim,Notação da fonte mantida
+Absoluto,1,sidra_t10947_v14397,quantidade,1,cargo,cargos,sim,"Única tabela (10947): total de cargos; o rótulo da fonte é ""Absoluto"""
+Casos por 100 mil habitantes,1,sidra_t6697_v9733,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
+Cruzeiros,1,sidra_t159_v94,moeda,1,Cr$,Cr$,sim,"Moeda histórica, sem conversão"
+Cômodos,1,sidra_t157_v99,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: número médio de cômodos
+Filhos,1,sidra_t3727_v2493,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: taxa de fecundidade
+GT CO2 eq,1,sidra_t8454_v12341,quantidade,1,GT CO2 eq,GT CO2 eq,sim,Prefixo mantido
+Gigagrama de gás carbônico equivalente,1,sidra_t602_v2698,quantidade,1,Gg CO2 eq,Gg CO2 eq,sim,Prefixo do SI mantido
+Gigajoules,1,sidra_t901_v2156,quantidade,1,GJ,GJ,sim,Prefixo do SI mantido
+Gigajoules por habitante,1,sidra_t901_v2157,razão entre grandezas,,,,nunca,
+Habitante por quilômetro quadrado,1,sidra_t1298_v614,razão entre grandezas,,,,nunca,
+Habitantes,1,sidra_t901_v606,quantidade,1,habitante,habitantes,sim,
+Hectômetros cúbicos,1,sidra_t9687_v10509,quantidade,1,hm³,hm³,sim,Prefixo do SI mantido; só o número é abreviado
+Litro por segundo,1,sidra_t1777_v728,quantidade,1,litro por segundo,litros por segundo,sim,
+Litros de álcool puro per capita,1,sidra_t5878_v7068,razão entre grandezas,,,,nunca,
+Metros,1,sidra_t1829_v770,quantidade,1,metro,metros,sim,"Extensão total (1829), não é média"
+Mil hectares,1,sidra_t1165_v2496,quantidade,1000,hectare,hectares,sim,
+Mil metros cúbicos por ano,1,sidra_t1201_v2528,quantidade,1000,metro cúbico por ano,metros cúbicos por ano,sim,
+Mil toneladas,1,sidra_t1107_v2437,quantidade,1000,tonelada,toneladas,sim,
+Milhões de barris por ano,1,sidra_t1201_v2527,quantidade,1000000,barril por ano,barris por ano,sim,
+Milhões de dólares e a preços constantes (2023),1,sidra_t10348_v13579,moeda,1000000,US$ de 2023,US$ de 2023,sim,Preços constantes: o ano fica no rótulo
+Percentil,1,sidra_t9602_v13028,índice ou escala,,,,nunca,
+Quilograma de gás carbônico equivalente por dólares PPC,1,sidra_t6795_v9792,razão entre grandezas,,,,nunca,
+Reais (2010),1,sidra_t6587_v9313,moeda,1,R$ de 2010,R$ de 2010,sim,Preços constantes: o ano fica no rótulo
+Reais por litro,1,sidra_t1086_v2522,razão entre grandezas,,,,nunca,
+Reais por metro cúbico,1,sidra_t6968_v10564,razão entre grandezas,,,,nunca,
+Tonelada Equivalente de Petróleo/Mil US$ PIB PPC (2021),1,sidra_t6593_v9338,razão entre grandezas,,,,nunca,
+Toneladas de ingrediente ativo,1,sidra_t773_v2400,quantidade,1,tonelada de ingrediente ativo,toneladas de ingrediente ativo,sim,
+Toneladas equivalentes de petróleo/mil Reais,1,sidra_t902_v2158,razão entre grandezas,,,,nunca,
+Toneladas por Dólares (2020),1,sidra_t10756_v14202,razão entre grandezas,,,,nunca,
+Toneladas por habitante,1,sidra_t10756_v14201,razão entre grandezas,,,,nunca,
+Toneladas por hectare,1,sidra_t9774_v9455,razão entre grandezas,,,,nunca,
+Watts,1,sidra_t7283_v10527,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: capacidade per capita
+Óbitos por 100 mil nascidos vivos,1,sidra_t6694_v9730,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
+Óbitos por mil nascidos vivos,1,sidra_t6695_v9731,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
