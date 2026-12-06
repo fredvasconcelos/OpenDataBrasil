@@ -37,7 +37,8 @@ export default async function Home() {
         counts={shell?.counts ?? null}
         contador={shell?.contador ?? null}
         releaseId={shell?.release_id ?? null}
-        mainThemes={shell?.macrothemes?.length ?? null}
+        // Sem o agrupamento em temas principais (lista vazia), o fluxo usa os temas do catálogo.
+        mainThemes={shell?.macrothemes?.length || null}
         metrics={
           metrics && metrics.views > 0
             ? { views: metrics.views, countries: metrics.countries, since: metrics.collection_started_at, origins }
