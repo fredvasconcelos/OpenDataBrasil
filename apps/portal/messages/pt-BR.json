@@ -1216,5 +1216,22 @@
     "siop-dados-abertos": "Dados abertos do SIOP",
     "tesouro-dados-abertos": "Dados abertos do Tesouro Transparente",
     "tesouro-odbl": "ODbL 1.0, Tesouro Transparente"
+  },
+  "summary": {
+    "title": "Resumo de {name}",
+    "published": "valor publicado: {value}",
+    "position": "Posição",
+    "rank": "{position} de {total}",
+    "rankOrder": "do maior para o menor valor do mapa",
+    "share": "Participação",
+    "shareNote": "na soma dos {total} territórios do mapa, calculada pelo portal"
+  },
+  "citation": {
+    "copy": "Copiar citação",
+    "copyIndicator": "Copiar citação do indicador",
+    "copied": "Citação copiada",
+    "failed": "Não foi possível copiar. Selecione o texto:",
+    "datum": "{territory}, {period}: {value} {unit}.",
+    "text": "{institution}. {label}, {table}. Open Data Brasil, versão dos dados {release}. Acesso em {date}. Disponível em: {url}"
   }
 }

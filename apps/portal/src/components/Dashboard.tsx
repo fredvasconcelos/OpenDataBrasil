@@ -16,9 +16,10 @@ import { SeasonChart } from "@/components/SeasonChart";
 import { SeasonalChart } from "@/components/SeasonalChart";
 import { SeriesChart } from "@/components/SeriesChart";
 import { Sidebar } from "@/components/Sidebar";
+import { TerritorySummary } from "@/components/TerritorySummary";
 import { api, ApiRequestError } from "@/lib/api";
 import { isConverted, unitDisplay } from "@/lib/displayUnits";
-import { formatPeriod, formatValue, indexTitle, legendTitleKey, unitShort } from "@/lib/format";
+import { formatPeriod, indexTitle, legendTitleKey, unitShort } from "@/lib/format";
 import {
   resolveKpiId,
   defaultGeography,
@@ -628,7 +629,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
       />
       </div>
       <main className="main">
-        <div className="dash-grid" data-view={view}>
+        <div className="dash-grid" data-view={view} data-picked={selectedValue && values.data ? "true" : undefined}>
           <div className="area-maphead">
             <div className="page-title">
               <p className="crumb">
@@ -741,26 +742,30 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
             )}
           </section>
 
-          {selectedValue ? (
-            <div className="area-picked" aria-live="polite">
-              <div>
-                <strong>{selectedValue.name}</strong>
-                <span>
-                  {formatValue(selectedValue.value, selectedValue.status)} {unitShort(kpi.unit)}
-                </span>
-              </div>
+          {selectedValue && values.data ? (
+            // Cartão-resumo do território (canvas do painel, proposta 1): em todas as larguras.
+            <TerritorySummary
+              kpi={kpi}
+              picked={selectedValue}
+              values={values.data.values}
+              measure={values.data.measure}
+              measureLabel={values.data.measure_label}
+              periodLabel={periodLabel}
+              valueDisplay={valueDisplay}
+              releaseId={nav.release_id}
+            >
               {ladder.includes(levelOf(selectedValue.geography_key)) && nextLevel(ladder, levelOf(selectedValue.geography_key)) ? (
                 <button type="button" onClick={() => drill(selectedValue.geography_key, "click")}>
                   {selectedValue.geography_key.startsWith("uf:") ? t("dashboard.focus.municipalities", { state: selectedValue.name }) : t("dashboard.mobile.zoomIn")}
                 </button>
               ) : null}
-              <button type="button" onClick={() => setView("chart")}>
+              <button type="button" className="mobile-only" onClick={() => setView("chart")}>
                 {t("dashboard.mobile.seeSeries")}
               </button>
-              <button type="button" onClick={() => setView("table")}>
+              <button type="button" className="mobile-only" onClick={() => setView("table")}>
                 {t("dashboard.mobile.seeTable")}
               </button>
-            </div>
+            </TerritorySummary>
           ) : null}
 
 

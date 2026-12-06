@@ -994,7 +994,7 @@ mark { background: #FFE58A; color: #071D41; border-radius: 3px; padding: 0 1px; 
    ===================================================================== */
 .header-desktop, .sheet-host { display: contents; }
 .menu-btn, .drawer, .drawer-backdrop, .sheet-head, .sheet-backdrop,
-.area-views, .area-picked, .mobile-bar, .hint-touch { display: none; }
+.area-views, .mobile-bar, .hint-touch { display: none; }
 
 @media (hover: none) and (pointer: coarse) {
   .hint-mouse { display: none; }
@@ -1062,16 +1062,7 @@ mark { background: #FFE58A; color: #071D41; border-radius: 3px; padding: 0 1px; 
   .dash-grid[data-view="chart"] :is(.area-map, .area-picked, .area-table),
   .dash-grid[data-view="table"] :is(.area-map, .area-picked, .area-chart) { display: none; }
 
-  /* Cartão do território tocado no mapa */
-  .area-picked {
-    grid-area: picked; display: flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2);
-    padding: 0.875rem 1rem; background: var(--odbr-bg-surface); border: 1px solid var(--odbr-border);
-    border-left: 0.25rem solid var(--odbr-primary); border-radius: var(--odbr-radius-md);
-  }
-  .area-picked > div { display: flex; flex-direction: column; flex: 1 1 100%; }
-  .area-picked strong { font-size: var(--odbr-scale-up-01); font-weight: 900; }
-  .area-picked span { font-size: var(--odbr-scale-up-02); font-weight: 900; color: var(--odbr-text-active); }
-  .area-picked button { min-height: 2.75rem; }
+  /* Cartão-resumo do território: estilo no fim do arquivo (canvas do painel). */
 
   /* Barra inferior: Indicadores e Filtros */
   .mobile-bar {
@@ -2325,3 +2316,74 @@ a.kpi-link:hover { text-decoration: underline; }
 .subtheme-head:focus-visible { outline: var(--odbr-focus-ring); outline-offset: 2px; }
 .subtheme-title { flex: 1; font-size: var(--odbr-scale-up-01); font-weight: 800; }
 .subtheme-block > .theme-panel-cols { padding-bottom: var(--odbr-space-4); }
+
+/* =====================================================================
+   Canvas de layout do painel (06/12/2026), propostas 1 e 3:
+   cartão-resumo do território selecionado e selo de proveniência.
+   ===================================================================== */
+.area-picked {
+  grid-area: picked; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--odbr-space-3) var(--odbr-space-6);
+  padding: var(--odbr-space-4) var(--odbr-space-5); background: var(--odbr-bg-surface);
+  border: 1px solid var(--odbr-border); border-top: 3px solid var(--odbr-map-selected); border-radius: 0.75rem;
+}
+.picked-main, .picked-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.picked-main { flex: 1 1 14rem; }
+.picked-main strong { font-size: var(--odbr-fs-card-title); font-weight: 800; color: var(--odbr-text); }
+.picked-value { font-size: var(--odbr-scale-up-03); font-weight: 900; line-height: 1.1; color: var(--odbr-text); font-variant-numeric: tabular-nums; }
+.picked-noun { font-size: var(--odbr-fs-ui); font-weight: 700; color: var(--odbr-text-muted); }
+.picked-label { font-size: var(--odbr-fs-caption); font-weight: 800; color: var(--odbr-text-muted); }
+.picked-number { font-size: var(--odbr-scale-up-02); font-weight: 900; line-height: 1.15; color: var(--odbr-text); font-variant-numeric: tabular-nums; }
+.picked-sub { font-size: var(--odbr-fs-caption); font-weight: 600; color: var(--odbr-text-muted); }
+.picked-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2); margin-left: auto; align-self: center; }
+@media (min-width: 992px) {
+  .area-picked .mobile-only { display: none; }
+}
+/* Celular: os fatos dividem a linha e os botões ganham a altura de toque. */
+@media (max-width: 991px) {
+  .area-picked { padding: 0.875rem 1rem; gap: var(--odbr-space-3) var(--odbr-space-4); }
+  .area-picked .picked-main { flex-basis: 100%; }
+  .area-picked .picked-fact { flex: 1 1 8rem; }
+  .area-picked .picked-actions { margin-left: 0; flex-basis: 100%; }
+  .area-picked button { min-height: var(--odbr-control-touch-h); }
+}
+/* Com território selecionado, o cartão entra na grade: abaixo do mapa (992–1599 px) ou
+   acima do gráfico, na coluna dos dados (tela cheia). Sem seleção, a grade não muda. */
+@media (min-width: 992px) and (max-width: 1599px) {
+  .dash-grid[data-picked] {
+    grid-template-areas: "maphead maphead" "map map" "picked picked" "datahead datahead" "chart table" "meta meta";
+  }
+}
+@media (min-width: 1600px) {
+  .dash-grid[data-picked] {
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    grid-template-areas: "maphead datahead" "map picked" "map chart" "map table" "meta meta";
+  }
+  .area-picked { padding: var(--odbr-space-3) var(--odbr-space-4); gap: var(--odbr-space-2) var(--odbr-space-5); }
+}
+
+/* Copiar citação: o retorno aparece ao lado; sem área de transferência, o texto para selecionar. */
+.copy-citation { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2); }
+.copy-citation button.primary { min-height: var(--odbr-control-compact-h); border-radius: var(--odbr-radius-pill); font-weight: 800; }
+.copy-citation-status { font-size: var(--odbr-fs-caption); font-weight: 800; color: var(--odbr-success); }
+.copy-citation-fallback { flex-basis: 100%; max-width: 40rem; margin: 0; font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text-body); }
+.copy-citation-text {
+  display: block; margin-top: 0.25rem; padding: 0.5rem 0.625rem; border-radius: var(--odbr-radius-sm);
+  background: var(--odbr-bg-subtle); font-weight: 500; overflow-wrap: anywhere; user-select: all;
+}
+
+/* Selo de proveniência: fonte, licença e versão dos dados como itens rotulados. */
+.meta-seal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2) var(--odbr-space-6); }
+.seal-item { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.seal-source { flex: 0 1 auto; }
+.seal-label { font-size: var(--odbr-fs-caption); font-weight: 800; color: var(--odbr-text-muted); }
+.seal-value { font-weight: 700; color: var(--odbr-text-body); overflow-wrap: anywhere; }
+.meta-seal .copy-citation { margin-left: auto; }
+/* Abaixo da tela cheia, o cartão da ficha não usa a grade de duas colunas de .meta (Sobre os
+   dados): o selo ocupa a largura toda e "Sobre este indicador" vem abaixo dele. */
+@media (max-width: 1599px) {
+  .area-meta .meta { display: block; }
+  .area-meta .meta-more { margin-top: var(--odbr-space-3); }
+}
+@media (min-width: 1600px) {
+  .area-meta .meta-seal { flex: 1 1 auto; }
+}

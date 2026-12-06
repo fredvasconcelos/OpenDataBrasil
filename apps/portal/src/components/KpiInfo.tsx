@@ -8,8 +8,10 @@ import { allSourceTables, tablesInUse } from "@/lib/source-tables";
 import type { Kpi } from "@/lib/types";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { formatPeriod } from "@/lib/format";
+import { CopyCitation } from "@/components/CopyCitation";
 import { License } from "@/components/License";
 import { RULE_VERSION, unitDisplay } from "@/lib/displayUnits";
+import { accessDate, sourceTableText } from "@/lib/summary";
 
 // Metadados visíveis do indicador (§19.4). Design System ODBr:
 // - a linha da fonte (fonte, tabela, link oficial, licença, release) fica sempre visível;
@@ -34,6 +36,7 @@ export function KpiInfo({
   dimensions?: string[];
 }) {
   const t = useTranslations("meta");
+  const tc = useTranslations("citation");
   // ADR-0047: escala de exibição da unidade (D7, nota junto da fonte; D8.1, seção da ficha).
   const display = unitDisplay(kpi.unit);
   const more = useRef<HTMLDetailsElement>(null);
@@ -63,57 +66,81 @@ export function KpiInfo({
       <h2 id="meta-title" className="sr-only">
         {t("title")}
       </h2>
-      <p className="meta-source">
-        <strong>{t("source")}:</strong> {kpi.source.institution ?? "IBGE"} ·{" "}
-        {inUse.length > 1 ? (
-          <>
-            {/* Detalhe de tabela-irmã ativo: as tabelas em uso, cada uma com o link oficial. */}
-            {sidra ? t("tablesSidra") : t("tablesOther")}{" "}
-            {inUse.map((tb, i) => (
-              <span key={tb.id}>
-                {i > 0 ? (i === inUse.length - 1 ? ` ${t("and")} ` : ", ") : null}
-                {tb.url ? (
-                  <a href={tb.url} target="_blank" rel="noreferrer" title={t("officialTable", { table: tb.id })}>
-                    {tb.id}
-                  </a>
-                ) : (
-                  tb.id
-                )}{" "}
-                ({tb.role.join(", ")})
-              </span>
-            ))}
-            , {t("variable", { variable: kpi.source.source_variable_id })}
-          </>
-        ) : (
-          <>
-            {/* SIDRA: "Tabela SIDRA N"; outras fontes (ex.: Sinesp VDE): o identificador da tabela. */}
-            {t(sidra ? "table" : "tableOther", {
-              table: kpi.source.source_table_id,
-              variable: kpi.source.source_variable_id,
-            })}
-            {kpi.source.reference_url ? (
+      {/* Selo de proveniência (canvas do painel, proposta 3): fonte, licença e versão dos
+          dados como itens rotulados, com "Copiar citação" ao lado. */}
+      <div className="meta-source meta-seal">
+        <div className="seal-item seal-source">
+          <span className="seal-label">{t("source")}</span>
+          <span className="seal-value">
+            {kpi.source.institution ?? "IBGE"} ·{" "}
+            {inUse.length > 1 ? (
               <>
-                {" · "}
-                <a href={kpi.source.reference_url} target="_blank" rel="noreferrer">
-                  {t("official")}
-                </a>
+                {/* Detalhe de tabela-irmã ativo: as tabelas em uso, cada uma com o link oficial. */}
+                {sidra ? t("tablesSidra") : t("tablesOther")}{" "}
+                {inUse.map((tb, i) => (
+                  <span key={tb.id}>
+                    {i > 0 ? (i === inUse.length - 1 ? ` ${t("and")} ` : ", ") : null}
+                    {tb.url ? (
+                      <a href={tb.url} target="_blank" rel="noreferrer" title={t("officialTable", { table: tb.id })}>
+                        {tb.id}
+                      </a>
+                    ) : (
+                      tb.id
+                    )}{" "}
+                    ({tb.role.join(", ")})
+                  </span>
+                ))}
+                , {t("variable", { variable: kpi.source.source_variable_id })}
               </>
-            ) : null}
-            {all.length > 1 ? (
+            ) : (
               <>
-                {" · "}
-                <button type="button" className="link-btn" aria-controls="tabelas-origem" onClick={openTables}>
-                  {t("moreTables", { count: all.length })}
-                </button>
+                {/* SIDRA: "Tabela SIDRA N"; outras fontes (ex.: Sinesp VDE): o identificador da tabela. */}
+                {t(sidra ? "table" : "tableOther", {
+                  table: kpi.source.source_table_id,
+                  variable: kpi.source.source_variable_id,
+                })}
+                {kpi.source.reference_url ? (
+                  <>
+                    {" · "}
+                    <a href={kpi.source.reference_url} target="_blank" rel="noreferrer">
+                      {t("official")}
+                    </a>
+                  </>
+                ) : null}
+                {all.length > 1 ? (
+                  <>
+                    {" · "}
+                    <button type="button" className="link-btn" aria-controls="tabelas-origem" onClick={openTables}>
+                      {t("moreTables", { count: all.length })}
+                    </button>
+                  </>
+                ) : null}
               </>
-            ) : null}
-          </>
-        )}
-        {" · "}
-        {t("license")} <License id={kpi.source.license_id} />
-        {" · "}
-        {t("release")} <code>{releaseId.slice(0, 8)}</code>
-      </p>
+            )}
+          </span>
+        </div>
+        <div className="seal-item">
+          <span className="seal-label">{t("license")}</span>
+          <span className="seal-value"><License id={kpi.source.license_id} /></span>
+        </div>
+        <div className="seal-item">
+          <span className="seal-label">{t("release")}</span>
+          <span className="seal-value"><code>{releaseId.slice(0, 8)}</code></span>
+        </div>
+        <CopyCitation
+          indicator
+          build={(url) =>
+            tc("text", {
+              institution: kpi.source.institution ?? "IBGE",
+              label: kpi.label,
+              table: sourceTableText(kpi.source),
+              release: releaseId.slice(0, 8),
+              date: accessDate(),
+              url,
+            })
+          }
+        />
+      </div>
       {display && display.factor !== 1 ? (
         <p className="meta-source small muted">{t("display.note", { unit: kpi.unit.toLowerCase() })}</p>
       ) : null}

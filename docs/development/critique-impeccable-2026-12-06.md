@@ -158,3 +158,21 @@ a422cd33.
    "Copiar citação".
 4. Entre 1.280 e 1.599 px, o arranjo de tela cheia com o mapa menor.
 5. A linha de proveniência como selo do painel.
+
+### Canvas e decisão (06/12/2026)
+
+O canvas de propostas (artefato privado do mantenedor) mostrou a tela atual, as ideias 1 e 3
+juntas, a 2, as ideias 4 e 5 juntas e uma versão para celular. O mantenedor aprovou começar
+pelo que reforça a confiança no dado e mexe pouco na estrutura:
+
+- **Feito: cartão-resumo do território** (`TerritorySummary`): valor na escala da ADR-0047 com
+  o valor publicado, posição entre os territórios do mapa (empates dividem a posição) e
+  participação na soma do mapa só quando a soma vale (indicador aditivo, medida em total, todos
+  os valores válidos e não negativos; `lib/summary.ts`). "Copiar citação" leva o dado, a
+  fonte, a tabela, a versão dos dados, a data de acesso e o link. A variação entre períodos
+  ficou de fora.
+- **Feito: selo de proveniência** na ficha do indicador: Fonte, Licença e Versão dos dados
+  rotuladas, com "Copiar citação do indicador". Sem "conferido com a fonte": a API ainda não
+  informa a data da conferência.
+- **Pendentes:** ranking no lugar da série com um só período (1), campo único com trilha (2) e
+  tela cheia entre 1.280 e 1.599 px (4).
