@@ -91,3 +91,5 @@ Toneladas por hectare,1,sidra_t9774_v9455,razão entre grandezas,,,,nunca,
 Watts,1,sidra_t7283_v10527,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: capacidade per capita
 Óbitos por 100 mil nascidos vivos,1,sidra_t6694_v9730,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
 Óbitos por mil nascidos vivos,1,sidra_t6695_v9731,taxa,,,,nunca,"""mil"" é o denominador da taxa, não um multiplicador"
+Ocorrências,1,sinesp_roubo_veiculo,quantidade,1,ocorrência,ocorrências,sim,Sinesp (MJSP); revisão de 06/12/2026 para o release beta f1b77232
+Vítimas,5,sinesp_homicidio_doloso,quantidade,1,vítima,vítimas,sim,Sinesp (MJSP); revisão de 06/12/2026 para o release beta f1b77232

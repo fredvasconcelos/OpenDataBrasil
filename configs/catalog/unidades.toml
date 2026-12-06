@@ -4,7 +4,7 @@
 # Só a exibição usa esta tabela: dados, API e exportações ficam como a fonte (D1).
 versao = 1
 regra = "exibicao-valores/1"
-origem_sha256 = "e7fb245b88e76bd6a237df9f7cc2fd3b0d1bf91c307adf3b4da2391bd258f7c3"
+origem_sha256 = "748a50a2282532e81f4485a57142adcee3a782cbee1b12456e3305ab556e0ddd"
 
 [[unidades]]
 publicada = "%"
@@ -651,3 +651,21 @@ publicada = "Óbitos por mil nascidos vivos"
 tipo = "taxa"
 abreviar = false
 observacao = "\"mil\" é o denominador da taxa, não um multiplicador"
+
+[[unidades]]
+publicada = "Ocorrências"
+tipo = "quantidade"
+fator = 1
+singular = "ocorrência"
+plural = "ocorrências"
+abreviar = true
+observacao = "Sinesp (MJSP); revisão de 06/12/2026 para o release beta f1b77232"
+
+[[unidades]]
+publicada = "Vítimas"
+tipo = "quantidade"
+fator = 1
+singular = "vítima"
+plural = "vítimas"
+abreviar = true
+observacao = "Sinesp (MJSP); revisão de 06/12/2026 para o release beta f1b77232"

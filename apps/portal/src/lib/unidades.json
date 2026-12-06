@@ -318,6 +318,18 @@
       "fator": 1,
       "singular": "tonelada de ingrediente ativo",
       "plural": "toneladas de ingrediente ativo"
+    },
+    "Ocorrências": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "ocorrência",
+      "plural": "ocorrências"
+    },
+    "Vítimas": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "vítima",
+      "plural": "vítimas"
     }
   }
 }
