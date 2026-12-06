@@ -19,6 +19,11 @@
   --odbr-green-600: #168821;
   --odbr-green-400: #2DB34A;
 
+  /* Texto sobre o fundo marinho (rodapé, faixas da Início), igual nos dois temas.
+     Formaliza os valores que o rodapé já usava (ADR-0049; DS 2.25.0). */
+  --odbr-on-navy: #FFFFFF;
+  --odbr-on-navy-muted: #C5D4EB;
+
   /* Logo (as letras mudam de tom no dark) */
   --odbr-logo-o: #1351B4;
   --odbr-logo-d: #F2B600;
@@ -56,6 +61,8 @@
   --odbr-border: #DDE3EC;
   --odbr-border-control: #C5D0DE;
   --odbr-border-strong: #9AA6B8;
+  /* DS 2.25: trilho do interruptor desligado (no escuro, border-strong é igual ao primary). */
+  --odbr-switch-off: #9AA6B8;
   --odbr-divider: #EEF1F5;
 
   /* Feedback */
@@ -170,12 +177,17 @@
   /* Larguras de contêiner ficam em px (DS 2.17): a escala compacta das telas largas
      reduz texto e controles, não a área útil da página. */
   --odbr-content-wide: 1600px;
+  /* DS 2.25: largura útil comum das páginas de conteúdo (Estatísticas, Sobre, Apoie, Roadmap,
+     Linha do tempo, Colaboradores, favorecido), centrada, e a margem lateral delas. */
+  --odbr-content-page: 1360px;
+  --odbr-page-pad: clamp(20px, 4vw, 48px);
   /* Foco (DS 2.18, padrão gov.br): tracejado de 4 px, sem escalar com a página. */
   --odbr-focus-ring: 4px dashed var(--odbr-focus);
   --odbr-control-h: 2.5rem;
   --odbr-control-compact-h: 2rem;
   --odbr-control-touch-h: 2.75rem;
-  --odbr-content-reading: 72ch;
+  /* DS 2.25: 60ch dá cerca de 75 caracteres reais na Nunito (72ch davam 92). */
+  --odbr-content-reading: 60ch;
   --odbr-header-h: 4rem;
   --odbr-stripe-h: 0.25rem;
   --odbr-sidebar-w: 16.25rem;
@@ -210,6 +222,7 @@
   --odbr-border: #234476;
   --odbr-border-control: #2A4A80;
   --odbr-border-strong: #5992ED;
+  --odbr-switch-off: #3A4A63;
   --odbr-divider: #1B3A6B;
   --odbr-success: #2DB34A;
   --odbr-success-bg: #0F3A24;
@@ -287,6 +300,7 @@
     --odbr-border: #234476;
     --odbr-border-control: #2A4A80;
     --odbr-border-strong: #5992ED;
+    --odbr-switch-off: #3A4A63;
     --odbr-divider: #1B3A6B;
     --odbr-success: #2DB34A;
     --odbr-success-bg: #0F3A24;

@@ -25,6 +25,7 @@ from typing import Any
 import polars as pl
 
 from odb_api.dictionaries import DictionaryEntryOut
+from odb_api.display_units import EXPORT_FIELDS, RULE_TEXT, RULE_VERSION, UNCHANGED, export_block
 from odb_api.export_workbook import WorkbookLimitError, render_workbook
 from odb_api.kpis import Observation
 from odb_api.schemas import ExportFormat, Provenance, TableVersionOut
@@ -147,6 +148,7 @@ def metadata(
     documentation: DictionaryEntryOut | None = None,
     blocks: Sequence[Mapping[str, Any]] = (),
     columns: Mapping[str, Any] | None = None,
+    display: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Metadados que acompanham a exportação."""
     generated = datetime.now(UTC).isoformat()
@@ -181,8 +183,27 @@ def metadata(
             "universo": "Recorte exportado",
             "limites": "Sem nova regra de agregação",
             "lacunas": None,
-        }
+        },
+        {
+            "method_id": RULE_VERSION,
+            "tipo": "exibicao_portal",
+            "definicao": "Escala da unidade e abreviação dos valores na tela (ADR-0047)",
+            "metodo": RULE_TEXT,
+            "universo": "Tooltips, mapa e legenda, gráfico e tabela do portal",
+            "limites": UNCHANGED,
+            "lacunas": None,
+        },
     ]
+    dictionary.extend(
+        {
+            "campo": key,
+            "tipo": "metadado",
+            "definicao": text,
+            "codigo": None,
+            "fonte": "Open Data Brasil — exibição dos valores (ADR-0047)",
+        }
+        for key, text in EXPORT_FIELDS.items()
+    )
     if documentation:
         sources.extend(
             {
@@ -242,10 +263,12 @@ def metadata(
             "generator_url": "https://opendatabrasil.org",
             "generator_role": "geracao_do_arquivo",
             "generator_version": "1.0.0",
-            "schema_version": "odb-export/1.0.0",
+            # 1.1.0 (ADR-0047, D8.3): bloco ``exibicao``, mudança só aditiva.
+            "schema_version": "odb-export/1.1.0",
             "generated_at": generated,
         },
         "kpi": dict(kpi),
+        "exibicao": export_block(str(indicator.get("unit") or ""), display),
         "indicador": {
             k: indicator.get(k)
             for k in (

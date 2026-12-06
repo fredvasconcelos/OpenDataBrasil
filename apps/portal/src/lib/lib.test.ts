@@ -176,7 +176,7 @@ describe("state", () => {
     periods,
     levels,
     map_levels: levels.filter((l) => l !== "terra_indigena"),
-    dimensions: dims.map((d) => ({ classification_id: d, label: d, full_label: d, partition_id: d, total_category_key: `${d}:0`, categories: [], levels: [] as string[], source_table_ids: [] as string[] })),
+    dimensions: dims.map((d) => ({ classification_id: d, sum_categories: true, label: d, full_label: d, partition_id: d, total_category_key: `${d}:0`, categories: [], levels: [] as string[], source_table_ids: [] as string[] })),
     exclusive_dimensions: false,
     crossed: [],
     crossed_levels: [],
@@ -512,4 +512,19 @@ describe("periodQuery (ADR-0026)", () => {
     expect(writeState(s)).toContain("acumular=1");
     expect(canAccumulate({ ...flow, time_aggregation: "mean" } as Kpi)).toBe(false);
   });
+});
+
+
+it("preserva divisões nativas na URL e mantém o mapa no Total quando não pode somar", async () => {
+  const { dimensionCategories, normalizeCategories, mapCategories } = await import("./state");
+  const dimension = {
+    classification_id: "c12762", sum_categories: false,
+    categories: [{ category_key: "c12762:B", name: "B", parent_category_key: "c12762:total" }],
+    explorable_categories: [{ category_key: "c12762:05", name: "05", parent_category_key: "c12762:B" }],
+  } as Parameters<typeof dimensionCategories>[0];
+  const kpi = { dimensions: [dimension] } as Parameters<typeof mapCategories>[0];
+  expect(dimensionCategories(dimension).map((c) => c.category_key)).toEqual(["c12762:B", "c12762:05"]);
+  expect(normalizeCategories(kpi, ["c12762"], ["c12762:B", "c12762:05"])).toEqual(["c12762:B", "c12762:05"]);
+  expect(mapCategories(kpi, ["c12762:B", "c12762:05"])).toEqual([]);
+  expect(mapCategories(kpi, ["c12762:05"])).toEqual(["c12762:05"]);
 });

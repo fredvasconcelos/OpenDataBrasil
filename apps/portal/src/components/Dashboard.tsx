@@ -1,5 +1,7 @@
 "use client";
 
+import { mapCategories } from "@/lib/state";
+
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +17,7 @@ import { SeasonalChart } from "@/components/SeasonalChart";
 import { SeriesChart } from "@/components/SeriesChart";
 import { Sidebar } from "@/components/Sidebar";
 import { api, ApiRequestError } from "@/lib/api";
+import { isConverted, unitDisplay } from "@/lib/displayUnits";
 import { formatPeriod, formatValue, indexTitle, legendTitleKey, unitShort } from "@/lib/format";
 import {
   resolveKpiId,
@@ -40,6 +43,7 @@ import type {
 } from "@/lib/types";
 import { KpiCache } from "@/lib/kpiCache";
 import { useAsync } from "@/lib/useAsync";
+import { useCatalogIndex } from "@/lib/useCatalog";
 import { COARSE_QUERY, MOBILE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import {
   levelOf,
@@ -72,7 +76,7 @@ function Failure({ error, onRetry }: { error: Error; onRetry: () => void }) {
 
 /**
  * Layout inicial da tabela (DS 2.18). Até dois detalhes ficam nas colunas, sob o Período.
- * Com três ou mais, o de mais categorias desce para as linhas, ao lado do Território:
+ * Com três ou mais, os maiores detalhes descem para as linhas, ao lado do Território:
  * Cor ou raça × Sexo × Idade nas colunas dava 6 × 3 × 22 = 396 colunas.
  */
 export function defaultPivotLayout(
@@ -81,11 +85,31 @@ export function defaultPivotLayout(
 ): { rows: string[]; cols: string[] } {
   if (dims.length < 3) return { rows: ["territorio"], cols: ["periodo", ...dims] };
   const size = (id: string) => catalog.find((d) => d.classification_id === id)?.categories?.length ?? 0;
-  const largest = dims.reduce((a, b) => (size(b) > size(a) ? b : a));
-  return { rows: ["territorio", largest], cols: ["periodo", ...dims.filter((d) => d !== largest)].slice(0, 3) };
+  // Mantém até dois detalhes nas colunas sem descartar o quarto, quinto ou sexto.
+  // A ordem escolhida permanece dentro de cada eixo; só a posição muda.
+  const rowDims = new Set([...dims].sort((a, b) => size(b) - size(a)).slice(0, dims.length - 2));
+  return {
+    rows: ["territorio", ...dims.filter((d) => rowDims.has(d))],
+    cols: ["periodo", ...dims.filter((d) => !rowDims.has(d))],
+  };
 }
 
-export function Dashboard({ index, initialKpi }: { index: PortalIndex; initialKpi: Kpi | null }) {
+/**
+ * Catálogo em camadas (ADR-0046, E1): o HTML leva só o release e o indicador inicial; o
+ * índice da barra lateral é montado no navegador a partir da L1, em cache pelo release.
+ */
+export function Dashboard({ releaseId, initialKpi }: { releaseId: string | null; initialKpi: Kpi | null }) {
+  const t = useTranslations("dashboard");
+  const [retry, setRetry] = useState(0);
+  const index = useCatalogIndex(releaseId, retry);
+  if (index.data) return <IndexedDashboard index={index.data} initialKpi={initialKpi} />;
+  if (index.error || !releaseId) {
+    return <div className="page"><Failure error={index.error ?? new Error("release")} onRetry={() => setRetry((n) => n + 1)} /></div>;
+  }
+  return <p className="page" role="status">{t("loading")}</p>;
+}
+
+function IndexedDashboard({ index, initialKpi }: { index: PortalIndex; initialKpi: Kpi | null }) {
   const t = useTranslations("dashboard");
   const router = useRouter();
   const params = useSearchParams();
@@ -208,7 +232,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
             within: focus,
             grain: pq.map.grain,
             correction: state.correction,
-            categories: state.categories,
+            categories: mapCategories(kpi, state.categories),
             periods: pq.map.periods,
             accumulate: pq.map.accumulate,
           })
@@ -501,6 +525,13 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
   const selectedValue =
     state.geography !== home ? values.data?.values.find((v) => v.geography_key === state.geography) : undefined;
   const legendKey = legendTitleKey(kpi.unit);
+  // ADR-0047: escala da unidade publicada na legenda e no tooltip (o percentual do mapa não tem).
+  const valueDisplay = values.data?.measure === "share" ? null : unitDisplay(kpi.unit);
+  // D8.4: a imagem do mapa leva a nota da D7 quando algum valor foi convertido ou abreviado.
+  const imageNote =
+    valueDisplay && (values.data?.values ?? []).some((v) => isConverted(v.value, valueDisplay))
+      ? t("dashboard.abbreviatedNote", { unit: kpi.unit.toLowerCase() })
+      : null;
   // KPIs cujo Total é só o universo: o mapa mostra o % de uma categoria (map_share).
   // Correção por índice de preços (ADR-0020): "R$ de jan/2018 · IPCA geral".
   const priced = values.data?.provenance.correction
@@ -618,6 +649,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
               <MapImageExport
                 svg={() => svg.current}
                 caption={caption}
+                note={imageNote}
                 filename={`${kpi.kpi_id}_${state.level}${focus ? `_${focus.replace(":", "-")}` : ""}_${period}`}
               />
             ) : null}
@@ -657,6 +689,8 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
                 onReset={reset}
                 label={caption}
                 legendTitle={`${legendTitle}${priced}`}
+                valueDisplay={valueDisplay}
+                legendSuffix={priced}
               >
                 <nav
                   className="map-trail"
@@ -802,6 +836,9 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
                   sources={kpi.source.tables}
                   notes={state.accumulate ? [t("pivot.accumulateNote")] : []}
                   controls={pivotControls}
+                  valueDisplay={valueDisplay}
+                  fullValues={Boolean(state.fullValues)}
+                  onFullValues={(full) => update({ fullValues: full })}
                 />
               ) : (
                 <p className="muted">{t("dashboard.loading")}</p>
@@ -827,6 +864,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
       </div>
       {!coarse && hover && drawn.has(hover.key) ? (
         <DetailTooltip
+          valueDisplay={valueDisplay}
           name={hover.name}
           detail={batchDetails.get(hover.key) ?? details[detailKey(hover.key)] ?? null}
           loading={!batchDetails.get(hover.key) && !details[detailKey(hover.key)] && !(batch.error || contextBatch.error)}

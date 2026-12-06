@@ -3,13 +3,16 @@
 import { AgroIcon } from "@/components/agroIcons";
 import { categoryIcon } from "@/components/agroIconMap";
 import { useTranslations } from "next-intl";
-import { useLayoutEffect, useRef } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef } from "react";
 
+import { formatScaled, isConverted, nounAfter, type UnitDisplay } from "@/lib/displayUnits";
 import { formatCompact, formatPeriod, formatShare, formatValue, unitSuffix } from "@/lib/format";
 import { SERIES } from "@/lib/theme";
 import type { Detail, DetailNode } from "@/lib/types";
 
 interface Props {
+  /** Escala da unidade (ADR-0047, D7): valores na forma longa e nota única no rodapé. */
+  valueDisplay?: UnitDisplay | null;
   name: string;
   detail: Detail | null;
   loading: boolean;
@@ -54,6 +57,10 @@ const MEN = "var(--odbr-series-1)";
 const WOMEN = "var(--odbr-series-2)";
 
 type Sex = "m" | "f";
+
+type ValueFormatter = (value: number | null | undefined, status?: string) => string;
+/** Formatação dos valores do tooltip: a da unidade (ADR-0047) quando houver, senão a comum. */
+const ValueFormat = createContext<ValueFormatter>(formatValue);
 
 function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
@@ -132,6 +139,7 @@ function PairLine({ pair, color }: { pair: [DetailNode, DetailNode]; color: stri
 /** Segundo nível (ex.: produtos de um grupo de lavoura): valor, % do pai e barra na cor dele.
  * Compacto (forma agrupada): os filhos com zero ou sem dado viram uma linha de resumo. */
 function SubList({ nodes, color, compact = false }: { nodes: DetailNode[]; color: string; compact?: boolean }) {
+  const fv = useContext(ValueFormat);
   const t = useTranslations("dashboard");
   const sorted = [...nodes].sort(byValue);
   const shown = compact ? sorted.filter((n) => !emptyChild(n)) : sorted;
@@ -141,7 +149,7 @@ function SubList({ nodes, color, compact = false }: { nodes: DetailNode[]; color
       {shown.map((n) => (
         <li key={keyOf(n)}>
           <span>{n.label}</span>
-          <span>{formatValue(n.value, n.status)}</span>
+          <span>{fv(n.value, n.status)}</span>
           <span>{formatShare(n.share_pct)}</span>
           {n.share_pct !== null && n.share_pct !== undefined ? (
             <span className="tt-sub-bar" aria-hidden="true">
@@ -156,6 +164,7 @@ function SubList({ nodes, color, compact = false }: { nodes: DetailNode[]; color
 }
 
 function Categories({ nodes, compact = false }: { nodes: DetailNode[]; compact?: boolean }) {
+  const fv = useContext(ValueFormat);
   const sorted = [...nodes].sort(byValue);
   const firstPair = sorted.map((n) => sexPair(childrenOf(n))).find(Boolean) ?? null;
   return (
@@ -192,7 +201,7 @@ function Categories({ nodes, compact = false }: { nodes: DetailNode[]; compact?:
                   <CategoryIcon category={n.category_key} />
                   {n.label}
                 </span>
-                <span className="tt-value">{formatValue(n.value, n.status)}</span>
+                <span className="tt-value">{fv(n.value, n.status)}</span>
                 <span className="tt-share">{formatShare(n.share_pct)}</span>
               </div>
               <div className="tt-bar" aria-hidden="true">
@@ -272,8 +281,9 @@ export function matrixWidth(columns: number, vw: number): { width: number; side:
 }
 
 function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolean; sharesNote: string }) {
+  const fv = useContext(ValueFormat);
   const t = useTranslations("dashboard");
-  const baseLabel = (value: number) => t("groupBase", { value: formatValue(value) });
+  const baseLabel = (value: number) => t("groupBase", { value: fv(value) });
   const sorted = [...nodes].sort(byValue);
   const labels = sharedChildren(sorted) ?? [];
   const withShare = sorted.some((n) => n.share_pct !== null);
@@ -293,7 +303,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
                   <CategoryIcon category={n.category_key} />
                   {n.label}
                 </span>
-              <span className="tt-value">{formatValue(n.value, n.status)}</span>
+              <span className="tt-value">{fv(n.value, n.status)}</span>
               {withShare ? <span className="tt-share">{formatShare(n.share_pct)}</span> : null}
               <span className="tt-bar" aria-hidden="true">
                 <span style={{ width: `${barOf(n)}%`, background: color }} />
@@ -341,7 +351,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
                         baseLabel(sorted[i]!.children_share_base_value!) : undefined}
                     >
                       {c.value === null || c.status === "partial_sum"
-                        ? formatValue(c.value, c.status) : formatCompact(c.value)}
+                        ? fv(c.value, c.status) : fv === formatValue ? formatCompact(c.value) : fv(c.value, c.status)}
                       {c.share_pct !== null && c.share_pct !== undefined ? (
                         <span className="tt-grid-share">({formatShare(c.share_pct)})</span>
                       ) : null}
@@ -358,6 +368,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
 }
 
 function Columns({ nodes }: { nodes: DetailNode[] }) {
+  const fv = useContext(ValueFormat);
   const sorted = [...nodes].sort(byValue);
   return (
     <>
@@ -374,7 +385,7 @@ function Columns({ nodes }: { nodes: DetailNode[] }) {
                   <CategoryIcon category={n.category_key} />
                   {n.label}
                 </span>
-            <span className="tt-value">{formatValue(n.value, n.status)}</span>
+            <span className="tt-value">{fv(n.value, n.status)}</span>
             <span className="tt-share">{formatShare(n.share_pct)}</span>
           </li>
         ))}
@@ -384,6 +395,7 @@ function Columns({ nodes }: { nodes: DetailNode[] }) {
 }
 
 function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string }) {
+  const fv = useContext(ValueFormat);
   const [m, f] = pair;
   const share = menShare(m, f);
   const known = m.share_pct !== null || f.share_pct !== null;
@@ -412,7 +424,7 @@ function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string 
           <span className="tt-sex-share" style={{ color: MEN }}>
             {shareOrValue(m)}
           </span>
-          <span className="tt-sex-value">{formatValue(m.value, m.status)}</span>
+          <span className="tt-sex-value">{fv(m.value, m.status)}</span>
         </div>
         <div className="end">
           <span className="tt-sex-label">
@@ -422,7 +434,7 @@ function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string 
           <span className="tt-sex-share" style={{ color: WOMEN }}>
             {shareOrValue(f)}
           </span>
-          <span className="tt-sex-value">{formatValue(f.value, f.status)}</span>
+          <span className="tt-sex-value">{fv(f.value, f.status)}</span>
         </div>
       </div>
       {known ? <p className="tt-caption">{note}</p> : null}
@@ -430,8 +442,12 @@ function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string 
   );
 }
 
-export function DetailTooltip({ name, detail, loading, error = false, x, y }: Props) {
+export function DetailTooltip({ valueDisplay = null, name, detail, loading, error = false, x, y }: Props) {
   const t = useTranslations("dashboard");
+  const fv = useMemo<ValueFormatter>(
+    () => (valueDisplay ? (v, status = "valid") => formatScaled(v, status, valueDisplay) : formatValue),
+    [valueDisplay],
+  );
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const root = detail?.root ?? null;
@@ -492,17 +508,19 @@ export function DetailTooltip({ name, detail, loading, error = false, x, y }: Pr
           </div>
         ) : null}
         {detail && root ? (
-          <>
+          <ValueFormat.Provider value={fv}>
             <div className="tt-total">
-              <span className="tt-total-value">{formatValue(root.value, root.status)}</span>
-              <span className="tt-unit">{unitSuffix(detail.unit)}</span>
+              <span className="tt-total-value">{fv(root.value, root.status)}</span>
+              <span className="tt-unit">
+                {valueDisplay ? nounAfter(fv(root.value, root.status), valueDisplay) : unitSuffix(detail.unit)}
+              </span>
               {root.share_pct !== null && root.share_pct !== undefined ? (
                 <span className="tt-total-share">({formatShare(root.share_pct)})</span>
               ) : null}
             </div>
             {(root.children_share_basis === "displayed_sum" || root.children_share_basis === "published_group") && root.children_share_base_value != null && root.children_share_base_value > 0 ? (
               <p className="tt-composition-base">
-                {t(root.children_share_basis === "published_group" ? "groupBase" : "compositionBase", { value: formatValue(root.children_share_base_value) })} ({formatShare(100)})
+                {t(root.children_share_basis === "published_group" ? "groupBase" : "compositionBase", { value: fv(root.children_share_base_value) })} ({formatShare(100)})
               </p>
             ) : null}
             {onlySex ? (
@@ -515,12 +533,14 @@ export function DetailTooltip({ name, detail, loading, error = false, x, y }: Pr
               <Categories nodes={kids} compact={mode === "grouped"} />
             ) : null}
             <p className="tt-note">
-              {unitSuffix(detail.unit)}
+              {valueDisplay && isConverted(root.value, valueDisplay)
+                ? t("abbreviatedNote", { unit: detail.unit.toLowerCase() })
+                : unitSuffix(detail.unit)}
               {hasShare(root) ? ` · ${t("derivedNote")}` : ""}
               {hasComposition(root) ? ` · ${t("compositionNote")}` : ""}
               {hasGroupBase(root) ? ` · ${t("groupBaseNote")}` : ""}
             </p>
-          </>
+          </ValueFormat.Provider>
         ) : null}
       </div>
     </div>

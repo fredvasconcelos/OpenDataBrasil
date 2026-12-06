@@ -7,7 +7,7 @@ import { PeriodFilter } from "@/components/PeriodFilter";
 import { grainPeriods } from "@/lib/state";
 import { useAsync } from "@/lib/useAsync";
 import { api } from "@/lib/api";
-import { pngBlob, saveBlob, svgBlob } from "@/lib/download";
+import { legendLine, pngBlob, saveBlob, svgBlob } from "@/lib/download";
 import type { ExportFormat, Kpi } from "@/lib/types";
 
 // Design System ODBr: cada grupo de botões fica junto do que exporta.
@@ -330,10 +330,14 @@ interface MapProps {
   svg: () => SVGSVGElement | null;
   caption: string;
   filename: string;
+  /** Nota da ADR-0047 (D7) quando valores foram convertidos ou abreviados na tela. */
+  note?: string | null;
 }
 
-export function MapImageExport({ svg, caption, filename }: MapProps) {
+export function MapImageExport({ svg, caption, filename, note = null }: MapProps) {
   const { busy, error, run, t } = useExportRun();
+  // ADR-0047, D8.4: rodapé com a fonte, a legenda com a escala e a nota da D7.
+  const footer = (el: SVGSVGElement) => [caption, legendLine(el, t("legendLine")), note ?? ""];
   return (
     <Group label={t("image")} busy={busy} error={error} running={t("running")}>
       <button
@@ -342,7 +346,7 @@ export function MapImageExport({ svg, caption, filename }: MapProps) {
         onClick={() =>
           run(async () => {
             const el = svg();
-            if (el) saveBlob(svgBlob(el, caption), `${filename}.svg`);
+            if (el) saveBlob(svgBlob(el, footer(el)), `${filename}.svg`);
           })
         }
       >
@@ -354,7 +358,7 @@ export function MapImageExport({ svg, caption, filename }: MapProps) {
         onClick={() =>
           run(async () => {
             const el = svg();
-            if (el) saveBlob(await pngBlob(el, caption), `${filename}.png`);
+            if (el) saveBlob(await pngBlob(el, footer(el)), `${filename}.png`);
           })
         }
       >

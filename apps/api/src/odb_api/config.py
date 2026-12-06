@@ -21,6 +21,8 @@ class ApiSettings(BaseSettings):
     dictionaries_dir: str = "docs/data_catalog/dicionarios-2026-11-26"
     # Taxonomia do panorama (ADR-0010). Vazio: navegação só com os KPIs do portal.
     panorama_path: str = "configs/catalog/panorama.toml"
+    # Escala de exibição das unidades (ADR-0047, D2): só descreve a tela nos metadados.
+    display_units_path: str = "configs/catalog/unidades.toml"
     # Origens do portal autorizadas (CORS restritivo, §18.5).
     cors_origins: tuple[str, ...] = ("http://localhost:3000",)
     # Por quanto tempo o release ativo lido do PostgreSQL é reaproveitado.

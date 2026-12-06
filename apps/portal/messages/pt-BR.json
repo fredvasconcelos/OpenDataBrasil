@@ -31,7 +31,12 @@
     "languageCurrent": "Idioma: {language}",
     "languageSoon": "em breve",
     "chooseBlock": "Escolha o painel",
-    "main": "Principal"
+    "main": "Principal",
+    "roadmap": "Roadmap",
+    "timeline": "Linha do tempo",
+    "contributors": "Colaboradores",
+    "explore": "Explorar os dados",
+    "project": "O projeto"
   },
   "theme": {
     "toDark": "Ativar tema escuro",
@@ -205,7 +210,8 @@
     "seriesCompositionNote": "Cálculo do portal, sem ponderação.",
     "seriesGroupNote": "Subtotal publicado do grupo.",
     "groupBase": "Base do grupo: {value}",
-    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente."
+    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente.",
+    "abbreviatedNote": "Valores abreviados para leitura. Unidade na fonte: {unit}. A API e as exportações trazem o valor integral."
   },
   "grainNotes": {
     "sum": "Soma dos períodos publicados (valor derivado). Período com parte sem dado fica sem valor.",
@@ -269,7 +275,8 @@
     "compositionBase": "Base exibida: {value}",
     "compositionNote": "Composição calculada pelo portal sobre os valores exibidos de cada grupo; não é participação oficial ponderada. Totais oficiais preservados. Sem percentual quando a base é zero ou há valores indisponíveis, sigilosos ou negativos no grupo.",
     "groupBase": "Base do grupo: {value}",
-    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente."
+    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente.",
+    "fullValues": "Valores completos"
   },
   "export": {
     "title": "Exportar",
@@ -308,7 +315,8 @@
     "fullExtract": "Para um extrato completo, use o contato do portal. A estimativa é um limite superior; a API confere o tamanho real do arquivo.",
     "contact": "Solicitar extrato completo",
     "neverAccumulated": "Sai só o que a fonte publicou e o que o portal deriva pela regra do indicador (marcado na coluna tipo); valores acumulados nunca são exportados.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "legendLine": "Legenda"
   },
   "meta": {
     "title": "Sobre este indicador",
@@ -334,7 +342,13 @@
     "moreTables": "{count} tabelas de origem",
     "sourceTables": "Tabelas de origem",
     "sourceTablesLead": "Este indicador junta tabelas da fonte com a mesma variável. Cada uma traz uma parte; os detalhes vêm com os demais no Total.",
-    "tableSidraShort": "Tabela {table}"
+    "tableSidraShort": "Tabela {table}",
+    "display": {
+      "title": "Exibição dos valores",
+      "abbreviated": "A fonte publica em {unit} (fator {factor}). Na tela, o portal mostra o valor real em {base}, abreviado em mil, milhão, bilhão ou trilhão, com até 3 algarismos significativos e nunca mais precisão do que a fonte publicou. Eixos e legendas usam uma escala só, informada no título. A API e as exportações trazem o valor integral, na unidade da fonte. Regra {rule} (ADR-0047).",
+      "asPublished": "Os valores deste indicador aparecem como a fonte publicou, sem conversão nem abreviação. Regra {rule} (ADR-0047).",
+      "note": "Valores abreviados para leitura. Unidade na fonte: {unit}. A API e as exportações trazem o valor integral."
+    }
   },
   "about": {
     "title": "Sobre os dados",
@@ -360,7 +374,10 @@
       "approved": "todas aprovadas"
     },
     "iconsCredit": "Ícones Font Awesome Free 6.7.2, da Fonticons, sob CC BY 4.0 (ícones) e MIT (código).",
-    "iconsLicense": "Licenças e atribuição dos ícones."
+    "iconsLicense": "Licenças e atribuição dos ícones.",
+    "toc": "Nesta página",
+    "tocSources": "De onde vêm os dados",
+    "tocCatalog": "Versão e catálogo"
   },
   "unavailable": {
     "title": "Dados temporariamente indisponíveis",
@@ -403,7 +420,15 @@
     "version": "Versão dos dados",
     "caveats": "Limitações",
     "escCloses": "Esc fecha",
-    "statInstitutions": "{count, plural, one {instituição} other {instituições}}"
+    "statInstitutions": "{count, plural, one {instituição} other {instituições}}",
+    "loading": "Carregando o catálogo de indicadores…",
+    "loadError": "Não foi possível carregar o catálogo de indicadores.",
+    "retry": "Tentar de novo",
+    "subthemeCount": "{count, plural, one {# subtema} other {# subtemas}}",
+    "seeSubthemes": "Ver os {count} subtemas →",
+    "tooMany": "Mostrando os primeiros {shown} de {total} indicadores. Refine a busca para ver os demais.",
+    "emptyInTheme": "Nenhum indicador em {theme}. Há {count, plural, one {# resultado} other {# resultados}} em todos os temas.",
+    "searchAll": "Buscar em todos os temas"
   },
   "grains": {
     "mes": "Mês",
@@ -676,7 +701,8 @@
       "name": "Contas públicas",
       "short": "Quanto a União envia a estados e municípios",
       "description": "Quanto o governo federal envia para estados e municípios: por tipo de transferência e por área, mês a mês. Dados do Portal da Transparência (CGU)."
-    }
+    },
+    "metaTitle": "Explorar os dados"
   },
   "contas": {
     "blockName": "Contas públicas",
@@ -955,5 +981,240 @@
       "apiNote": "O link de API é construído com os meses efetivamente publicados, território e filtros deste recorte. A resposta informa os valores exatos de cada fonte, notas e versões utilizadas. Ela consulta o release servido no momento da abertura; confira se seu identificador coincide com o exibido neste painel.",
       "periodScope": "Diagnóstico nacional do mês, sem filtro territorial ou de área:"
     }
+  },
+  "roadmap": {
+    "metaTitle": "Roadmap · Open Data Brasil",
+    "eyebrow": "O projeto",
+    "title": "Roadmap",
+    "lead": "As próximas etapas do Open Data Brasil.",
+    "phases": "Etapas do roadmap",
+    "unavailable": "O roadmap não está disponível nesta versão do portal.",
+    "supportTitle": "Como apoiar",
+    "supportText": "As doações mantêm o portal no ar e financiam as próximas etapas. As formas de doação estão na página Apoie.",
+    "supportCta": "Apoiar o projeto",
+    "source": "Ver o roadmap no GitHub"
+  },
+  "timeline": {
+    "metaTitle": "Linha do tempo · Open Data Brasil",
+    "eyebrow": "O projeto",
+    "title": "Linha do tempo",
+    "lead": "Todas as mudanças que implementamos e publicamos, da mais recente à mais antiga, com a situação de cada uma na data do registro.",
+    "legend": "Legenda das situações",
+    "published": "Publicado",
+    "publishedHint": "já disponível para quem acessa o portal.",
+    "development": "Em desenvolvimento",
+    "developmentHint": "em teste ou revisão; ainda não disponível ao público.",
+    "situation": "Situação: {status}",
+    "entries": "{count, plural, one {# registro} other {# registros}}",
+    "unavailable": "A linha do tempo não está disponível nesta versão do portal.",
+    "source": "Ver o Dev Log no GitHub"
+  },
+  "contributors": {
+    "metaTitle": "Colaboradores · Open Data Brasil",
+    "eyebrow": "O projeto",
+    "title": "Colaboradores",
+    "lead": "Quem mantém, desenvolve e apoia o Open Data Brasil.",
+    "unavailable": "A lista de colaboradores não está disponível nesta versão do portal.",
+    "joinTitle": "Quer colaborar?",
+    "joinText": "Divulgue o portal, reporte erros, sugira fontes, contribua com código ou apoie financeiramente. Todas as formas estão na página Apoie.",
+    "joinCta": "Ver as formas de ajudar",
+    "source": "Ver a lista no GitHub"
+  },
+  "landing": {
+    "metaTitle": "Open Data Brasil · dados oficiais do Brasil, abertos e fáceis de consultar",
+    "hero": {
+      "liveViews": "Visualizações do portal",
+      "views": "visualizações desde {date}",
+      "countries": "{count, plural, one {acessos de # país} other {acessos de # países}}",
+      "seeMetrics": "Ver métricas",
+      "noViews": "A contagem de visualizações do portal aparece aqui quando a coleta de acessos começar.",
+      "topOrigins": "mais acessos de {list}"
+    },
+    "opening": {
+      "badge": "Versão beta",
+      "title": "Os dados oficiais do Brasil, abertos e fáceis de consultar.",
+      "lead": "Gratuito, independente e mantido por quem acredita que informação pública deve ser fácil de usar.",
+      "explore": "Explorar os dados",
+      "support": "Apoiar o projeto"
+    },
+    "sources": {
+      "title": "Os dados públicos existem. Difícil é encontrá-los, entendê-los e compará-los.",
+      "lead": "O Open Data Brasil reúne os dados de instituições oficiais, confere cada número com a fonte e mostra de onde ele veio.",
+      "list": "Instituições de onde vêm os dados",
+      "pause": "Pausar",
+      "resume": "Retomar"
+    },
+    "arch": {
+      "eyebrow": "Como funciona",
+      "title": "Da fonte oficial até a sua tela",
+      "group": "Etapas do caminho dos dados",
+      "always": "Em todas as etapas",
+      "alwaysText": "Original preservado com SHA⁠-⁠256 · Total conferido com a fonte · Versão identificada em cada número · Decisões registradas em ADRs públicas",
+      "steps": {
+        "sources": {
+          "kick": "Fontes",
+          "title": "Órgãos oficiais",
+          "text": "Só entram dados publicados por órgãos públicos. Cada fonte tem sua própria classificação, que é mantida."
+        },
+        "collect": {
+          "kick": "Coleta",
+          "title": "Arquivo original",
+          "text": "O arquivo é baixado exatamente como a fonte publicou e guardado com uma impressão digital (SHA⁠-⁠256). Assim dá para provar, a qualquer momento, que o original não mudou."
+        },
+        "factory": {
+          "kick": "Fábrica",
+          "title": "Processamento",
+          "text": "Na Fábrica, Python e Polars padronizam os dados (Silver) sem perder o que a fonte quis dizer. Na Gold, em Delta Lake, cada total é conferido com o valor oficial. O resultado sai como um release identificado, que não muda depois de publicado."
+        },
+        "showcase": {
+          "kick": "Vitrine",
+          "title": "Servidor público",
+          "text": "A Vitrine só recebe o que já foi conferido. Ela lê o release fixado com DuckDB, guarda o catálogo no PostgreSQL e responde pela API."
+        },
+        "portal": {
+          "kick": "Você",
+          "title": "Portal",
+          "text": "No portal você escolhe o indicador, vê no mapa, acompanha no tempo, confere na tabela e baixa os dados. Todo número mostra a fonte e a versão de onde veio."
+        }
+      },
+      "tiles": {
+        "sidra": "SIDRA",
+        "datasus": "DATASUS",
+        "cgu": "CGU",
+        "sinesp": "Sinesp",
+        "apis": "APIs e FTP",
+        "apisSub": "baixa como veio",
+        "bronze": "Bronze",
+        "bronzeSub": "original + SHA⁠-⁠256",
+        "silver": "Silver",
+        "silverSub": "padroniza · Polars",
+        "gold": "Gold",
+        "goldSub": "confere com a fonte",
+        "release": "Release",
+        "releaseSub": "versão identificada",
+        "catalog": "Catálogo",
+        "catalogSub": "PostgreSQL",
+        "queries": "Consultas",
+        "queriesSub": "DuckDB",
+        "api": "API",
+        "apiSub": "FastAPI",
+        "panel": "Painel",
+        "panelSub": "mapa · série · tabela",
+        "export": "Exportação",
+        "exportSub": "CSV · XLSX · Parquet"
+      },
+      "funnelTitle": "Do maior volume ao que você consulta",
+      "funnel": {
+        "linesPre": "mais de",
+        "lines": "linhas processadas",
+        "tables": "tabelas da fonte",
+        "kpis": "indicadores publicados",
+        "mainThemes": "temas principais",
+        "themes": "temas"
+      },
+      "funnelNote": "Linhas gravadas pelos nossos pipelines desde o início, contando reprocessamentos (medição de {date}). Tabelas, indicadores e temas do release {release}.",
+      "funnelNoteNoCount": "Tabelas, indicadores e temas do release {release}.",
+      "billions": "bi"
+    },
+    "steps": {
+      "title": "Do indicador ao arquivo em cinco passos",
+      "list": "Passos de uso do portal",
+      "choose": {
+        "title": "Escolha o indicador",
+        "text": "Busque pelo nome, pelo tema ou pela fonte."
+      },
+      "map": {
+        "title": "Veja no mapa",
+        "text": "Compare regiões, estados e municípios."
+      },
+      "time": {
+        "title": "Acompanhe no tempo",
+        "text": "Veja como o número mudou ao longo dos anos."
+      },
+      "table": {
+        "title": "Confira na tabela",
+        "text": "Os valores exatos, com a fonte e a versão."
+      },
+      "export": {
+        "title": "Exporte",
+        "text": "Baixe os dados com a fonte e a versão anexadas."
+      },
+      "searchSample": "população",
+      "kpiA": "População residente",
+      "kpiASource": "Censo Demográfico · IBGE",
+      "kpiB": "População estimada",
+      "kpiBSource": "Estimativas da população · IBGE",
+      "kpiC": "População nos Censos",
+      "kpiCSource": "Série histórica · IBGE",
+      "mapLabel": "Mapa do Brasil por Grande Região, população no Censo 2022",
+      "mapTip": "{value} milhões de pessoas",
+      "chartTitle": "População do Brasil (milhões)",
+      "chartLabel": "População do Brasil nos Censos de 1991 a 2022",
+      "tableRegion": "Grande Região",
+      "tablePeople": "Pessoas (milhões)",
+      "tableSource": "Fonte: IBGE, Censo Demográfico 2022",
+      "exportButton": "Exportar",
+      "csv": "planilha simples",
+      "xlsx": "Excel, com metadados",
+      "parquet": "para análise",
+      "json": "para sistemas",
+      "image": "imagem do gráfico",
+      "fileName": "populacao-censo-2022.csv"
+    },
+    "principles": {
+      "title": "Feito para ser público de verdade",
+      "free": {
+        "title": "Gratuito",
+        "text": "Consultar, comparar e baixar não custa nada e não exige cadastro."
+      },
+      "independent": {
+        "title": "Independente",
+        "text": "Sem anúncios e sem venda de dados."
+      },
+      "open": {
+        "title": "Código aberto",
+        "text": "Qualquer pessoa pode ver como cada número foi tratado."
+      },
+      "provenance": {
+        "title": "Fonte e versão",
+        "text": "Todo número mostra de onde veio e de qual versão dos dados."
+      },
+      "accessible": {
+        "title": "Acessível",
+        "text": "Navegação por teclado, contraste e textos alternativos."
+      },
+      "brazil": {
+        "title": "No Brasil e com software livre",
+        "text": "Servidor no Brasil e ferramentas abertas, sem licença paga."
+      }
+    },
+    "community": {
+      "eyebrow": "Mantido pela comunidade",
+      "title": "O Open Data Brasil é mantido por doações",
+      "lead": "O projeto é independente. Ele se mantém com o apoio de quem acredita que informação pública deve ser fácil de usar."
+    },
+    "help": {
+      "title": "Ajude a manter os dados do Brasil abertos",
+      "donateTitle": "Doe pelo PIX ou por outros meios",
+      "donateText": "Doação avulsa ou recorrente, de qualquer valor. Todas as formas estão na página Apoie.",
+      "donateCta": "Apoiar o projeto"
+    },
+    "follow": {
+      "title": "Acompanhe o projeto",
+      "roadmap": "O que vem a seguir",
+      "timeline": "Tudo o que já mudou",
+      "contributors": "Quem faz o projeto"
+    }
+  },
+  "licenses": {
+    "newTab": "(abre em nova aba)",
+    "ibge-reuso-com-citacao": "Reuso livre com citação do IBGE",
+    "ms-dados-abertos-cc-by": "CC BY, dados abertos do Ministério da Saúde",
+    "mjsp-dados-abertos": "Dados abertos do Ministério da Justiça",
+    "mjsp-portal-cc-by-nd": "CC BY-ND 3.0, portal do Ministério da Justiça",
+    "cgu-dados-abertos": "Dados abertos da CGU",
+    "siop-dados-abertos": "Dados abertos do SIOP",
+    "tesouro-dados-abertos": "Dados abertos do Tesouro Transparente",
+    "tesouro-odbl": "ODbL 1.0, Tesouro Transparente"
   }
 }

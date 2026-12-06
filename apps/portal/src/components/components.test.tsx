@@ -1,13 +1,14 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../messages/pt-BR.json";
-import type { Detail, DetailNode, GeoCollection, Kpi, Navigation, Pivot, Series } from "../lib/types";
+import type { ThemeDetail } from "../lib/catalogLayers";
+import type { Detail, DetailNode, GeoCollection, Kpi, Navigation, Pivot, PortalIndex, Series } from "../lib/types";
 import { DetailTooltip, groupedLayout, groupedRows, tooltipMode } from "./DetailTooltip";
 import { navFixture } from "../lib/fixtures";
 import { allKpis } from "../lib/state";
-import { AboutCatalog } from "./AboutCatalog";
+import { AboutCatalogView } from "./AboutCatalog";
 import { HomeCatalog } from "./HomeCatalog";
 import { KpiInfo } from "./KpiInfo";
 import { MapView } from "./MapView";
@@ -17,6 +18,49 @@ import { SupportOptions } from "./SupportOptions";
 import { Sidebar } from "./Sidebar";
 
 afterEach(cleanup);
+
+// Catálogo em camadas (ADR-0046, E1): os catálogos recebem o índice leve (L1) e buscam os
+// metadados do tema (L2) em /catalogo/<release>/themes/<id>.json. Aqui os dois saem da fixture.
+const RELEASE = "062868ba-5742-4dc9-b21f-0450489de24e";
+const indexFixture: PortalIndex = {
+  ...navFixture,
+  themes: navFixture.themes.map((th) => ({
+    ...th,
+    subthemes: th.subthemes.map((sub) => ({
+      ...sub,
+      kpis: sub.kpis.map((k) => ({ kpi_id: k.kpi_id, label: k.label, name: k.name, description: k.description, source_table_id: k.source.source_table_id })),
+    })),
+  })),
+};
+const themeDetail = (themeId: string): ThemeDetail => {
+  const theme = navFixture.themes.find((th) => th.theme_id === themeId);
+  const caveats = [...new Set(theme?.subthemes.flatMap((s) => s.kpis.flatMap((k) => k.caveats)) ?? [])];
+  const kpis = Object.fromEntries(
+    (theme?.subthemes.flatMap((s) => s.kpis) ?? []).map((k) => [
+      k.kpi_id,
+      {
+        unit: k.unit,
+        periods: k.periods,
+        map_levels: k.map_levels,
+        dimensions: k.dimensions.map((d) => d.label),
+        reference_url: k.source.reference_url ?? null,
+        license_id: k.source.license_id ?? null,
+        caveats: k.caveats.map((c) => caveats.indexOf(c)),
+      },
+    ]),
+  );
+  return { schema: "odb-catalogo/1", release_id: RELEASE, theme_id: themeId, caveats, kpis };
+};
+const realFetch = globalThis.fetch;
+const serveLayers = () => {
+  globalThis.fetch = ((url: string) => {
+    const m = /\/catalogo\/[^/]+\/themes\/([A-Za-z0-9_-]+)\.json$/.exec(String(url));
+    return Promise.resolve(m ? new Response(JSON.stringify(themeDetail(m[1]!))) : new Response("{}", { status: 404 }));
+  }) as typeof fetch;
+};
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
 
 const wrap = (ui: React.ReactNode) =>
   render(
@@ -225,7 +269,9 @@ describe("SeriesChart", () => {
     fireEvent.keyDown(container.querySelector("svg") as SVGSVGElement, { key: "End" });
     const tip = screen.getByRole("tooltip");
     expect(tip.querySelector(".series-tip-total")?.textContent).toContain("Total");
-    expect(tip.textContent).toContain("900.000");
+    // ADR-0047, D7: forma longa no tooltip ("900 mil") e o substantivo uma vez.
+    expect(tip.textContent).toContain("900 mil");
+    expect(tip.textContent).toContain("pessoas");
     // % do Total do período nas categorias (KPI aditivo): Branca 400 de 900.000.
     expect(tip.textContent).toContain("400 (0,0%)");
     expect(tip.querySelector(".series-tip-total .share")).toBeNull();
@@ -427,39 +473,63 @@ describe("MapView com recorte", () => {
 
 describe("HomeCatalog", () => {
   it("mostra a grade de temas, filtra por etiqueta e busca pelo número da tabela", () => {
-    wrap(<HomeCatalog nav={navFixture} releaseId="r1" />);
+    wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain("População e demografia");
-    fireEvent.click(screen.getByRole("button", { name: /Saúde/ }));
-    expect(screen.getByRole("button", { name: /Saúde/ }).getAttribute("aria-pressed")).toBe("true");
+    const chips = within(screen.getByRole("region", { name: "Filtrar por tema" }));
+    fireEvent.click(chips.getByRole("button", { name: /Saúde/ }));
+    expect(chips.getByRole("button", { name: /Saúde/ }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByText("População estimada")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Todos/ }));
+    fireEvent.click(chips.getByRole("button", { name: /Todos/ }));
     fireEvent.change(screen.getByLabelText("Buscar indicador"), { target: { value: "9606" } });
     expect(screen.getByText("População residente (Censo)")).toBeTruthy();
     expect(screen.queryByText("População estimada")).toBeNull();
     expect(screen.getByText("1 indicador encontrado")).toBeTruthy();
   });
 
-  it("abre a prévia com os metadados e fecha com Esc", () => {
-    wrap(<HomeCatalog nav={navFixture} releaseId="r1" />);
+  it("abre a prévia com os metadados e fecha com Esc", async () => {
+    serveLayers();
+    wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
+    fireEvent.change(screen.getByLabelText("Buscar indicador"), { target: { value: "estimada" } });
     fireEvent.click(screen.getByRole("button", { name: "População estimada" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("2001–2026 (3)")).toBeTruthy();
-    expect(within(dialog).getByText("ibge-reuso-com-citacao")).toBeTruthy();
+    expect(await within(dialog).findByText("2001–2026 (3)")).toBeTruthy();
+    // Licença com nome humano e link oficial (crítica de UX de 06/12/2026, A2-F11), não o identificador.
+    const license = within(dialog).getByRole("link", { name: /Reuso livre com citação do IBGE/ });
+    expect(license.getAttribute("href")).toBe("https://biblioteca.ibge.gov.br/biblioteca-servicos.html");
+    expect(within(dialog).queryByText("ibge-reuso-com-citacao")).toBeNull();
     expect(within(dialog).getByText("Limitação de teste.")).toBeTruthy();
-    expect(within(dialog).getByRole("link", { name: "Abrir no painel" }).getAttribute("href")).toBe("/dashboard?kpi=populacao_estimada");
+    expect(within(dialog).getByRole("link", { name: "Abrir no painel" }).getAttribute("href")).toBe("/estatisticas/painel?kpi=populacao_estimada");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Fechar");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("agrupa os temas da carga nos temas principais: etiquetas só com eles e subtemas no bloco", () => {
+    const nav = { ...indexFixture, macrothemes: [{ id: "populacao", label: "População e demografia", themes: ["pop", "saude"] }] };
+    const { container } = wrap(<HomeCatalog nav={nav} releaseId={RELEASE} />);
+    const chips = within(screen.getByRole("region", { name: "Filtrar por tema" }));
+    expect(chips.getAllByRole("button").map((b) => b.textContent?.replace(/\d+$/, ""))).toEqual(["Todos", "População e demografia"]);
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(1);
+    const card = within(container.querySelector(".theme-card") as HTMLElement);
+    expect(card.getByText("2 subtemas", { exact: false })).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: /Saúde/ }));
+    const heads = screen.getAllByRole("button", { expanded: true });
+    expect(heads.map((h) => h.textContent)).toEqual([expect.stringContaining("Saúde")]);
+    expect(screen.getByText("Pessoas com pelo menos uma doença crônica")).toBeTruthy();
+    expect(screen.queryByText("População estimada")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Buscar indicador"), { target: { value: "população e demografia" } });
+    expect(screen.getByText("População estimada")).toBeTruthy();
+  });
 });
 
 describe("AboutCatalog", () => {
-  it("lista por tema e abre a linha com todos os metadados", () => {
-    wrap(<AboutCatalog nav={navFixture} releaseId="81f68da1-6c5f" activated={null} licenseReview="algumas em revisão" />);
+  it("lista por tema e abre a linha com todos os metadados", async () => {
+    serveLayers();
+    wrap(<AboutCatalogView nav={indexFixture} releaseId={RELEASE} activated={null} licenseReview="algumas em revisão" />);
     expect(screen.getByText("Licenças: algumas em revisão")).toBeTruthy();
     const row = screen.getByRole("button", { name: /População residente \(Censo\)/ });
     expect(row.textContent).toContain("9606");
-    expect(row.textContent).toContain("Cor ou raça");
+    await waitFor(() => expect(row.textContent).toContain("Cor ou raça"));
     fireEvent.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("link", { name: "Abrir no painel" })).toBeTruthy();
@@ -589,6 +659,27 @@ describe("KpiInfo", () => {
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   })) as unknown as typeof matchMedia;
+
+  it("ADR-0047: nota junto da fonte e seção 'Exibição dos valores' quando a unidade tem fator", () => {
+    const base = {
+      kpi_id: "k",
+      label: "População",
+      description: "Pessoas residentes.",
+      periods: ["2025T4"],
+      caveats: [],
+      source: { dataset_id: "d", source_table_id: "5917", source_variable_id: "606", source_variable_name: null, reference_url: null, license_id: "ibge" },
+    };
+    const { container } = wrap(<KpiInfo kpi={{ ...base, unit: "Mil pessoas" } as unknown as Kpi} releaseId="r" />);
+    expect(container.textContent).toContain("Unidade na fonte: mil pessoas");
+    const more = container.querySelector("details.meta-more") as HTMLDetailsElement;
+    expect(more.textContent).toContain("Exibição dos valores");
+    expect(more.textContent).toContain("fator 1.000");
+    expect(more.textContent).toContain("exibicao-valores/1");
+    cleanup();
+    const { container: pct } = wrap(<KpiInfo kpi={{ ...base, unit: "%" } as unknown as Kpi} releaseId="r" />);
+    expect(pct.textContent).not.toContain("Unidade na fonte");
+    expect(pct.textContent).toContain("como a fonte publicou, sem conversão nem abreviação");
+  });
 
   it("mostra a linha da fonte e o bloco recolhível com descrição e limitações", () => {
     const kpi = {
@@ -764,9 +855,9 @@ describe("Sidebar", () => {
 
 describe("Indicadores em preparação (panorama) no catálogo", () => {
   it("Início: conta, lista sem ação e acha pela tabela prevista", () => {
-    const { container } = wrap(<HomeCatalog nav={navFixture} releaseId="r1" />);
+    const { container } = wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
     expect(container.querySelector(".home-stats")?.textContent).toContain("1 em preparação");
-    fireEvent.click(screen.getByRole("button", { name: /População e demografia/ }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Filtrar por tema" })).getByRole("button", { name: /População e demografia/ }));
     const item = screen.getByText("Indicador de teste em preparação").closest(".kpi-pending") as HTMLElement;
     expect(item.textContent).toContain("em preparação");
     expect(item.getAttribute("title")).toContain("tabela SIDRA 9999");
@@ -777,7 +868,7 @@ describe("Indicadores em preparação (panorama) no catálogo", () => {
   });
 
   it("Sobre: filtro de situação e linha própria com a tabela na fonte", () => {
-    wrap(<AboutCatalog nav={navFixture} releaseId="r1" activated={null} licenseReview={null} />);
+    wrap(<AboutCatalogView nav={indexFixture} releaseId={RELEASE} activated={null} licenseReview={null} />);
     const group = screen.getByRole("group", { name: "Situação" });
     fireEvent.click(within(group).getByRole("button", { name: "Em preparação" }));
     expect(screen.queryByText("População estimada")).toBeNull();

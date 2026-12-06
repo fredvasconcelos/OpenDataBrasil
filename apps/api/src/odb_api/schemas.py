@@ -245,6 +245,17 @@ class TemporalCapabilitiesOut(_Out):
     accumulation_rule: Literal["sum", "compound"] | None = None
 
 
+class DisplayOut(_Out):
+    """Como o portal exibe os valores do indicador (ADR-0047, D8.2). A API não converte."""
+
+    unit_published: str
+    unit_base: str | None = None
+    factor: int | None = None
+    kind: str
+    abbreviate: bool
+    rule_version: str
+
+
 class KpiOut(_Out):
     """KPI do portal com os metadados do indicador no release."""
 
@@ -279,6 +290,8 @@ class KpiOut(_Out):
     time_aggregation: Literal["sum", "mean", "last", "compound"] | None = None
     temporal: TemporalCapabilitiesOut = Field(default_factory=TemporalCapabilitiesOut)
     source: KpiSourceOut
+    # Escala de exibição da unidade (ADR-0047, D8.2); None sem entrada na tabela.
+    display: DisplayOut | None = None
 
 
 class FilterOut(_Out):

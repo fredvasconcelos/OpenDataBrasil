@@ -5,51 +5,99 @@ import { type CSSProperties, useMemo, useState } from "react";
 
 import { KpiPreview } from "@/components/KpiPreview";
 import { ThemeIcon } from "@/components/ThemeIcon";
-import { type CatalogKpi, flatten, flattenPlanned, matchKpi, matchPlanned } from "@/lib/catalog";
+import { type CatalogKpi, type CatalogPlanned, flatten, flattenPlanned, matchKpi, matchPlanned, sourceTable } from "@/lib/catalog";
+import type { CatalogIndex } from "@/lib/catalogLayers";
 import { FaIcon } from "@/components/FaIcon";
 import type { FaDef } from "@/lib/faIcons";
-import { THEME_ICONS, themeStyle, themeVisual } from "@/lib/themes";
-import type { Navigation, Theme } from "@/lib/types";
+import { normalize, THEME_ICONS, themeStyle, themeVisual } from "@/lib/themes";
+import type { KpiIndex, PortalIndex } from "@/lib/types";
 
-const SAMPLE = 4;
+type Theme = PortalIndex["themes"][number];
 
-// Início (Design System ODBr v2.3): busca, etiquetas de tema (filtro), grade compacta de
-// temas em "Todos" e lista completa ao escolher um tema ou buscar. Clicar num indicador
-// abre a prévia (KpiPreview). A busca também acha o número da tabela da fonte.
-// Os indicadores em preparação (panorama) aparecem nas listas, sem ação, com a etiqueta.
+/** Tema principal (macrotema, ADR-0050) com os seus subtemas (os temas da carga). */
+interface Group {
+  id: string;
+  label: string;
+  themes: Theme[];
+}
+
+/** Subtemas mostrados em cada bloco da grade, do maior para o menor. */
+const SAMPLE = 5;
+/** Limite de indicadores desenhados numa busca ampla (o resto pede uma busca mais precisa). */
+const MAX_RESULTS = 400;
+
+/** Macrotemas do catálogo; sem eles (catálogo antigo), cada tema é o próprio grupo. */
+export function catalogGroups(nav: PortalIndex | CatalogIndex): Group[] {
+  const byId = new Map(nav.themes.map((th) => [th.theme_id, th]));
+  const macros = "macrothemes" in nav ? nav.macrothemes : [];
+  if (!macros.length) return nav.themes.map((th) => ({ id: th.theme_id, label: th.label, themes: [th] }));
+  return macros.map((m) => ({ id: m.id, label: m.label, themes: m.themes.map((id) => byId.get(id)).filter((th): th is Theme => Boolean(th)) }));
+}
+
+// Estatísticas oficiais (DS ODBr v2.3; ADR-0050): busca, etiquetas só com os temas principais
+// (macrotemas), grade com um bloco por tema principal e os seus subtemas agregados nele. Ao
+// escolher um tema ou buscar, cada subtema vira uma seção recolhível com as tabelas e os
+// indicadores. Clicar num indicador abre a prévia (KpiPreview). A busca também acha o número
+// da tabela da fonte. Catálogo em camadas (ADR-0046, E1): recebe o índice leve (L1).
 export function HomeCatalog({
   nav,
   releaseId,
   institutions = [],
   compact = false,
 }: {
-  nav: Navigation;
+  nav: PortalIndex | CatalogIndex;
   releaseId: string | null;
   institutions?: string[];
   compact?: boolean;
 }) {
   const t = useTranslations();
   const [q, setQ] = useState("");
-  const [theme, setTheme] = useState<string>("all");
-  const [open, setOpen] = useState<CatalogKpi | null>(null);
+  const [group, setGroup] = useState<string>("all");
+  const [openSub, setOpenSub] = useState<string | null>(null);
+  const [open, setOpen] = useState<CatalogKpi<KpiIndex> | null>(null);
+  const groups = useMemo(() => catalogGroups(nav), [nav]);
+  const groupOf = useMemo(() => new Map(groups.flatMap((g) => g.themes.map((th) => [th.theme_id, g] as const))), [groups]);
   const items = useMemo(() => flatten(nav), [nav]);
-  const query = q.trim();
   const pending = useMemo(() => flattenPlanned(nav), [nav]);
-  const inTheme = (id: string) => theme === "all" || id === theme;
-  const found = items.filter((it) => inTheme(it.theme.theme_id) && (!query || matchKpi(it, query)));
-  const foundPending = pending.filter((it) => inTheme(it.theme.theme_id) && (!query || matchPlanned(it, query)));
-  const grid = theme === "all" && !query;
-  const byTheme = (th: Theme) => found.filter((it) => it.theme.theme_id === th.theme_id);
-  const countOf = (th: Theme) => th.subthemes.reduce((n, s) => n + s.kpis.length, 0);
-  const pendingOf = (th: Theme) => foundPending.filter((it) => it.theme.theme_id === th.theme_id);
+  const query = q.trim();
+  const inGroup = (themeId: string) => group === "all" || groupOf.get(themeId)?.id === group;
+  const groupHit = (themeId: string) => Boolean(query) && normalize(groupOf.get(themeId)?.label ?? "").includes(normalize(query));
+  const found = items.filter((it) => inGroup(it.theme.theme_id) && (!query || groupHit(it.theme.theme_id) || matchKpi(it, query)));
+  const foundPending = pending.filter((it) => inGroup(it.theme.theme_id) && (!query || groupHit(it.theme.theme_id) || matchPlanned(it, query)));
+  const grid = group === "all" && !query;
+  // Busca presa a um tema: quantos resultados existem em todos os temas (crítica de UX A1-F8).
+  const everywhere = query && group !== "all" ? items.filter((it) => matchKpi(it, query)).length : 0;
+  const kpisOf = (th: Theme) => th.subthemes.reduce((n, s) => n + s.kpis.length, 0);
+  const plannedOf = (th: Theme) => th.subthemes.reduce((n, s) => n + s.planned.length, 0);
+  const countOf = (g: Group) => g.themes.reduce((n, th) => n + kpisOf(th), 0);
   const summary = (published: number, planned: number) =>
     !planned
       ? t("catalog.kpiCount", { count: published })
       : published
         ? `${t("catalog.kpiCount", { count: published })} · ${t("catalog.plannedCount", { count: planned })}`
         : t("catalog.plannedCount", { count: planned });
-  const shown = nav.themes.filter((th) => byTheme(th).length > 0 || pendingOf(th).length > 0);
-  const tables = new Set(items.map((it) => it.kpi.source.source_table_id));
+  const tables = new Set(items.map((it) => sourceTable(it.kpi)));
+  const choose = (id: string, sub: string | null = null) => {
+    setGroup(id);
+    setOpenSub(sub);
+  };
+
+  // Seções da lista (tema escolhido ou busca): grupo → subtema → tabela → indicadores.
+  const capped = query && found.length > MAX_RESULTS;
+  const shownKpis = capped ? found.slice(0, MAX_RESULTS) : found;
+  const kpisByTheme = new Map<string, CatalogKpi<KpiIndex>[]>();
+  for (const it of shownKpis) kpisByTheme.set(it.theme.theme_id, [...(kpisByTheme.get(it.theme.theme_id) ?? []), it]);
+  const pendingByTheme = new Map<string, CatalogPlanned[]>();
+  for (const it of foundPending) pendingByTheme.set(it.theme.theme_id, [...(pendingByTheme.get(it.theme.theme_id) ?? []), it]);
+  const listGroups = groups
+    .map((g) => ({
+      g,
+      // Mesma ordem da grade: do subtema com mais indicadores para o com menos.
+      themes: g.themes
+        .filter((th) => kpisByTheme.has(th.theme_id) || pendingByTheme.has(th.theme_id))
+        .sort((a, b) => kpisOf(b) - kpisOf(a)),
+    }))
+    .filter((x) => x.themes.length);
 
   return (
     <>
@@ -64,7 +112,7 @@ export function HomeCatalog({
             <strong>{pending.length.toLocaleString("pt-BR")}</strong> {t("catalog.statPlanned")}
           </li>
           <li>
-            <strong>{nav.themes.length}</strong> {t("catalog.statThemes")}
+            <strong>{groups.length}</strong> {t("catalog.statThemes")}
           </li>
           <li>
             <strong>{tables.size}</strong> {t("catalog.statTables")}
@@ -94,18 +142,18 @@ export function HomeCatalog({
       <section className="theme-chips" aria-label={t("catalog.filterByTheme")}>
         <h2 className="eyebrow">{t("home.themes")}</h2>
         <div>
-          <Chip on={theme === "all"} label={t("catalog.all")} count={items.length} onClick={() => setTheme("all")} />
-          {nav.themes.map((th) => {
-            const v = themeVisual(th);
+          <Chip on={group === "all"} label={t("catalog.all")} count={items.length} onClick={() => choose("all")} />
+          {groups.map((g) => {
+            const v = themeVisual({ theme_id: g.id, label: g.label });
             return (
               <Chip
-                key={th.theme_id}
-                on={theme === th.theme_id}
-                label={th.label}
-                count={countOf(th)}
+                key={g.id}
+                on={group === g.id}
+                label={g.label}
+                count={countOf(g)}
                 icon={THEME_ICONS[v.icon]}
                 style={themeStyle(v.family)}
-                onClick={() => setTheme(th.theme_id)}
+                onClick={() => choose(g.id)}
               />
             );
           })}
@@ -114,86 +162,129 @@ export function HomeCatalog({
 
       {grid ? (
         <div className="theme-grid">
-          {nav.themes.map((th) => {
-            const v = themeVisual(th);
-            const list = byTheme(th);
+          {groups.map((g) => {
+            const v = themeVisual({ theme_id: g.id, label: g.label });
+            const subs = [...g.themes].sort((a, b) => kpisOf(b) - kpisOf(a));
             return (
-              <section key={th.theme_id} className="theme-card" aria-labelledby={`tema-${th.theme_id}`} style={themeStyle(v.family)}>
+              <section key={g.id} className="theme-card" aria-labelledby={`tema-${g.id}`} style={themeStyle(v.family)}>
                 <div className="theme-card-head">
                   <ThemeIcon icon={v.icon} />
                   <div>
-                    <h2 id={`tema-${th.theme_id}`}>{th.label}</h2>
-                    <span>{summary(countOf(th), pendingOf(th).length)}</span>
+                    <h2 id={`tema-${g.id}`}>{g.label}</h2>
+                    <span>
+                      {summary(countOf(g), g.themes.reduce((n, th) => n + plannedOf(th), 0))} · {t("catalog.subthemeCount", { count: g.themes.length })}
+                    </span>
                   </div>
                 </div>
-                <ul>
-                  {list.slice(0, SAMPLE).map((it) => (
-                    <li key={it.kpi.kpi_id}>
-                      <button type="button" className="kpi-link" aria-haspopup="dialog" onClick={() => setOpen(it)}>
-                        {it.kpi.label}
+                <ul className="subtheme-list">
+                  {subs.slice(0, SAMPLE).map((th) => (
+                    <li key={th.theme_id}>
+                      <button type="button" className="kpi-link" onClick={() => choose(g.id, th.theme_id)}>
+                        <span>{th.label}</span>
+                        <span className="subtheme-count">{kpisOf(th).toLocaleString("pt-BR")}</span>
                       </button>
                     </li>
                   ))}
                 </ul>
                 <div className="theme-card-foot">
-                  <button type="button" className="text-btn" onClick={() => setTheme(th.theme_id)}>
-                    {list.length > SAMPLE ? t("catalog.seeAll", { count: list.length }) : t("catalog.seeTheme")}
+                  <button type="button" className="text-btn" onClick={() => choose(g.id)}>
+                    {g.themes.length > SAMPLE ? t("catalog.seeSubthemes", { count: g.themes.length }) : t("catalog.seeTheme")}
                   </button>
                 </div>
               </section>
             );
           })}
         </div>
-      ) : shown.length ? (
-        shown.map((th) => {
-          const v = themeVisual(th);
-          const list = byTheme(th);
-          return (
-            <section key={th.theme_id} className="theme-panel" aria-labelledby={`lista-${th.theme_id}`} style={themeStyle(v.family)}>
-              <div className="theme-panel-head">
-                <ThemeIcon icon={v.icon} size={24} box={46} />
-                <div>
-                  <h2 id={`lista-${th.theme_id}`}>{th.label}</h2>
-                  <span>{summary(list.length, pendingOf(th).length)}</span>
+      ) : listGroups.length ? (
+        <>
+          {capped ? <p className="home-search-status" role="status">{t("catalog.tooMany", { shown: MAX_RESULTS, total: found.length })}</p> : null}
+          {listGroups.map(({ g, themes }) => {
+            const v = themeVisual({ theme_id: g.id, label: g.label });
+            const published = themes.reduce((n, th) => n + (kpisByTheme.get(th.theme_id)?.length ?? 0), 0);
+            const planned = themes.reduce((n, th) => n + (pendingByTheme.get(th.theme_id)?.length ?? 0), 0);
+            return (
+              <section key={g.id} className="theme-panel" aria-labelledby={`lista-${g.id}`} style={themeStyle(v.family)}>
+                <div className="theme-panel-head">
+                  <ThemeIcon icon={v.icon} size={24} box={46} />
+                  <div>
+                    <h2 id={`lista-${g.id}`}>{g.label}</h2>
+                    <span>
+                      {summary(published, planned)} · {t("catalog.subthemeCount", { count: themes.length })}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className="theme-panel-cols">
-                {th.subthemes.map((s) => {
-                  const kpis = list.filter((it) => it.subthemeLabel === s.label);
-                  const planned = pendingOf(th).filter((it) => it.subthemeLabel === s.label);
-                  if (!kpis.length && !planned.length) return null;
+                {themes.map((th) => {
+                  const kpis = kpisByTheme.get(th.theme_id) ?? [];
+                  const plannedItems = pendingByTheme.get(th.theme_id) ?? [];
+                  const expanded = Boolean(query) || openSub === th.theme_id || themes.length === 1;
+                  const body = `subtema-${th.theme_id}`;
                   return (
-                    <div key={s.subtheme_id}>
-                      {s.label ? <h3>{s.label}</h3> : null}
-                      <ul>
-                        {kpis.map((it) => (
-                          <li key={it.kpi.kpi_id}>
-                            <button type="button" className="kpi-link" aria-haspopup="dialog" onClick={() => setOpen(it)}>
-                              {it.kpi.label}
-                            </button>
-                          </li>
-                        ))}
-                        {planned.map((it) => (
-                          <li key={it.planned.kpi_id}>
-                            <span
-                              className="kpi-pending"
-                              title={t("dashboard.plannedSource", { table: it.planned.source_table_id, survey: it.planned.survey })}
-                            >
-                              {it.planned.label}
-                              <span className="planned-badge">{t("dashboard.planned")}</span>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                    <div key={th.theme_id} className="subtheme-block">
+                      <button
+                        type="button"
+                        className="subtheme-head"
+                        aria-expanded={expanded}
+                        aria-controls={body}
+                        onClick={() => setOpenSub(openSub === th.theme_id ? null : th.theme_id)}
+                      >
+                        <span className="subtheme-title">{th.label}</span>
+                        <span className="subtheme-count">{summary(kpis.length, plannedItems.length)}</span>
+                        <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+                      </button>
+                      {expanded ? (
+                        <div id={body} className="theme-panel-cols">
+                          {th.subthemes.map((s) => {
+                            const list = kpis.filter((it) => it.subthemeLabel === s.label);
+                            const waiting = plannedItems.filter((it) => it.subthemeLabel === s.label);
+                            if (!list.length && !waiting.length) return null;
+                            return (
+                              <div key={s.subtheme_id}>
+                                {s.label ? <h3>{s.label}</h3> : null}
+                                <ul>
+                                  {list.map((it) => (
+                                    <li key={it.kpi.kpi_id}>
+                                      <button type="button" className="kpi-link" aria-haspopup="dialog" onClick={() => setOpen(it)}>
+                                        {it.kpi.label}
+                                      </button>
+                                    </li>
+                                  ))}
+                                  {waiting.map((it) => (
+                                    <li key={it.planned.kpi_id}>
+                                      <span
+                                        className="kpi-pending"
+                                        title={t("dashboard.plannedSource", { table: it.planned.source_table_id, survey: it.planned.survey })}
+                                      >
+                                        {it.planned.label}
+                                        <span className="planned-badge">{t("dashboard.planned")}</span>
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}
-              </div>
-            </section>
-          );
-        })
+              </section>
+            );
+          })}
+        </>
       ) : (
-        <p className="empty">{t("catalog.empty")}</p>
+        <p className="empty">
+          {group !== "all" && query && everywhere > 0 ? (
+            <>
+              {t("catalog.emptyInTheme", { theme: groups.find((g) => g.id === group)?.label ?? "", count: everywhere })}{" "}
+              <button type="button" className="text-btn" onClick={() => choose("all")}>
+                {t("catalog.searchAll")}
+              </button>
+            </>
+          ) : (
+            t("catalog.empty")
+          )}
+        </p>
       )}
 
       {open ? <KpiPreview item={open} releaseId={releaseId} onClose={() => setOpen(null)} /> : null}
@@ -222,7 +313,7 @@ function Chip({
         <FaIcon icon={icon} size={14} />
       </span>
       {label}
-      <span className="theme-chip-count">{count}</span>
+      <span className="theme-chip-count">{count.toLocaleString("pt-BR")}</span>
     </button>
   );
 }

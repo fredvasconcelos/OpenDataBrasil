@@ -15,6 +15,10 @@ lakehouse
 docs
 *.md
 !README.md
+# Fontes das páginas Roadmap, Linha do tempo e Colaboradores do portal (ADR-0049)
+!ROADMAP.md
+!DEVLOG.md
+!COLABORADORES.md
 **/node_modules
 apps/portal/.next
 apps/portal/test-results

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ChevronLeftIcon, CloseIcon, InfoIcon, SwapIcon } from "@/components/icons";
+import { tableScale, type UnitDisplay } from "@/lib/displayUnits";
 import { formatPeriod, formatShare, formatValue, unitShort } from "@/lib/format";
 import { compositionBases, percentageDimension, type SharePolicies } from "@/lib/categoryShares";
 import type { Kpi, Pivot } from "@/lib/types";
@@ -66,7 +67,7 @@ export function PivotControls({ fields, rows, cols, onChange }: ControlsProps) {
           ) : null}
         </span>
       ))}
-      {free.length && list.length < 3 ? (
+      {free.length && list.length < fields.length ? (
         <select
           aria-label={t("add", { zone: t(name) })}
           value=""
@@ -156,6 +157,11 @@ interface Props {
   dimensionOrder?: readonly string[];
   /** Controles de Linhas/Colunas, na mesma faixa de "Calcular % por" (DS 2.17). */
   controls?: ReactNode;
+  /** Escala da unidade (ADR-0047, D5): com ela, uma escala única no cabeçalho. */
+  valueDisplay?: UnitDisplay | null;
+  /** "Valores completos" (D5/D6): mostra a unidade da fonte; fica na URL. */
+  fullValues?: boolean;
+  onFullValues?: (full: boolean) => void;
 }
 
 /**
@@ -184,13 +190,34 @@ export function columnGroups(columns: Pivot["columns"], level: number): { start:
   return out.map(({ start, span, label }) => ({ start, span, label }));
 }
 
-export function PivotTable({ data, totals, shares, selected, onSelect, sources = [], notes = [], sharePolicies = {}, dimensionOrder, controls }: Props) {
+export function PivotTable({ data, totals, shares, selected, onSelect, sources = [], notes = [], sharePolicies = {}, dimensionOrder, controls, valueDisplay = null, fullValues = false, onFullValues }: Props) {
   const t = useTranslations("pivot");
   const tt = useTranslations("table");
   const tl = useTranslations("levels");
-  const unit = data.provenance.price_base
-    ? `${unitShort(data.unit)} de ${data.provenance.price_base}`
-    : unitShort(data.unit);
+  // ADR-0047, D5: escala única da tabela pela mediana dos valores visíveis, salvo em
+  // "Valores completos", que mostra a unidade da fonte (D6).
+  const scaled = valueDisplay && !fullValues
+    ? tableScale(data.cells.flat().map((c) => c?.value), valueDisplay)
+    : null;
+  const unit = scaled
+    ? scaled.label
+    : data.provenance.price_base
+      ? `${unitShort(data.unit)} de ${data.provenance.price_base}`
+      : unitShort(data.unit);
+  // Valor da célula: na escala da tabela, com o valor completo na unidade da fonte no title (D9).
+  const cellValue = (cell: Cell | undefined) => {
+    if (!cell || cell.value === null || cell.value === undefined || !scaled) {
+      return <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>;
+    }
+    const partial = cell.status === "partial_period" || cell.status === "partial_sum";
+    const text = scaled.format(cell.value);
+    const full = scaled.full(cell.value);
+    return (
+      <span className="cell-value" title={full} aria-label={full}>
+        {partial ? formatValue(cell.value, cell.status).replace(formatValue(cell.value), text) : text}
+      </span>
+    );
+  };
   const nr = data.row_fields.length;
   const nc = data.col_fields.length;
   const levels = visibleColumnLevels(data);
@@ -336,7 +363,7 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
         .every(([id, value]) => !totals[id!] || value === totals[id!]);
     return (
       <>
-        <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>
+        {cellValue(cell)}
         {totalComposition && d ? <span className="cell-share-base">{tt(sharePolicies[dimension!] === "published_group" ? "groupBase" : "compositionBase", { value: formatValue(d) })} ({formatShare(100)})</span> :
           share !== null ? <span className="share"> ({formatShare(share)})</span> : null}
       </>
@@ -356,7 +383,7 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
     const share = d && cell?.value != null ? (cell.value / d) * 100 : null;
     return (
       <>
-        <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>
+        {cellValue(cell)}
         {share !== null ? <span className="share"> ({formatShare(share)})</span> : null}
       </>
     );
@@ -387,6 +414,11 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
           </label>
         ) : null}
         <span className="pivot-unit">{tt("unitShort", { unit: base !== "none" ? `${unit} (%)` : unit })}</span>
+        {valueDisplay && onFullValues ? (
+          <button type="button" className="pivot-full" aria-pressed={fullValues} onClick={() => onFullValues(!fullValues)}>
+            {tt("fullValues")}
+          </button>
+        ) : null}
         <button
           type="button"
           className={`info-button${severity ? ` is-${severity}` : ""}`}

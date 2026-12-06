@@ -6680,6 +6680,57 @@
         "title": "DimensionOut",
         "description": "Dimensão exposta de um KPI."
       },
+      "DisplayOut": {
+        "properties": {
+          "unit_published": {
+            "type": "string",
+            "title": "Unit Published"
+          },
+          "unit_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Base"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "abbreviate": {
+            "type": "boolean",
+            "title": "Abbreviate"
+          },
+          "rule_version": {
+            "type": "string",
+            "title": "Rule Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_published",
+          "kind",
+          "abbreviate",
+          "rule_version"
+        ],
+        "title": "DisplayOut",
+        "description": "Como o portal exibe os valores do indicador (ADR-0047, D8.2). A API não converte."
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -7502,6 +7553,16 @@
           },
           "source": {
             "$ref": "#/components/schemas/KpiSourceOut"
+          },
+          "display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DisplayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

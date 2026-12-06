@@ -1,0 +1,323 @@
+{
+  "regra": "exibicao-valores/1",
+  "unidades": {
+    "Mil pessoas": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "pessoa",
+      "plural": "pessoas"
+    },
+    "Mil Reais": {
+      "tipo": "moeda",
+      "fator": 1000,
+      "singular": "R$",
+      "plural": "R$"
+    },
+    "Unidades": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "unidade",
+      "plural": "unidades"
+    },
+    "Pessoas": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "pessoa",
+      "plural": "pessoas"
+    },
+    "Reais": {
+      "tipo": "moeda",
+      "fator": 1,
+      "singular": "R$",
+      "plural": "R$"
+    },
+    "Mil unidades": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "unidade",
+      "plural": "unidades"
+    },
+    "Hectares": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "hectare",
+      "plural": "hectares"
+    },
+    "Cabeças": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "cabeça",
+      "plural": "cabeças"
+    },
+    "Mil domicílios": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "domicílio",
+      "plural": "domicílios"
+    },
+    "Milhões de Reais": {
+      "tipo": "moeda",
+      "fator": 1000000,
+      "singular": "R$",
+      "plural": "R$"
+    },
+    "Quilogramas": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "quilograma",
+      "plural": "quilogramas"
+    },
+    "Mil litros": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "litro",
+      "plural": "litros"
+    },
+    "Toneladas": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "tonelada",
+      "plural": "toneladas"
+    },
+    "Quilômetros quadrados": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "km²",
+      "plural": "km²"
+    },
+    "Domicílios": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "domicílio",
+      "plural": "domicílios"
+    },
+    "Milhões de toneladas": {
+      "tipo": "quantidade",
+      "fator": 1000000,
+      "singular": "tonelada",
+      "plural": "toneladas"
+    },
+    "Espécies": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "espécie",
+      "plural": "espécies"
+    },
+    "Metros cúbicos": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "metro cúbico",
+      "plural": "metros cúbicos"
+    },
+    "Mil dúzias": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "dúzia",
+      "plural": "dúzias"
+    },
+    "Toneladas por dia": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "tonelada por dia",
+      "plural": "toneladas por dia"
+    },
+    "Óbitos": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "óbito",
+      "plural": "óbitos"
+    },
+    "Milhões de Dólares": {
+      "tipo": "moeda",
+      "fator": 1000000,
+      "singular": "US$",
+      "plural": "US$"
+    },
+    "Litros": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "litro",
+      "plural": "litros"
+    },
+    "Quilômetros": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "quilômetro",
+      "plural": "quilômetros"
+    },
+    "Mil cabeças": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "cabeça",
+      "plural": "cabeças"
+    },
+    "Mil metros cúbicos": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "metro cúbico",
+      "plural": "metros cúbicos"
+    },
+    "Dúzias": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "dúzia",
+      "plural": "dúzias"
+    },
+    "Mil dólares FOB": {
+      "tipo": "moeda",
+      "fator": 1000,
+      "singular": "US$ FOB",
+      "plural": "US$ FOB"
+    },
+    "Mil árvores": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "árvore",
+      "plural": "árvores"
+    },
+    "Milhões de dólares FOB": {
+      "tipo": "moeda",
+      "fator": 1000000,
+      "singular": "US$ FOB",
+      "plural": "US$ FOB"
+    },
+    "Número de pessoas": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "pessoa",
+      "plural": "pessoas"
+    },
+    "Dólares": {
+      "tipo": "moeda",
+      "fator": 1,
+      "singular": "US$",
+      "plural": "US$"
+    },
+    "Mil toneladas equivalentes de petróleo": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "tonelada equivalente de petróleo",
+      "plural": "toneladas equivalentes de petróleo"
+    },
+    "Milhões de barris": {
+      "tipo": "quantidade",
+      "fator": 1000000,
+      "singular": "barril",
+      "plural": "barris"
+    },
+    "Terajoules": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "TJ",
+      "plural": "TJ"
+    },
+    "Toneladas de potencial de destruição da camada de ozônio": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "tonelada PDO",
+      "plural": "toneladas PDO"
+    },
+    "10¹² Bq": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "10¹² Bq",
+      "plural": "10¹² Bq"
+    },
+    "Absoluto": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "cargo",
+      "plural": "cargos"
+    },
+    "Cruzeiros": {
+      "tipo": "moeda",
+      "fator": 1,
+      "singular": "Cr$",
+      "plural": "Cr$"
+    },
+    "GT CO2 eq": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "GT CO2 eq",
+      "plural": "GT CO2 eq"
+    },
+    "Gigagrama de gás carbônico equivalente": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "Gg CO2 eq",
+      "plural": "Gg CO2 eq"
+    },
+    "Gigajoules": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "GJ",
+      "plural": "GJ"
+    },
+    "Habitantes": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "habitante",
+      "plural": "habitantes"
+    },
+    "Hectômetros cúbicos": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "hm³",
+      "plural": "hm³"
+    },
+    "Litro por segundo": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "litro por segundo",
+      "plural": "litros por segundo"
+    },
+    "Metros": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "metro",
+      "plural": "metros"
+    },
+    "Mil hectares": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "hectare",
+      "plural": "hectares"
+    },
+    "Mil metros cúbicos por ano": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "metro cúbico por ano",
+      "plural": "metros cúbicos por ano"
+    },
+    "Mil toneladas": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "tonelada",
+      "plural": "toneladas"
+    },
+    "Milhões de barris por ano": {
+      "tipo": "quantidade",
+      "fator": 1000000,
+      "singular": "barril por ano",
+      "plural": "barris por ano"
+    },
+    "Milhões de dólares e a preços constantes (2023)": {
+      "tipo": "moeda",
+      "fator": 1000000,
+      "singular": "US$ de 2023",
+      "plural": "US$ de 2023"
+    },
+    "Reais (2010)": {
+      "tipo": "moeda",
+      "fator": 1,
+      "singular": "R$ de 2010",
+      "plural": "R$ de 2010"
+    },
+    "Toneladas de ingrediente ativo": {
+      "tipo": "quantidade",
+      "fator": 1,
+      "singular": "tonelada de ingrediente ativo",
+      "plural": "toneladas de ingrediente ativo"
+    }
+  }
+}

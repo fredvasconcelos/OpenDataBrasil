@@ -1,0 +1,332 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T11:41:16+00:00",
+  "title": "Design System: Open Data Brasil",
+  "source": "Derivado do Design System ODBr 2.25.0: apps/portal/src/styles/tokens.css e design-system/docs/DESIGN-SYSTEM.md (fonte única; em conflito, vale o DS).",
+  "extensions": {
+    "colorMeta": {
+      "civic-blue": {
+        "role": "primary",
+        "displayName": "Azul Cívico",
+        "token": "--odbr-primary",
+        "tonalRamp": [
+          "#0A3580",
+          "#1351B4",
+          "#2F6ACB",
+          "#6E9FE3",
+          "#9CBEEE",
+          "#C5D9F5",
+          "#EAF1FC"
+        ],
+        "tonalRampSource": "--odbr-seq-7 … --odbr-seq-1 (escala do mapa)"
+      },
+      "civic-blue-deep": {
+        "role": "primary",
+        "displayName": "Azul Cívico Profundo",
+        "token": "--odbr-primary-hover"
+      },
+      "navy-ink": {
+        "role": "neutral",
+        "displayName": "Tinta Marinho",
+        "token": "--odbr-navy-900"
+      },
+      "deep-blue": {
+        "role": "neutral",
+        "displayName": "Azul Profundo",
+        "token": "--odbr-blue-700"
+      },
+      "sky-blue": {
+        "role": "neutral",
+        "displayName": "Azul Céu",
+        "token": "--odbr-blue-400"
+      },
+      "sun-yellow": {
+        "role": "secondary",
+        "displayName": "Amarelo Sol",
+        "token": "--odbr-yellow-400"
+      },
+      "gold-yellow": {
+        "role": "secondary",
+        "displayName": "Amarelo Ouro",
+        "token": "--odbr-yellow-600"
+      },
+      "forest-green": {
+        "role": "tertiary",
+        "displayName": "Verde Floresta",
+        "token": "--odbr-green-600"
+      },
+      "leaf-green": {
+        "role": "tertiary",
+        "displayName": "Verde Folha",
+        "token": "--odbr-green-400"
+      },
+      "page-mist": {
+        "role": "neutral",
+        "displayName": "Névoa",
+        "token": "--odbr-bg-page"
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Branco Superfície",
+        "token": "--odbr-bg-surface"
+      },
+      "selected-tint": {
+        "role": "neutral",
+        "displayName": "Tom de Seleção",
+        "token": "--odbr-bg-selected"
+      },
+      "body-slate": {
+        "role": "neutral",
+        "displayName": "Ardósia",
+        "token": "--odbr-text-body"
+      },
+      "muted-slate": {
+        "role": "neutral",
+        "displayName": "Ardósia Suave",
+        "token": "--odbr-text-muted"
+      },
+      "border-haze": {
+        "role": "neutral",
+        "displayName": "Borda Névoa",
+        "token": "--odbr-border"
+      },
+      "border-control": {
+        "role": "neutral",
+        "displayName": "Borda de Controle",
+        "token": "--odbr-border-control"
+      },
+      "focus-bronze": {
+        "role": "neutral",
+        "displayName": "Bronze do Foco",
+        "token": "--odbr-focus"
+      },
+      "warning-ink": {
+        "role": "neutral",
+        "displayName": "Aviso",
+        "token": "--odbr-warning"
+      },
+      "warning-cream": {
+        "role": "neutral",
+        "displayName": "Fundo de Aviso",
+        "token": "--odbr-warning-bg"
+      },
+      "danger-red": {
+        "role": "neutral",
+        "displayName": "Perigo",
+        "token": "--odbr-danger"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Abertura",
+        "purpose": "Só o título de abertura da Início."
+      },
+      "headline": {
+        "displayName": "Título de página",
+        "purpose": "h1 das páginas de conteúdo."
+      },
+      "title": {
+        "displayName": "Título de cartão",
+        "purpose": "Cartões e blocos do painel."
+      },
+      "body": {
+        "displayName": "Texto",
+        "purpose": "Texto corrido, até 60ch por linha."
+      },
+      "label": {
+        "displayName": "Rótulo",
+        "purpose": "Rótulos, abas, botões e filtros, em caixa normal."
+      },
+      "data": {
+        "displayName": "Dados",
+        "purpose": "Números tabulares em tabela, eixo, tooltip e funil."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-1",
+        "value": "0 2px 0.5rem rgba(7, 29, 65, 0.10)",
+        "purpose": "Menus suspensos."
+      },
+      {
+        "name": "shadow-2",
+        "value": "0 0.75rem 2rem rgba(7, 29, 65, 0.16)",
+        "purpose": "Tooltip do mapa e da série; diálogos."
+      }
+    ],
+    "motion": [
+      {
+        "name": "dur-hover",
+        "value": "120ms",
+        "purpose": "Ponteiro sobre controles."
+      },
+      {
+        "name": "dur-press",
+        "value": "60ms",
+        "purpose": "Clique."
+      },
+      {
+        "name": "dur-tooltip-in",
+        "value": "160ms",
+        "purpose": "Entrada do tooltip (atraso de 80ms)."
+      },
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Curva padrão de transição."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "painel-coluna",
+        "value": "900px",
+        "purpose": "Abaixo: painel em uma coluna, filtros em painéis inferiores, abas Mapa/Série/Tabela."
+      },
+      {
+        "name": "escala-compacta-1",
+        "value": "1280px",
+        "purpose": "Painéis: fonte base 15 px."
+      },
+      {
+        "name": "escala-compacta-2",
+        "value": "1600px",
+        "purpose": "Painéis: fonte base 13 px e tela cheia sem rolagem."
+      }
+    ],
+    "focusRing": {
+      "value": "4px dashed var(--odbr-focus)",
+      "purpose": "Foco por teclado; bronze no claro, amarelo no escuro."
+    },
+    "layout": {
+      "contentPage": "1360px + margem clamp(20px, 4vw, 48px)",
+      "contentWide": "1600px (Métricas)",
+      "landing": "1140px",
+      "readingMeasure": "60ch",
+      "sidebar": "260px"
+    }
+  },
+  "components": [
+    {
+      "name": "Botão principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da tela.",
+      "html": "<button class=\"ds-btn-primary\">Ver indicadores</button>",
+      "css": ".ds-btn-primary{min-height:40px;padding:0 20px;border:1px solid var(--odbr-primary);border-radius:999px;background:var(--odbr-primary);color:var(--odbr-on-primary);font:800 0.875rem var(--odbr-font);cursor:pointer;transition:background-color 120ms cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover{background:var(--odbr-primary-hover);border-color:var(--odbr-primary-hover)}.ds-btn-primary:active{background:var(--odbr-primary-pressed)}.ds-btn-primary:focus-visible{outline:4px dashed var(--odbr-focus);outline-offset:3px}"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ações de apoio (exportar, ampliar, trocar).",
+      "html": "<button class=\"ds-btn-secondary\">Ampliar tabela</button>",
+      "css": ".ds-btn-secondary{min-height:40px;padding:0 14px;border:1px solid var(--odbr-border-control);border-radius:999px;background:var(--odbr-bg-surface);color:var(--odbr-link);font:800 0.8rem var(--odbr-font);cursor:pointer}.ds-btn-secondary:hover{background:var(--odbr-bg-hover);border-color:var(--odbr-primary)}.ds-btn-secondary:focus-visible{outline:4px dashed var(--odbr-focus);outline-offset:3px}"
+    },
+    {
+      "name": "Botão Apoie",
+      "kind": "button",
+      "refersTo": "button-support",
+      "description": "Só para o apoio ao projeto.",
+      "html": "<a class=\"ds-btn-support\" href=\"#\">Apoie</a>",
+      "css": ".ds-btn-support{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;background:var(--odbr-yellow-400);color:var(--odbr-navy-900);font:800 0.875rem var(--odbr-font);text-decoration:none}.ds-btn-support:hover{background:var(--odbr-yellow-600)}.ds-btn-support:focus-visible{outline:4px dashed var(--odbr-focus);outline-offset:3px}"
+    },
+    {
+      "name": "Campo de busca",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Busca de indicador ou tabela.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Ex.: IPCA, óbitos, 9606\">",
+      "css": ".ds-input{min-height:44px;padding:0 12px;border:1px solid var(--odbr-border-strong);border-radius:10px;background:var(--odbr-bg-surface);color:var(--odbr-text);font:700 0.875rem var(--odbr-font)}.ds-input::placeholder{color:var(--odbr-text-muted);font-weight:500}.ds-input:hover{border-color:var(--odbr-primary)}.ds-input:focus-visible{outline:4px dashed var(--odbr-focus);outline-offset:2px}"
+    },
+    {
+      "name": "Etiqueta de tema",
+      "kind": "chip",
+      "refersTo": "chip-theme-selected",
+      "description": "Filtro por tema principal (nunca subtema).",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Saúde <span>3.890</span></button>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--odbr-border-control);border-radius:999px;background:var(--odbr-bg-surface);color:var(--odbr-text);font:800 0.8rem var(--odbr-font);cursor:pointer}.ds-chip span{color:var(--odbr-text-muted);font-variant-numeric:tabular-nums}.ds-chip[aria-pressed=\"true\"]{background:var(--odbr-bg-selected);border-color:var(--odbr-primary);color:var(--odbr-link)}.ds-chip:focus-visible{outline:4px dashed var(--odbr-focus);outline-offset:2px}"
+    },
+    {
+      "name": "Cartão",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Bloco plano com borda; só para o que se clica ou compara.",
+      "html": "<article class=\"ds-card\"><h3>Estatísticas oficiais</h3><p>Indicadores do Brasil, das regiões, dos estados e dos municípios.</p></article>",
+      "css": ".ds-card{padding:24px;border:1px solid var(--odbr-border);border-radius:16px;background:var(--odbr-bg-surface);color:var(--odbr-text-body);font:500 0.96rem/1.5 var(--odbr-font)}.ds-card h3{margin:0 0 8px;color:var(--odbr-text);font-weight:900}"
+    },
+    {
+      "name": "Aviso de versão beta",
+      "kind": "custom",
+      "refersTo": "notice-beta",
+      "description": "Faixa de aviso logo abaixo do cabeçalho.",
+      "html": "<p class=\"ds-notice\" role=\"note\">Versão de teste: alguns indicadores ainda não estão disponíveis.</p>",
+      "css": ".ds-notice{margin:0;padding:9px 24px;border-bottom:1px solid var(--odbr-warning-border);background:var(--odbr-warning-bg);color:var(--odbr-warning);font:700 0.8rem/1.4 var(--odbr-font)}"
+    },
+    {
+      "name": "Faixa da marca",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Assinatura de 4 px no topo do portal e do tooltip (2 : 1 : 1).",
+      "html": "<div class=\"ds-stripe\"><span></span><span></span><span></span></div>",
+      "css": ".ds-stripe{display:flex;height:4px}.ds-stripe span:nth-child(1){flex:2;background:var(--odbr-blue-500)}.ds-stripe span:nth-child(2){flex:1;background:var(--odbr-yellow-600)}.ds-stripe span:nth-child(3){flex:1;background:var(--odbr-green-600)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Instrumento Público",
+    "overview": "O Open Data Brasil é uma ferramenta cívica: precisa, confiável e de todos. A interface é neutra e some na tarefa (azul-marinho, cinzas frios, superfícies planas), para que a cor forte apareça onde importa, nos dados: no mapa, na série e no destaque de um número. Cada número carrega a sua procedência (unidade, período, fonte e versão). O design nunca troca a integridade do dado por efeito visual.\n\nO tom é **claro e acolhedor** para quem não é técnico: linguagem simples, títulos que dizem o que a página faz e respiro generoso nas páginas de leitura. Ao mesmo tempo, é **preciso e denso quando precisa ser**: os painéis de análise usam uma escala compacta, números tabulares e controles próximos, porque ali a pessoa trabalha. A identidade é **brasileira e cívica**: a faixa azul, amarela e verde no topo assina o portal, sem imitar a marca do gov.br. O projeto é independente.\n\nUma renovação visual aplicada de uma só vez foi rejeitada pelo mantenedor em 28/11/2026. A evolução do sistema é incremental e passa pela revisão dele.",
+    "keyCharacteristics": [
+      "Uma família tipográfica (Nunito, pesos de 500 a 900), com hierarquia feita por peso e tamanho.",
+      "Superfícies planas com borda fina. Sombra só no que flutua (menus e tooltip).",
+      "Cor de marca contida: azul para ação e seleção, amarelo para apoio e destaque, verde para sucesso e realce de dados.",
+      "Dois temas com a mesma marcação: claro e escuro trocam só os tokens.",
+      "Duas densidades: páginas de leitura em 16 px e painéis em escala compacta."
+    ],
+    "rules": [
+      {
+        "name": "A Regra da Cor nos Dados",
+        "body": "A interface é neutra; a cor forte pertence aos dados. Um elemento de interface só usa azul, amarelo ou verde quando indica ação, estado ou marca.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Token",
+        "body": "Componentes nunca usam hexadecimal: sempre `var(--odbr-…)`. Cor nova entra primeiro no Design System.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra da Caixa Normal",
+        "body": "Rótulos e sobrelinhas em caixa normal, sem espaçamento extra entre letras (DS 2.25.0). Siglas oficiais (IBGE, SIDRA) mantêm a grafia da fonte.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra do Número Brasileiro",
+        "body": "Números em formato pt-BR (12.345,6) com `tabular-nums`. A abreviação (mil, mi, bi) é só visual e vem sempre com a unidade (ADR-0047).",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra da Medida Única",
+        "body": "Toda página de conteúdo usa o mesmo contêiner, para a página ter a mesma disposição em 1.440 e em 3.440 px.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra do Plano",
+        "body": "Cartões e blocos ficam planos, só com borda. Sombra só em elemento flutuante (menu, tooltip, diálogo).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** usar os tokens `--odbr-*` para toda cor, espaço, raio e movimento.",
+      "**Do** mostrar unidade, período, fonte e versão junto de todo número.",
+      "**Do** manter os rótulos em caixa normal e as linhas de leitura até 60ch.",
+      "**Do** respeitar `prefers-reduced-motion` e o contraste AA nos dois temas.",
+      "**Do** usar movimento só para explicar mudança de estado ou num único momento autoral (o fluxo de dados da Início)."
+    ],
+    "donts": [
+      "**Don't** reproduzir a marca do gov.br nem usar as marcas das instituições como se fossem parceria.",
+      "**Don't** usar o amarelo como texto sobre branco.",
+      "**Don't** usar número de exemplo: todo número vem da API ou da casca do catálogo do release.",
+      "**Don't** pôr sombra em cartão nem gradiente decorativo no fundo.",
+      "**Don't** usar etiquetas de subtema na seção Estatísticas.",
+      "**Don't** aplicar uma renovação visual inteira de uma vez: as mudanças vão por fases, com a revisão do mantenedor."
+    ]
+  }
+}

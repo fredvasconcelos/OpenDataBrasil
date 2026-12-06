@@ -49,8 +49,29 @@ const THEME_BY_LABEL: Record<string, ThemeVisual> = {
   "gestao publica municipal": { family: "petroleo", icon: "gestao" }, // Gestão pública municipal
 };
 
-/** Preencha com os theme_id do catálogo quando quiser não depender do rótulo. */
-export const THEME_BY_ID: Record<string, ThemeVisual> = {};
+/** Macrotemas por id (configs/catalog/assunto-macrotema.toml, ADR-0050), sem depender do rótulo. */
+export const THEME_BY_ID: Record<string, ThemeVisual> = {
+  populacao: { family: "azul", icon: "pessoas" },
+  registro_civil: { family: "verde", icon: "registro" },
+  domicilios: { family: "ocre", icon: "casa" },
+  saneamento: { family: "petroleo", icon: "gota" },
+  educacao: { family: "roxo", icon: "educacao" },
+  trabalho: { family: "laranja", icon: "trabalho" },
+  saude: { family: "magenta", icon: "saude" },
+  consumo: { family: "ocre", icon: "consumo" },
+  tecnologia: { family: "azul", icon: "tecnologia" },
+  seguranca: { family: "ardosia", icon: "seguranca" },
+  agro: { family: "verde", icon: "agro" },
+  industria: { family: "ardosia", icon: "industria" },
+  construcao: { family: "laranja", icon: "construcao" },
+  comercio: { family: "roxo", icon: "comercio" },
+  servicos: { family: "petroleo", icon: "servicos" },
+  empresas: { family: "azul", icon: "empresas" },
+  precos: { family: "magenta", icon: "precos" },
+  contas: { family: "roxo", icon: "contas" },
+  meio_ambiente: { family: "verde", icon: "ambiente" },
+  gestao: { family: "petroleo", icon: "gestao" },
+};
 
 const FALLBACK: ThemeVisual = { family: "ardosia", icon: "generico" };
 

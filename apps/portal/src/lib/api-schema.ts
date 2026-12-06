@@ -1372,6 +1372,11 @@ export interface components {
         DimensionOut: {
             /** Classification Id */
             classification_id: string;
+            /**
+             * Sum Categories
+             * @default true
+             */
+            sum_categories: boolean;
             /** Label */
             label: string;
             /**
@@ -2305,6 +2310,11 @@ export interface components {
             breakdown_label: string;
             /** Value */
             value: number | null;
+            /**
+             * Value Exact
+             * @description Valor decimal exato da Gold, sem conversão para ponto flutuante.
+             */
+            value_exact?: string | null;
             /** Value Status */
             value_status: string;
             /** Unit */

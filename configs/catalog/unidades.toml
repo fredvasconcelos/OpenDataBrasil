@@ -1,0 +1,653 @@
+# Unidades de exibição (ADR-0047, D2). Gerado por
+# infrastructure/scripts/gerar_unidades_exibicao.py a partir de
+# docs/data_catalog/unidades-exibicao-2026-12-05/unidades.csv; não editar à mão.
+# Só a exibição usa esta tabela: dados, API e exportações ficam como a fonte (D1).
+versao = 1
+regra = "exibicao-valores/1"
+origem_sha256 = "e7fb245b88e76bd6a237df9f7cc2fd3b0d1bf91c307adf3b4da2391bd258f7c3"
+
+[[unidades]]
+publicada = "%"
+tipo = "proporção"
+abreviar = false
+
+[[unidades]]
+publicada = "Mil pessoas"
+tipo = "quantidade"
+fator = 1000
+singular = "pessoa"
+plural = "pessoas"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil Reais"
+tipo = "moeda"
+fator = 1000
+singular = "R$"
+plural = "R$"
+abreviar = true
+
+[[unidades]]
+publicada = "Unidades"
+tipo = "quantidade"
+fator = 1
+singular = "unidade"
+plural = "unidades"
+abreviar = true
+
+[[unidades]]
+publicada = "Pessoas"
+tipo = "quantidade"
+fator = 1
+singular = "pessoa"
+plural = "pessoas"
+abreviar = true
+
+[[unidades]]
+publicada = "Reais"
+tipo = "moeda"
+fator = 1
+singular = "R$"
+plural = "R$"
+abreviar = true
+observacao = "Pode ser total ou média; a média raramente passa de 10 mil"
+
+[[unidades]]
+publicada = "Mil unidades"
+tipo = "quantidade"
+fator = 1000
+singular = "unidade"
+plural = "unidades"
+abreviar = true
+
+[[unidades]]
+publicada = "Hectares"
+tipo = "quantidade"
+fator = 1
+singular = "hectare"
+plural = "hectares"
+abreviar = true
+
+[[unidades]]
+publicada = "Cabeças"
+tipo = "quantidade"
+fator = 1
+singular = "cabeça"
+plural = "cabeças"
+abreviar = true
+
+[[unidades]]
+publicada = "Índice"
+tipo = "índice ou escala"
+abreviar = false
+
+[[unidades]]
+publicada = "Anos"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: média ou duração"
+
+[[unidades]]
+publicada = "Salários mínimos"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: média ou duração"
+
+[[unidades]]
+publicada = "Mil domicílios"
+tipo = "quantidade"
+fator = 1000
+singular = "domicílio"
+plural = "domicílios"
+abreviar = true
+
+[[unidades]]
+publicada = "Ponto percentual"
+tipo = "proporção"
+abreviar = false
+
+[[unidades]]
+publicada = "Milhões de Reais"
+tipo = "moeda"
+fator = 1000000
+singular = "R$"
+plural = "R$"
+abreviar = true
+
+[[unidades]]
+publicada = "Horas"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: média ou duração"
+
+[[unidades]]
+publicada = "Quilogramas"
+tipo = "quantidade"
+fator = 1
+singular = "quilograma"
+plural = "quilogramas"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil litros"
+tipo = "quantidade"
+fator = 1000
+singular = "litro"
+plural = "litros"
+abreviar = true
+
+[[unidades]]
+publicada = "Número-índice"
+tipo = "índice ou escala"
+abreviar = false
+
+[[unidades]]
+publicada = "Toneladas"
+tipo = "quantidade"
+fator = 1
+singular = "tonelada"
+plural = "toneladas"
+abreviar = true
+
+[[unidades]]
+publicada = "Proporção (%)"
+tipo = "proporção"
+abreviar = false
+
+[[unidades]]
+publicada = "Quilômetros quadrados"
+tipo = "quantidade"
+fator = 1
+singular = "km²"
+plural = "km²"
+abreviar = true
+
+[[unidades]]
+publicada = "Domicílios"
+tipo = "quantidade"
+fator = 1
+singular = "domicílio"
+plural = "domicílios"
+abreviar = true
+
+[[unidades]]
+publicada = "Milhões de toneladas"
+tipo = "quantidade"
+fator = 1000000
+singular = "tonelada"
+plural = "toneladas"
+abreviar = true
+
+[[unidades]]
+publicada = "Espécies"
+tipo = "quantidade"
+fator = 1
+singular = "espécie"
+plural = "espécies"
+abreviar = true
+
+[[unidades]]
+publicada = "Metros cúbicos"
+tipo = "quantidade"
+fator = 1
+singular = "metro cúbico"
+plural = "metros cúbicos"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil dúzias"
+tipo = "quantidade"
+fator = 1000
+singular = "dúzia"
+plural = "dúzias"
+abreviar = true
+
+[[unidades]]
+publicada = "Toneladas por dia"
+tipo = "quantidade"
+fator = 1
+singular = "tonelada por dia"
+plural = "toneladas por dia"
+abreviar = true
+
+[[unidades]]
+publicada = "Quilogramas por Hectare"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Óbitos"
+tipo = "quantidade"
+fator = 1
+singular = "óbito"
+plural = "óbitos"
+abreviar = true
+
+[[unidades]]
+publicada = "Milhões de Dólares"
+tipo = "moeda"
+fator = 1000000
+singular = "US$"
+plural = "US$"
+abreviar = true
+
+[[unidades]]
+publicada = "Centímetros"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: percentil da altura"
+
+[[unidades]]
+publicada = "Litros"
+tipo = "quantidade"
+fator = 1
+singular = "litro"
+plural = "litros"
+abreviar = true
+
+[[unidades]]
+publicada = "Milímetros de mercúrio"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: percentil da pressão arterial"
+
+[[unidades]]
+publicada = "Quilômetros"
+tipo = "quantidade"
+fator = 1
+singular = "quilômetro"
+plural = "quilômetros"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil cabeças"
+tipo = "quantidade"
+fator = 1000
+singular = "cabeça"
+plural = "cabeças"
+abreviar = true
+
+[[unidades]]
+publicada = "Reais por hora"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Óbitos por 100 mil habitantes"
+tipo = "taxa"
+abreviar = false
+observacao = "\"mil\" é o denominador da taxa, não um multiplicador"
+
+[[unidades]]
+publicada = "Mil metros cúbicos"
+tipo = "quantidade"
+fator = 1000
+singular = "metro cúbico"
+plural = "metros cúbicos"
+abreviar = true
+
+[[unidades]]
+publicada = "Razão"
+tipo = "índice ou escala"
+abreviar = false
+
+[[unidades]]
+publicada = "Casos por 100 mil"
+tipo = "taxa"
+abreviar = false
+observacao = "\"mil\" é o denominador da taxa, não um multiplicador"
+
+[[unidades]]
+publicada = "Dúzias"
+tipo = "quantidade"
+fator = 1
+singular = "dúzia"
+plural = "dúzias"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil dólares FOB"
+tipo = "moeda"
+fator = 1000
+singular = "US$ FOB"
+plural = "US$ FOB"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil árvores"
+tipo = "quantidade"
+fator = 1000
+singular = "árvore"
+plural = "árvores"
+abreviar = true
+
+[[unidades]]
+publicada = "Milhões de dólares FOB"
+tipo = "moeda"
+fator = 1000000
+singular = "US$ FOB"
+plural = "US$ FOB"
+abreviar = true
+
+[[unidades]]
+publicada = "Número de pessoas"
+tipo = "quantidade"
+fator = 1
+singular = "pessoa"
+plural = "pessoas"
+abreviar = true
+
+[[unidades]]
+publicada = "Dólares"
+tipo = "moeda"
+fator = 1
+singular = "US$"
+plural = "US$"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil toneladas equivalentes de petróleo"
+tipo = "quantidade"
+fator = 1000
+singular = "tonelada equivalente de petróleo"
+plural = "toneladas equivalentes de petróleo"
+abreviar = true
+
+[[unidades]]
+publicada = "Milhões de barris"
+tipo = "quantidade"
+fator = 1000000
+singular = "barril"
+plural = "barris"
+abreviar = true
+
+[[unidades]]
+publicada = "Nenhuma"
+tipo = "categoria codificada"
+abreviar = false
+observacao = "Categoria de cobertura (10512); o valor é um código"
+
+[[unidades]]
+publicada = "Pontos"
+tipo = "índice ou escala"
+abreviar = false
+
+[[unidades]]
+publicada = "Pontuação"
+tipo = "índice ou escala"
+abreviar = false
+
+[[unidades]]
+publicada = "Porcentagem"
+tipo = "proporção"
+abreviar = false
+
+[[unidades]]
+publicada = "Terajoules"
+tipo = "quantidade"
+fator = 1
+singular = "TJ"
+plural = "TJ"
+abreviar = true
+observacao = "Prefixo do SI mantido"
+
+[[unidades]]
+publicada = "Toneladas de potencial de destruição da camada de ozônio"
+tipo = "quantidade"
+fator = 1
+singular = "tonelada PDO"
+plural = "toneladas PDO"
+abreviar = true
+
+[[unidades]]
+publicada = "Unidades por 100 mil habitantes"
+tipo = "taxa"
+abreviar = false
+observacao = "\"mil\" é o denominador da taxa, não um multiplicador"
+
+[[unidades]]
+publicada = "‰"
+tipo = "proporção"
+abreviar = false
+
+[[unidades]]
+publicada = "10¹² Bq"
+tipo = "quantidade"
+fator = 1
+singular = "10¹² Bq"
+plural = "10¹² Bq"
+abreviar = true
+observacao = "Notação da fonte mantida"
+
+[[unidades]]
+publicada = "Absoluto"
+tipo = "quantidade"
+fator = 1
+singular = "cargo"
+plural = "cargos"
+abreviar = true
+observacao = "Única tabela (10947): total de cargos; o rótulo da fonte é \"Absoluto\""
+
+[[unidades]]
+publicada = "Casos por 100 mil habitantes"
+tipo = "taxa"
+abreviar = false
+observacao = "\"mil\" é o denominador da taxa, não um multiplicador"
+
+[[unidades]]
+publicada = "Cruzeiros"
+tipo = "moeda"
+fator = 1
+singular = "Cr$"
+plural = "Cr$"
+abreviar = true
+observacao = "Moeda histórica, sem conversão"
+
+[[unidades]]
+publicada = "Cômodos"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: número médio de cômodos"
+
+[[unidades]]
+publicada = "Filhos"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: taxa de fecundidade"
+
+[[unidades]]
+publicada = "GT CO2 eq"
+tipo = "quantidade"
+fator = 1
+singular = "GT CO2 eq"
+plural = "GT CO2 eq"
+abreviar = true
+observacao = "Prefixo mantido"
+
+[[unidades]]
+publicada = "Gigagrama de gás carbônico equivalente"
+tipo = "quantidade"
+fator = 1
+singular = "Gg CO2 eq"
+plural = "Gg CO2 eq"
+abreviar = true
+observacao = "Prefixo do SI mantido"
+
+[[unidades]]
+publicada = "Gigajoules"
+tipo = "quantidade"
+fator = 1
+singular = "GJ"
+plural = "GJ"
+abreviar = true
+observacao = "Prefixo do SI mantido"
+
+[[unidades]]
+publicada = "Gigajoules por habitante"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Habitante por quilômetro quadrado"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Habitantes"
+tipo = "quantidade"
+fator = 1
+singular = "habitante"
+plural = "habitantes"
+abreviar = true
+
+[[unidades]]
+publicada = "Hectômetros cúbicos"
+tipo = "quantidade"
+fator = 1
+singular = "hm³"
+plural = "hm³"
+abreviar = true
+observacao = "Prefixo do SI mantido; só o número é abreviado"
+
+[[unidades]]
+publicada = "Litro por segundo"
+tipo = "quantidade"
+fator = 1
+singular = "litro por segundo"
+plural = "litros por segundo"
+abreviar = true
+
+[[unidades]]
+publicada = "Litros de álcool puro per capita"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Metros"
+tipo = "quantidade"
+fator = 1
+singular = "metro"
+plural = "metros"
+abreviar = true
+observacao = "Extensão total (1829), não é média"
+
+[[unidades]]
+publicada = "Mil hectares"
+tipo = "quantidade"
+fator = 1000
+singular = "hectare"
+plural = "hectares"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil metros cúbicos por ano"
+tipo = "quantidade"
+fator = 1000
+singular = "metro cúbico por ano"
+plural = "metros cúbicos por ano"
+abreviar = true
+
+[[unidades]]
+publicada = "Mil toneladas"
+tipo = "quantidade"
+fator = 1000
+singular = "tonelada"
+plural = "toneladas"
+abreviar = true
+
+[[unidades]]
+publicada = "Milhões de barris por ano"
+tipo = "quantidade"
+fator = 1000000
+singular = "barril por ano"
+plural = "barris por ano"
+abreviar = true
+
+[[unidades]]
+publicada = "Milhões de dólares e a preços constantes (2023)"
+tipo = "moeda"
+fator = 1000000
+singular = "US$ de 2023"
+plural = "US$ de 2023"
+abreviar = true
+observacao = "Preços constantes: o ano fica no rótulo"
+
+[[unidades]]
+publicada = "Percentil"
+tipo = "índice ou escala"
+abreviar = false
+
+[[unidades]]
+publicada = "Quilograma de gás carbônico equivalente por dólares PPC"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Reais (2010)"
+tipo = "moeda"
+fator = 1
+singular = "R$ de 2010"
+plural = "R$ de 2010"
+abreviar = true
+observacao = "Preços constantes: o ano fica no rótulo"
+
+[[unidades]]
+publicada = "Reais por litro"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Reais por metro cúbico"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Tonelada Equivalente de Petróleo/Mil US$ PIB PPC (2021)"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Toneladas de ingrediente ativo"
+tipo = "quantidade"
+fator = 1
+singular = "tonelada de ingrediente ativo"
+plural = "toneladas de ingrediente ativo"
+abreviar = true
+
+[[unidades]]
+publicada = "Toneladas equivalentes de petróleo/mil Reais"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Toneladas por Dólares (2020)"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Toneladas por habitante"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Toneladas por hectare"
+tipo = "razão entre grandezas"
+abreviar = false
+
+[[unidades]]
+publicada = "Watts"
+tipo = "média, mediana ou per capita"
+abreviar = false
+observacao = "Conferido pelo nome da variável: capacidade per capita"
+
+[[unidades]]
+publicada = "Óbitos por 100 mil nascidos vivos"
+tipo = "taxa"
+abreviar = false
+observacao = "\"mil\" é o denominador da taxa, não um multiplicador"
+
+[[unidades]]
+publicada = "Óbitos por mil nascidos vivos"
+tipo = "taxa"
+abreviar = false
+observacao = "\"mil\" é o denominador da taxa, não um multiplicador"

@@ -7,6 +7,7 @@ import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent, type ZoomBehavior,
 import { useTranslations } from "next-intl";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { axisScale, axisTitle, type UnitDisplay } from "@/lib/displayUnits";
 import { formatBound, formatCompact, formatValue } from "@/lib/format";
 import type { Break } from "@/lib/scale";
 import { rewindForD3 } from "@/lib/geo";
@@ -50,6 +51,13 @@ interface Props {
   label: string;
   /** Título da legenda (ex.: "População"). */
   legendTitle: string;
+  /**
+   * Escala da unidade (ADR-0047): com ela, a legenda mostra o valor real numa escala única
+   * ("Pessoas (milhões)") em vez da unidade publicada ("Mil pessoas"). `legendSuffix`
+   * completa o título (ex.: a correção de preços).
+   */
+  valueDisplay?: UnitDisplay | null;
+  legendSuffix?: string;
   /** Sobreposições do painel (ex.: trilha do recorte). */
   children?: ReactNode;
 }
@@ -91,6 +99,8 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
     onReset,
     label,
     legendTitle,
+    valueDisplay = null,
+    legendSuffix = "",
     children,
   },
   ref,
@@ -229,6 +239,12 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
   const [frame] = useState(() => rewindForD3(context ?? collection));
   const byKey = useMemo(() => new Map(values.map((v) => [v.geography_key, v])), [values]);
   const scale = useMemo(() => quantileScale(values.map((v) => v.value)), [values]);
+  // ADR-0047, D4: a legenda usa uma escala única, calculada sobre os limites reais.
+  const legendAxis = valueDisplay
+    ? axisScale(scale.breaks.flatMap(shownBounds).map((v) => v * valueDisplay.factor))
+    : null;
+  const shownTitle = valueDisplay && legendAxis ? `${axisTitle(valueDisplay, legendAxis)}${legendSuffix}` : legendTitle;
+  const legendFormat = valueDisplay && legendAxis ? (v: number) => legendAxis.format(v * valueDisplay.factor) : formatBound;
   const path = useMemo(() => {
     const projection = geoMercator().fitExtent(
       [
@@ -392,13 +408,13 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
       ) : null}
       </div>
       {scale.breaks.length ? (
-        <div className="legend" role="group" aria-label={`${t("legend.label")}: ${legendTitle}`}>
-          <p className="legend-title">{legendTitle}</p>
+        <div className="legend" role="group" aria-label={`${t("legend.label")}: ${shownTitle}`}>
+          <p className="legend-title">{shownTitle}</p>
           <ol>
             {scale.breaks.map((b) => (
               <li key={b.color}>
                 <i style={{ background: b.color }} />
-                {breakLabel(b, t)}
+                {breakLabel(b, t, legendFormat)}
               </li>
             ))}
             {hasSuppressed ? (
@@ -425,11 +441,26 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
   );
 });
 
-// Rótulo de um grupo: "Até 4 mil", "4 mil – 5 mil", "Mais de 15 mil".
-function breakLabel(b: Break, t: (key: string, values?: Record<string, string>) => string): string {
-  if (b.kind === "zero") return formatBound(0);
-  if (b.kind === "first") return t("legend.upTo", { value: formatBound(b.to) });
-  if (b.kind === "last") return t("legend.over", { value: formatBound(b.from) });
-  if (b.kind === "single" && b.from === b.to) return formatBound(b.from);
-  return `${formatBound(b.from)} – ${formatBound(b.to)}`;
+// Limites que a legenda mostra: o início da primeira faixa e o fim da última são os extremos
+// dos dados e não aparecem ("Até 18", "Mais de 70"), então não entram na escolha da escala.
+function shownBounds(b: Break): number[] {
+  if (b.kind === "zero") return [0];
+  if (b.kind === "first") return [b.to];
+  if (b.kind === "last") return [b.from];
+  if (b.kind === "single" && b.from === b.to) return [b.from];
+  return [b.from, b.to];
+}
+
+// Rótulo de um grupo: "Até 4 mil", "4 mil – 5 mil", "Mais de 15 mil". Com a escala da
+// unidade (ADR-0047), os limites vêm na escala única do título: "Até 2", "2 – 5".
+function breakLabel(
+  b: Break,
+  t: (key: string, values?: Record<string, string>) => string,
+  format: (value: number) => string = formatBound,
+): string {
+  if (b.kind === "zero") return format(0);
+  if (b.kind === "first") return t("legend.upTo", { value: format(b.to) });
+  if (b.kind === "last") return t("legend.over", { value: format(b.from) });
+  if (b.kind === "single" && b.from === b.to) return format(b.from);
+  return `${format(b.from)} – ${format(b.to)}`;
 }

@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from odb_api.config import ApiSettings
 from odb_api.contas import ContasService
+from odb_api.display_units import load_display_units
 from odb_api.gold import GoldGateway
 from odb_api.kpis import KpiService
 from odb_api.metrics import MetricsService
@@ -141,6 +142,7 @@ def build_deps(settings: Settings | None = None, api: ApiSettings | None = None)
             descriptors=Path(api.panorama_path).parent / "descritores"
             if api.panorama_path
             else None,
+            display_units=load_display_units(api.display_units_path),
         ),
         catalog=CatalogRepository(pg),
         engine=duck,

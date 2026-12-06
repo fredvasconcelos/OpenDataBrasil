@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from odb_api.coverage_alerts import CoverageCell, coverage_alerts, historical_expected
+from odb_api.display_units import display_block
 from odb_api.gold import GoldGateway, NotFoundError
 from odb_api.release import ReleaseContext
 from odb_api.schemas import (
@@ -36,6 +37,7 @@ from odb_api.schemas import (
     DetailNodeOut,
     DetailOut,
     DimensionOut,
+    DisplayOut,
     FilterOut,
     GeographyRefOut,
     Grain,
@@ -251,6 +253,7 @@ class KpiService:
         labels: ShortLabels | None = None,
         table_links: Mapping[str, str] | None = None,
         descriptors: Path | None = None,
+        display_units: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         """Recebe o acesso à Gold, a configuração do portal e, opcionalmente, o panorama.
 
@@ -268,6 +271,8 @@ class KpiService:
         self._panorama = panorama
         self._page_max = page_max
         self._descriptors = descriptors
+        # Escala de exibição das unidades (ADR-0047, D8.2): só descreve a tela.
+        self._display_units = dict(display_units or {})
         # dataset → (sigla da instituição, sistema), das fontes configuradas.
         self._provenance = dict(provenance or {})
         # tabela de origem → link oficial (``reference_url`` das fontes configuradas).
@@ -419,6 +424,10 @@ class KpiService:
             )
         return out
 
+    def display(self, unit: str) -> dict[str, Any] | None:
+        """Bloco ``display`` da unidade (ADR-0047, D8.2), ou ``None`` sem entrada."""
+        return display_block(unit, self._display_units)
+
     def describe(self, ctx: ReleaseContext, kpi: KpiConfig, theme: str, sub: str) -> KpiOut:
         """KPI com os metadados do indicador no release."""
         meta = self._gold.indicators(ctx)[kpi.indicator]
@@ -427,6 +436,7 @@ class KpiService:
         temporal = self._temporal(ctx, kpi)
         policy = next((p for p in self._portal.temporal_sums if p.kpi == kpi.id), None)
         return KpiOut(
+            display=DisplayOut(**block) if (block := self.display(meta["unit"])) else None,
             kpi_id=kpi.id,
             label=kpi.label,
             theme_id=theme,

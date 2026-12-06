@@ -10,6 +10,7 @@ import {
   faPersonCane, faPiggyBank, faRoad, faShieldHalved, faStore, faTag, faTree, faUser, faUserTie, faUsers,
   faVault, faWheatAwn, faEarthAmericas, faTractor, faMasksTheater, faFlask, faScaleBalanced, faGlobe,
   faJetFighter, faFutbol, faTowerBroadcast, faGavel, faPeopleGroup,
+  faCircleCheck, faCode, faDatabase, faDownload, faFingerprint, faServer,
   type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 
@@ -83,6 +84,13 @@ export const FA = {
   internacional: def(faEarthAmericas),
   sigiloso: def(faLock),
   semInformacao: def(faCircleQuestion),
+  // Landing: etapas do caminho dos dados (ADR-0049)
+  download: def(faDownload),
+  original: def(faFingerprint),
+  banco: def(faDatabase),
+  conferido: def(faCircleCheck),
+  servidor: def(faServer),
+  codigo: def(faCode),
 } satisfies Record<string, FaDef>;
 
 export type FaName = keyof typeof FA;

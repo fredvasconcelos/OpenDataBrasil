@@ -516,6 +516,7 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     prov = exports.merge_provenance(provenances, ctx.release_id)
     found = d.catalog.datasets(indicator["dataset_id"])
     meta = exports.metadata(
+        display=d.kpis.display(str(indicator.get("unit") or "")),
         kpi={"kpi_id": kpi_cfg.id, "label": kpi_cfg.label},
         indicator=indicator,
         dataset=(

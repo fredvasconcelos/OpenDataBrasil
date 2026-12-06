@@ -1,5 +1,5 @@
 // Estado do painel na URL (compartilhável): ?kpi=&nivel=&grao=&periodo=2025T1,2025T2&acumular=1&dim=c86,c2&cat=c86:2776&territorio=&foco=
-import type { Kpi, KpiIndex, Navigation, PortalIndex } from "./types";
+import type { Dimension, Kpi, KpiIndex, Navigation, PortalIndex } from "./types";
 import { parsePeriod } from "./period";
 import { validFocus, zoomLadder } from "./zoom";
 
@@ -26,6 +26,8 @@ export interface DashboardState {
   focus: string | null;
   /** "Isolar período" (DS 2.3.14): a parte do ano acumulada entre os anos (barras). */
   isolate: boolean;
+  /** "Valores completos" da tabela (ADR-0047, D5): valores na unidade da fonte, sem escala. */
+  fullValues?: boolean;
 }
 
 const GEOGRAPHY_KEY = /^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$/;
@@ -114,14 +116,43 @@ export function selectablePeriods(kpi: Kpi, grain: string | null, level: string,
   return isolate ? yearsOf(periods) : periods;
 }
 
+/** Categorias anunciadas pela API, com pais antes dos filhos e sem duplicatas. */
+export function dimensionCategories(d: Dimension): Dimension["categories"] {
+  const items = [...d.categories, ...(d.explorable_categories ?? [])];
+  const byKey = new Map(items.map((c) => [c.category_key, c]));
+  const result: Dimension["categories"] = [];
+  const seen = new Set<string>();
+  const visit = (c: Dimension["categories"][number]) => {
+    if (seen.has(c.category_key)) return;
+    seen.add(c.category_key);
+    result.push(c);
+    for (const child of byKey.values()) {
+      if (child.parent_category_key === c.category_key) visit(child);
+    }
+  };
+  for (const c of byKey.values()) {
+    if (!c.parent_category_key || !byKey.has(c.parent_category_key)) visit(c);
+  }
+  for (const c of byKey.values()) visit(c);
+  return result;
+}
+
+/** O mapa mantém o Total oficial quando a seleção só pode ser exibida separadamente. */
+export function mapCategories(kpi: Kpi | null, keys: readonly string[]): string[] {
+  return keys.filter((key) => {
+    const dim = kpi?.dimensions.find((d) => key.startsWith(d.classification_id + ":"));
+    return dim?.sum_categories !== false || keys.filter((k) => k.startsWith(dim.classification_id + ":")).length <= 1;
+  });
+}
+
 /** Categorias válidas: só das dimensões ativas, e nenhuma dimensão com todas marcadas. */
 export function normalizeCategories(kpi: Kpi | null, dims: readonly string[], keys: readonly string[]): string[] {
   const out: string[] = [];
   for (const d of kpi?.dimensions ?? []) {
     if (!dims.includes(d.classification_id)) continue;
-    const all = d.categories.map((c) => c.category_key);
+    const all = dimensionCategories(d).map((c) => c.category_key);
     const chosen = all.filter((k) => keys.includes(k));
-    if (chosen.length && chosen.length < all.length) out.push(...chosen);
+    if (chosen.length && (chosen.length < all.length || d.explorable_categories?.length)) out.push(...chosen);
   }
   return out;
 }
@@ -178,6 +209,7 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
         ? geography
         : defaultGeography(kpi),
     focus: focus && GEOGRAPHY_KEY.test(focus) && validFocus(zoomLadder(kpi?.map_levels ?? []), focus, chosen) ? focus : null,
+    ...(params.get("valores") === "completos" ? { fullValues: true } : {}),
   };
 }
 
@@ -203,6 +235,7 @@ export function writeState(state: DashboardState): string {
   if (state.geography !== DEFAULT_GEOGRAPHY) params.set("territorio", state.geography);
   if (state.focus) params.set("foco", state.focus);
   if (state.isolate) params.set("isolar", "1");
+  if (state.fullValues) params.set("valores", "completos");
   return params.toString();
 }
 

@@ -149,6 +149,17 @@ export function Header() {
               <Link href="/apoie" aria-current={path === "/apoie" ? "page" : undefined}>
                 {t("nav.supportLong")}
               </Link>
+              {(
+                [
+                  ["/roadmap", "nav.roadmap"],
+                  ["/linha-do-tempo", "nav.timeline"],
+                  ["/colaboradores", "nav.contributors"],
+                ] as const
+              ).map(([href, key]) => (
+                <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+                  {t(key)}
+                </Link>
+              ))}
             </nav>
             <div className="drawer-links">
               <ProjectLinks variant="drawer" />

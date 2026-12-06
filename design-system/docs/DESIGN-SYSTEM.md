@@ -3,6 +3,44 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.25.0 — base da renovação do portal (06/12/2026)
+
+Primeira fase da renovação pedida pelo mantenedor em 06/12, aplicada por fases, cada uma
+revisada no localhost antes da seguinte. A marca não muda: Nunito, as cores primitivas, os
+dois temas, a faixa tricolor e o princípio "a cor forte fica nos dados".
+
+- **Rótulos em caixa normal.** A sobrelinha deixa de ser em maiúsculas espaçadas: "Filtros",
+  "Apoie o projeto", "Fontes". Mesmo peso, sem `text-transform` nem `letter-spacing`.
+  Decisão do mantenedor, por legibilidade.
+- **Largura comum das páginas de conteúdo:** `--odbr-content-page` (1.360 px) mais a margem
+  `--odbr-page-pad` (20 a 48 px), centrada, em px como pede o DS 2.17. Vale para Estatísticas,
+  Sobre, Apoie, Roadmap, Linha do tempo, Colaboradores e a ficha do favorecido. Métricas
+  mantém `--odbr-content-wide` (1.600 px), com a mesma margem. A Início usa a medida
+  editorial de 1.140 px.
+- **Escala compacta só nos painéis.** A redução da fonte base (93,75% a partir de 1.280 px e
+  81,25% a partir de 1.600 px) vale só onde há `.dashboard`. As outras páginas ficam em
+  16 px em qualquer largura; antes, o texto corrido caía para cerca de 12,5 px nos monitores
+  grandes.
+- **Tokens de texto sobre o marinho:** `--odbr-on-navy` (#FFFFFF) e `--odbr-on-navy-muted`
+  (#C5D4EB), iguais nos dois temas, formalizam o que o rodapé já usava (ADR-0049).
+- **Leitura:** títulos com `text-wrap: balance` e parágrafos e itens com `text-wrap: pretty`
+  (sem palavra sozinha na última linha). A abertura das páginas fica limitada a
+  `--odbr-content-reading`, que passa de 72ch para 60ch: na Nunito, 72ch davam cerca de 92
+  caracteres reais por linha; 60ch dão cerca de 75.
+- **Selo "publicado" (`.status.ok`):** o texto passa a usar `--odbr-text`, com o verde no
+  fundo e na borda. O verde sobre o verde-claro dava 4,0:1, abaixo dos 4,5:1 da WCAG AA.
+- **Correções da crítica de UX de 06/12** (`docs/development/critique-impeccable-2026-12-06.md`):
+  - token `--odbr-switch-off` (#9AA6B8 no claro e #3A4A63 no escuro) para o trilho do
+    interruptor desligado. No escuro, `border-strong` é igual ao `primary`, e desligado e
+    ligado ficavam iguais;
+  - a etiqueta de tema selecionada mantém o fundo primário sob o ponteiro e no clique;
+  - as amostras da legenda do mapa têm contorno `text-muted`, com pelo menos 3:1;
+  - a licença aparece com nome humano e link oficial (`components/License.tsx`, nomes em
+    `messages` e links conferidos por teste contra `configs/sources/*.toml`).
+- **Verificação:** o detector do Impeccable (4.13.1, telemetria desligada) varreu as páginas
+  de conteúdo em 1440 e 390 px. O "D" amarelo do logotipo aparece como baixo contraste, mas
+  logotipo é exceção na WCAG e não muda.
+
 ## 1. Princípios
 
 1. **Dados em primeiro lugar.** A interface é neutra (azul-marinho, cinzas frios); a cor forte fica nos dados.
@@ -83,7 +121,7 @@ Nunito, pesos 600–900. Números tabulares em tabelas, tooltip e eixos (`font-v
 | `fs-small` | 13 / 600 | Apoio, aviso, paginação |
 | `fs-caption` | 12 / 700 | Eixos, rótulos de filtro |
 | `fs-micro` | 11 / 700 | Legenda, notas do tooltip |
-| sobrelinha | 12 / 800, +1,5 px, maiúsculas | "Temas e indicadores", "Detalhar por" |
+| sobrelinha | 14 / 800, caixa normal (DS 2.25) | "Temas e indicadores", "Detalhar por" |
 
 ## 5. Espaço, forma, elevação
 

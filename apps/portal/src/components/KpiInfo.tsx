@@ -8,6 +8,8 @@ import { allSourceTables, tablesInUse } from "@/lib/source-tables";
 import type { Kpi } from "@/lib/types";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { formatPeriod } from "@/lib/format";
+import { License } from "@/components/License";
+import { RULE_VERSION, unitDisplay } from "@/lib/displayUnits";
 
 // Metadados visíveis do indicador (§19.4). Design System ODBr:
 // - a linha da fonte (fonte, tabela, link oficial, licença, release) fica sempre visível;
@@ -32,6 +34,8 @@ export function KpiInfo({
   dimensions?: string[];
 }) {
   const t = useTranslations("meta");
+  // ADR-0047: escala de exibição da unidade (D7, nota junto da fonte; D8.1, seção da ficha).
+  const display = unitDisplay(kpi.unit);
   const more = useRef<HTMLDetailsElement>(null);
   const inUse = tablesInUse(kpi, dimensions, t("tableTotal"));
   const all = allSourceTables(kpi, t("tableTotal"));
@@ -106,10 +110,13 @@ export function KpiInfo({
           </>
         )}
         {" · "}
-        {t("license")} {kpi.source.license_id}
+        {t("license")} <License id={kpi.source.license_id} />
         {" · "}
         {t("release")} <code>{releaseId.slice(0, 8)}</code>
       </p>
+      {display && display.factor !== 1 ? (
+        <p className="meta-source small muted">{t("display.note", { unit: kpi.unit.toLowerCase() })}</p>
+      ) : null}
       <details ref={more} key={wide ? "wide" : "narrow"} className="meta-more" open={!wide}>
         <summary>
           {t("title")}
@@ -128,6 +135,17 @@ export function KpiInfo({
             <code>{releaseId}</code>
           </dd>
         </dl>
+        <h3>{t("display.title")}</h3>
+        <p className="small">
+          {display
+            ? t("display.abbreviated", {
+                unit: kpi.unit.toLowerCase(),
+                factor: display.factor.toLocaleString("pt-BR"),
+                base: display.plural,
+                rule: RULE_VERSION,
+              })
+            : t("display.asPublished", { rule: RULE_VERSION })}
+        </p>
         {hasMethod ? (
           <>
             <h3 id="metodo">{t("method")}</h3>

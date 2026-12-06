@@ -4,7 +4,8 @@
 - **Estado:** aceito. O mantenedor discutiu e aprovou em 05/12/2026 a estratégia de
   formatação condicional para economizar espaço nos tooltips, no mapa, no gráfico e na
   tabela. Pediu que a mudança fique visível nas notas e nos metadados e detalhada nos
-  arquivos exportados. Nenhuma implementação foi feita até esta data.
+  arquivos exportados. A etapa 1 da implementação foi feita em 06/12/2026 (ver
+  "Implementação").
 - **Evidências:** [`docs/data_catalog/unidades-exibicao-2026-12-05/`](../data_catalog/unidades-exibicao-2026-12-05/)
   - `unidades.csv`: as 92 unidades revisadas;
   - `prototipo-eixo.py` e a saída dele: a regra do eixo verificada em 8 casos.
@@ -13,6 +14,99 @@
 - **Contexto normativo:** CLAUDE.md §9.4 (valores especiais), §19.3 (exportações com
   metadados), §19.4 (metadados visíveis), §19.5 (textos sem fixar em componentes) e
   §19.6 (acessibilidade).
+
+## Implementação
+
+**Etapa 1 (06/12/2026, revisão local no localhost:3013, sem commit).** Pedida pelo mantenedor
+depois da crítica de UX (A2-F4: "Até 2 mil" num indicador em mil pessoas se lia como 2 mil,
+quando são 2 milhões).
+- **D2:**
+  - `configs/catalog/unidades.toml` é gerado de `unidades.csv` por
+    `infrastructure/scripts/gerar_unidades_exibicao.py`: 92 unidades, das quais 53
+    abreviam;
+  - o mesmo script grava a cópia do portal, `apps/portal/src/lib/unidades.json`, e um
+    teste a confere contra o TOML.
+- **D3 e D4:** `apps/portal/src/lib/displayUnits.ts`, implementação própria, sem
+  `notation: "compact"`. Os testes cobrem:
+  - os limites 9.999, 10.000 e 999.950;
+  - a concordância;
+  - o fator e a precisão da fonte;
+  - a moeda e o valor ausente;
+  - os 7 casos da D4.
+- **Legenda do mapa (D4):** escala única calculada sobre os limites exibidos, com o título
+  "Pessoas (milhões)" e os limites "Até 18 · 18 – 20 …".
+- **Tooltip (D7):** forma longa ("89 milhões"), o substantivo uma vez ("de pessoas") e a nota
+  única no rodapé.
+
+**Etapa 2, primeira parte (06/12/2026, sem commit):**
+- **D4, eixo do gráfico:**
+  - escala única, com o título "Pessoas (milhões)" no alto do eixo e as mesmas casas em
+    todas as marcas;
+  - `.nice(5)` com `ticks(5)`, para a última marca cobrir o maior valor (crítica de UX
+    A2-F9);
+  - o tooltip da série usa a forma longa.
+- **D2:** `gerar_catalogo_camadas.py --unidades configs/catalog/unidades.toml` faz a geração
+  **falhar** se o release tiver uma unidade sem entrada, e lista quantos KPIs e um exemplo
+  de cada. Conferido no release `a422cd33`: nenhuma unidade faltando.
+- **D7:** a nota "Valores abreviados para leitura. Unidade na fonte: …" aparece uma vez,
+  junto da fonte do painel, quando a unidade tem fator.
+- **D8.1:** a ficha ("Sobre este indicador") ganhou a seção "Exibição dos valores", com a
+  unidade publicada, o fator, a unidade base, a regra e a garantia de que a API e as
+  exportações trazem o valor integral. Nos indicadores que nunca abreviam, ela diz isso.
+
+**Etapa 2, segunda parte (06/12/2026, sem commit):**
+- **D8.4, imagens do mapa:** o PNG e o SVG ganham um rodapé visível (antes, o SVG levava a
+  legenda só num `<desc>` invisível, e as duas imagens saíam sem legenda). O rodapé traz:
+  - a linha da fonte, com o release;
+  - a legenda com a escala ("Legenda: Pessoas (milhões): Até 18 · 18 – 20 · …"), lida do
+    painel;
+  - a nota da D7, quando algum valor do mapa foi convertido ou abreviado.
+
+  O código fica em `lib/download.ts` (`svgBlob`, `pngBlob`, `legendLine`), com testes.
+  Conferido baixando os dois arquivos de um indicador em "Mil pessoas".
+
+**Etapa 2, terceira parte (06/12/2026, sem commit):**
+- **D5, a tabela:** usa uma escala única no cabeçalho ("Valores em pessoas (milhões)"),
+  escolhida pela mediana dos valores visíveis. Todas as células têm as mesmas casas
+  decimais, e um valor que arredonda para zero aparece como "< 0,1".
+- **"Valores completos":** um botão volta à unidade da fonte ("Valores em mil pessoas ·
+  88.970"). A escolha fica na URL (`?valores=completos`), num campo opcional do estado do
+  painel (`fullValues`).
+- **D6 e D9:** cada célula leva o valor completo na unidade da fonte em `title` e
+  `aria-label` ("88.970 mil pessoas").
+
+O código fica em `tableScale` (`lib/displayUnits.ts`), `PivotTable.tsx` e `lib/state.ts`.
+O mantenedor autorizou editar por cima das alterações não commitadas de outra sessão, que
+foram preservadas. Conferido no navegador.
+
+**Etapa 2, quarta parte (06/12/2026, sem commit):**
+- **D8.2:**
+  - a API ganhou o bloco `display = {unit_published, unit_base, factor, kind,
+    abbreviate, rule_version}` em `KpiOut`. O campo é novo e compatível, e o `unit` não
+    muda;
+  - o bloco vem de `odb_api/display_units.py`, que lê `configs/catalog/unidades.toml`
+    (`ODB_API_DISPLAY_UNITS_PATH`);
+  - o L2 do catálogo leva o mesmo bloco quando o gerador recebe `--unidades`: 12.234
+    indicadores no release `a422cd33`.
+- **D8.3:**
+  - as exportações passam ao esquema `odb-export/1.1.0`, com uma mudança só aditiva;
+  - o bloco `exibicao` traz `unidade_publicada`, `fator_unidade`, `unidade_base`,
+    `tipo_unidade`, `abreviacao_na_exibicao`, `regra_exibicao` e a declaração "Os valores
+    deste arquivo não foram convertidos nem abreviados";
+  - o bloco vale nos 4 formatos (no CSV, dentro do `metadados.json`);
+  - o Excel registra a regra nas abas `metadados` e `metodos`, e o dicionário de campos
+    explica cada campo `exibicao.*`.
+- **Testes:** `tests/unit/api/test_display_units.py` cobre o bloco, a declaração e os 4
+  formatos.
+  - A suíte da API passa inteira (180 no público, 170 no ops) quando aponta para o código do
+    repositório.
+  - A imagem de teste traz um `odb_api` antigo instalado como pacote, então a suíte precisa
+    de `PYTHONPATH=apps/api/src:packages/*/src`.
+- **Ainda não está no ar:** a API em execução (8011) é a da pilha do ensaio e não foi
+  trocada. O bloco `display` só aparece numa API reconstruída a partir deste código.
+
+**Pendente:** a exceção por indicador (`display.abbreviate = false`). Nenhum indicador a pediu
+até agora.
 
 ## Contexto
 

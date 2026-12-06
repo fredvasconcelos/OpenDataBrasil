@@ -1,0 +1,346 @@
+# Macrotemas da seção Estatísticas oficiais (ADR-0046, D7; ADR-0050).
+# Cada assunto SIDRA (o "tema" da carga integral) entra em exatamente um macrotema, que é o
+# tema principal do portal (blocos e etiquetas); o assunto vira subtema dentro dele.
+# Ordem e rótulos dos macrotemas: os 20 da ADR-0010, com os ícones de lib/themes.ts.
+# A geração das camadas do catálogo falha se um assunto do release não estiver aqui.
+# Fonte do mapa: docs/data_catalog/familias-irmas-2026-12-05/assunto-macrotema.csv (aprovado em 05/12/2026).
+
+versao = 1
+
+[[macrotemas]]
+id = "populacao"
+label = "População e demografia"
+assuntos = [
+  "Características da pessoa",
+  "Características gerais da população",
+  "Características gerais dos indígenas",
+  "Cor ou raça",
+  "Emigração",
+  "Esperança de vida ao nascer",
+  "Etnia",
+  "Fecundidade",
+  "Língua falada",
+  "Migração",
+  "Migração e deslocamento",
+  "Mortalidade",
+  "Nupcialidade",
+  "Nupcialidade e fecundidade",
+  "Pessoas",
+  "População e terras indígenas",
+  "População residente em áreas costeiras",
+  "Razão de dependência",
+  "Registro civil",
+  "Registro de nascimento",
+  "Religião",
+  "Taxa de crescimento da população",
+  "Taxa de fecundidade",
+  "Taxa de mortalidade infantil",
+  "Terras indígenas",
+  "Território",
+]
+
+[[macrotemas]]
+id = "registro_civil"
+label = "Registro civil"
+assuntos = [
+  "Casamentos",
+  "Divórcios",
+  "Nascidos vivos",
+  "Separações",
+  "Óbitos",
+]
+
+[[macrotemas]]
+id = "domicilios"
+label = "Domicílios e famílias"
+assuntos = [
+  "Adequação de moradia",
+  "Características do domicílio",
+  "Domicílios",
+  "Famílias",
+  "Responsável pelo domicílio/família",
+]
+
+[[macrotemas]]
+id = "saneamento"
+label = "Saneamento básico"
+assuntos = [
+  "Abastecimento de água",
+  "Coleta seletiva de lixo",
+  "Destinação final do lixo",
+  "Doenças relacionadas ao saneamento ambiental inadequado",
+  "Esgotamento sanitário",
+  "Gestão municipal de saneamento básico",
+  "Limpeza urbana e Coleta de lixo",
+  "Manejo de resíduos sólidos",
+  "Manejo de águas pluviais",
+  "Tratamento de esgoto",
+  "Água potável e saneamento",
+]
+
+[[macrotemas]]
+id = "educacao"
+label = "Educação"
+assuntos = [
+  "Educação",
+  "Educação de qualidade",
+  "Escolaridade",
+  "Frequência escolar",
+  "Instrução e Educação",
+  "Taxa de alfabetização",
+  "Taxa de escolarização",
+]
+
+[[macrotemas]]
+id = "trabalho"
+label = "Trabalho e rendimento"
+assuntos = [
+  "Características adicionais do mercado de trabalho",
+  "Erradicação da pobreza",
+  "Igualdade de gênero",
+  "Igualdade Étnico-Racial",
+  "Mercado de trabalho",
+  "Mulheres em trabalhos formais",
+  "Outras formas de trabalho",
+  "População desocupada",
+  "Programas Sociais do Governo",
+  "Redução das desigualdades",
+  "Rendimento",
+  "Rendimento de todas as fontes",
+  "Rendimento domiciliar per capita",
+  "Rendimento familiar per capita",
+  "Rendimento médio mensal",
+  "Teletrabalho",
+  "Trabalho",
+  "Trabalho de crianças e adolescentes",
+  "Trabalho decente e crescimento econômico",
+  "Trabalho e rendimento",
+  "Trabalho infantil",
+  "Trabalho por meio de plataformas digitais",
+  "Índice de Gini da distribuição do rendimento",
+]
+
+[[macrotemas]]
+id = "saude"
+label = "Saúde"
+assuntos = [
+  "Acidentes",
+  "Alimentação",
+  "Antropometria",
+  "Atenção primária à saúde",
+  "Atividade física",
+  "Boa saúde e bem-estar",
+  "Características do domicílio e serviços domiciliares de saúde",
+  "Características do trabalho e apoio social",
+  "Cobertura de plano de saúde",
+  "Coeficiente de mortalidade por homicídios ou por acidentes de transporte",
+  "Covid-19",
+  "Crianças com menos de 2 anos",
+  "Deficiência",
+  "Doenças crônicas",
+  "Doenças transmissíveis",
+  "Higiene e saúde bucal",
+  "Idosos",
+  "Incidência de AIDS",
+  "Oferta de serviços básicos de saúde",
+  "Paternidade e pré-natal do parceiro",
+  "Percepção do estado de saúde",
+  "Prevalência de desnutrição total",
+  "Pré-natal",
+  "Saúde",
+  "Saúde da mulher",
+  "Tabagismo",
+  "Uso de serviço de saúde",
+  "Uso de álcool",
+  "Vida sexual",
+  "Violência",
+]
+
+[[macrotemas]]
+id = "consumo"
+label = "Consumo e orçamentos familiares"
+assuntos = [
+  "Aquisição",
+  "Comportamento alimentar",
+  "Consumo alimentar",
+  "Despesa",
+  "Fome zero e agricultura sustentável",
+  "Segurança alimentar",
+]
+
+[[macrotemas]]
+id = "tecnologia"
+label = "Tecnologia e comunicação"
+assuntos = [
+  "Acesso a serviços de telefonia",
+  "Acesso à internet",
+  "Internet",
+  "Tecnologia de informação e comunicação",
+]
+
+[[macrotemas]]
+id = "seguranca"
+label = "Segurança e vitimização"
+assuntos = [
+  "Furto e roubo",
+  "Paz, justiça e instituições eficazes",
+  "Sensação de segurança",
+]
+
+[[macrotemas]]
+id = "agro"
+label = "Agropecuária"
+assuntos = [
+  "Abate de animais",
+  "Agricultura Familiar",
+  "Agroindústria rural",
+  "Características dos estabelecimentos agropecuários",
+  "Características dos produtores agropecuários",
+  "Couro",
+  "Extração vegetal",
+  "Floricultura",
+  "Horticultura",
+  "Lavouras temporárias",
+  "Leite",
+  "Movimentação financeira",
+  "Ovos de galinha",
+  "Pecuária",
+  "Pessoal ocupado",
+  "Produção de pescado marítima e continental",
+  "Produção vegetal",
+  "Silvicultura",
+  "Terras em uso agrossilvipastoril",
+  "Uso de agrotóxicos",
+  "Uso de fertilizantes",
+  "Valores monetários na agropecuária",
+]
+
+[[macrotemas]]
+id = "industria"
+label = "Indústria"
+assuntos = [
+  "Indústria",
+  "Indústria, inovação e infraestrutura",
+]
+
+[[macrotemas]]
+id = "construcao"
+label = "Construção"
+assuntos = [
+  "Construção civil",
+]
+
+[[macrotemas]]
+id = "comercio"
+label = "Comércio"
+assuntos = [
+  "Balança comercial",
+  "Comércio",
+]
+
+[[macrotemas]]
+id = "servicos"
+label = "Serviços"
+assuntos = [
+  "Alojamento e/ou alimentação",
+  "Atividades imobiliárias",
+  "Correio e/ou telecomunicações",
+  "Empresarial não-financeiro",
+  "Hospedagem",
+  "Informática",
+  "Outras atividades de serviços",
+  "Publicidade",
+  "Receitas",
+  "Serviços",
+  "Serviços audiovisuais",
+  "Serviços empresariais não-financeiros",
+  "Serviços prestados às empresas",
+  "Tecnologia da Informação",
+  "Transportes",
+  "Turismo",
+]
+
+[[macrotemas]]
+id = "empresas"
+label = "Empresas e organizações"
+assuntos = [
+  "Empresas",
+  "Empresas e outras organizações",
+  "Entidades sem fins lucrativos",
+  "Fundações e Associações sem fins lucrativos",
+  "Gastos com Pesquisa e Desenvolvimento - P D",
+  "Organizações da Sociedade Civil",
+  "Unidades locais",
+]
+
+[[macrotemas]]
+id = "precos"
+label = "Preços"
+assuntos = [
+  "Índice de Preços ao Produtor",
+  "Índices de preços",
+]
+
+[[macrotemas]]
+id = "contas"
+label = "Contas nacionais e regionais"
+assuntos = [
+  "Consumo de energia per capita",
+  "Contas Nacionais e Regionais",
+  "Energia limpa e acessível",
+  "Grau de endividamento",
+  "Intensidade energética",
+  "Parcerias e meios de implementação",
+  "Participação de fontes renováveis na oferta de energia",
+  "Produto Interno Bruto per capita",
+  "Taxa de investimento",
+]
+
+[[macrotemas]]
+id = "meio_ambiente"
+label = "Meio ambiente"
+assuntos = [
+  "Biodiversidade",
+  "Cidades e comunidades sustentáveis",
+  "Comitês de Bacias Hidrográficas",
+  "Desenvolvimento sustentável",
+  "Desertificação e arenização",
+  "Emissões de origem antrópica dos gases associados ao efeito estufa",
+  "Espécies extintas e ameaçadas de extinção",
+  "Espécies invasoras",
+  "Gasto público com proteção ao meio ambiente",
+  "Meio ambiente",
+  "Queimadas e incêndios florestais",
+  "Rejeitos radioativos: geração e armazenamento",
+  "Tráfico, criação e comércio de animais silvestres",
+  "Vida na água",
+  "Vida terrestre",
+  "Vida útil das reservas minerais",
+  "Áreas protegidas",
+]
+
+[[macrotemas]]
+id = "gestao"
+label = "Gestão pública municipal"
+assuntos = [
+  "Agenda 21 Local",
+  "Articulações interinstitucionais",
+  "Existência de conselhos municipais",
+  "Informações básicas municipais",
+  "Patrimônio cultural",
+]
+
+# "Geral" não diz nada sozinho: é dividido por pesquisa, e cada pesquisa vira um subtema
+# próprio (rótulo = nome da pesquisa) no macrotema do seu conteúdo. Pesquisa nova sem
+# entrada aqui faz a geração falhar.
+[[divisoes]]
+assunto = "Geral"
+
+[divisoes.macrotema_por_pesquisa]
+"Pesquisa de Informações Básicas Municipais" = "gestao"
+"Censo Demográfico" = "populacao"
+"Objetivos de Desenvolvimento Sustentável" = "meio_ambiente"
+"Contas de Espécies Ameaçadas" = "meio_ambiente"
+"Estimativas de População" = "populacao"
+"Contas Nacionais Anuais" = "contas"
+"Contribuição dos Polinizadores para as Produções Agrícola e Extrativista do Brasil" = "agro"
