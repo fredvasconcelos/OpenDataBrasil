@@ -1417,6 +1417,24 @@ export interface components {
             source_table_ids: string[];
         };
         /**
+         * DisplayOut
+         * @description Como o portal exibe os valores do indicador (ADR-0047, D8.2). A API não converte.
+         */
+        DisplayOut: {
+            /** Unit Published */
+            unit_published: string;
+            /** Unit Base */
+            unit_base?: string | null;
+            /** Factor */
+            factor?: number | null;
+            /** Kind */
+            kind: string;
+            /** Abbreviate */
+            abbreviate: boolean;
+            /** Rule Version */
+            rule_version: string;
+        };
+        /**
          * ErrorBody
          * @description Corpo de erro padronizado.
          */
@@ -1754,6 +1772,7 @@ export interface components {
             time_aggregation?: ("sum" | "mean" | "last" | "compound") | null;
             temporal?: components["schemas"]["TemporalCapabilitiesOut"];
             source: components["schemas"]["KpiSourceOut"];
+            display?: components["schemas"]["DisplayOut"] | null;
         };
         /**
          * KpiSourceOut

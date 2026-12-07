@@ -335,7 +335,9 @@ def kpi_history(
     )
 
 
-FIELDS = r"^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,3}$"
+# Seis classificações SIDRA mais território e período; o serviço confere
+# existência e unicidade. O limite de células da matriz continua valendo.
+FIELDS = r"^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,7}$"
 
 
 @router.get("/kpis/{kpi_id}/pivot", response_model=PivotOut, summary="Tabela dinâmica")

@@ -13,6 +13,7 @@ import tomllib
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,7 @@ from odb_api.middleware import RateLimiter
 from odb_api.release import ReleaseContext, ReleaseResolver, ReleaseUnavailableError
 from odb_api.schemas import NavigationOut
 from odb_catalog.publication import Release, TableVersion
-from odb_query_engine import DuckDBConfig, DuckDBReadEngine
+from odb_query_engine import DuckDBConfig, DuckDBReadEngine, QueryResult
 from odb_semantics import PanoramaConfigError, SemanticError, load_panorama
 from odb_semantics.portal import (
     PortalConfigError,
@@ -671,6 +672,58 @@ def test_geographies_and_geometry(stack: dict[str, Any]) -> None:
     assert cached.status_code == 304
     nordeste = stack["client"].get("/api/v1/geometries/uf?within=regiao:2").json()
     assert len(nordeste["features"]) == 9
+
+
+def test_paginacao_atravessa_teto_do_motor_sem_omitir_coordenadas(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Páginas pequenas percorrem uma consulta maior que o teto de uma leitura."""
+    client = stack["client"]
+    payload = {"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf"}
+    baseline = client.post("/api/v1/query", json={**payload, "limit": 1000})
+    assert baseline.status_code == 200
+    expected = baseline.json()["rows"]
+    assert len(expected) > 3
+    engine = stack["gold"]._engine
+    monkeypatch.setattr(engine, "_config", dataclasses.replace(engine._config, max_rows=3))
+    rows = []
+    for offset in range(0, len(expected) + 2, 2):
+        page = client.post("/api/v1/query", json={**payload, "limit": 2, "offset": offset})
+        assert page.status_code == 200, page.text
+        data = page.json()
+        rows.extend(data["rows"])
+        if not data["has_more"]:
+            break
+    assert rows == expected
+    too_large = client.post("/api/v1/query", json={**payload, "limit": 4})
+    assert too_large.status_code == 400
+    assert too_large.json()["error"]["code"] == "rejected"
+
+
+def test_consulta_preserva_decimal_alem_da_precisao_do_float(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O transporte conserva um decimal que não cabe no número IEEE 754 do JSON."""
+    gateway = stack["gold"]
+    original = gateway.run_plan
+    exact = "9007199254740993.125000"
+
+    def decimal_result(*args: Any, **kwargs: Any) -> QueryResult:
+        """Injeta apenas o valor de fronteira; consulta, release e semântica são reais."""
+        result: QueryResult = original(*args, **kwargs)
+        rows = list(result.rows)
+        first = list(rows[0])
+        first[list(result.columns).index("value")] = Decimal(exact)
+        rows[0] = tuple(first)
+        return dataclasses.replace(result, rows=rows)
+
+    monkeypatch.setattr(gateway, "run_plan", decimal_result)
+    response = stack["client"].post(
+        "/api/v1/query",
+        json={"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf", "limit": 1},
+    )
+    assert response.status_code == 200
+    assert response.json()["rows"][0]["value_exact"] == exact
 
 
 def test_query_endpoint_applies_semantic_rules(stack: dict[str, Any]) -> None:
@@ -1355,3 +1408,47 @@ def test_pivot_follows_periods_and_has_footer(stack: dict[str, Any]) -> None:
         "/api/v1/kpis/populacao_residente/pivot?level=uf&rows=territorio,c2&cols=periodo&periods=2022",
     )
     assert by_sex["footer"] is None
+
+
+def test_ficha_nativa_pode_desabilitar_percentuais_sem_alterar_valores(
+    stack: dict[str, Any],
+) -> None:
+    """Sem contrato de base, a candidata mostra as células publicadas sem participações."""
+    portal = load_portal(PORTAL_DIR, "demografia")
+    payload = portal.model_dump(mode="json")
+    for theme in payload["themes"]:
+        for sub in theme["subthemes"]:
+            for kpi in sub["kpis"]:
+                if kpi["id"] == "populacao_residente":
+                    kpi["category_shares"] = False
+                    for dim in kpi["dimensions"]:
+                        if "share_basis" in dim:
+                            dim["share_basis"] = "none"
+    native = KpiService(stack["gold"], type(portal).model_validate(payload), page_max=100)
+    original = KpiService(stack["gold"], portal, page_max=100)
+    ctx = ReleaseContext(stack["state"]["release"])
+    cfg = native.kpi(ctx, "populacao_residente")
+    assert not native.describe(ctx, cfg, "t", "s").category_shares
+    args: dict[str, Any] = {"geography": "brasil:1", "period": "2022", "dimensions": ["c2"]}
+    actual = native.detail(ctx, cfg.id, **args)
+    before = original.detail(ctx, cfg.id, **args)
+    assert actual.root.value == before.root.value
+    assert [c.value for c in actual.root.children] == [c.value for c in before.root.children]
+    assert all(c.share_pct is None for c in actual.root.children)
+
+
+def test_revisao_nativa_recusa_derivacao_e_preserva_consulta_publicada(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restrição da revisão não afeta consultas publicadas nem o padrão do produto."""
+    client = stack["client"]
+    payload = {"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf"}
+    published = client.post("/api/v1/query", json=payload)
+    assert client.post("/api/v1/query", json={**payload, "sum_to": "brasil"}).status_code == 200
+    deps = client.app.state.deps
+    settings = deps.settings.model_copy(update={"derived_queries_enabled": False})
+    monkeypatch.setattr(client.app.state, "deps", dataclasses.replace(deps, settings=settings))
+    assert client.post("/api/v1/query", json=payload).json() == published.json()
+    blocked = client.post("/api/v1/query", json={**payload, "sum_to": "brasil"})
+    assert blocked.status_code == 422
+    assert blocked.json()["error"]["code"] == "semantic_rule"

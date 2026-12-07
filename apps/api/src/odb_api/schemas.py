@@ -167,6 +167,7 @@ class DimensionOut(_Out):
     """Dimensão exposta de um KPI."""
 
     classification_id: str
+    sum_categories: bool = True
     label: str
     full_label: str = Field(
         "", description="Nome oficial completo (o rótulo pode ser o curto, DS 2.3.11)."
@@ -653,6 +654,9 @@ class QueryRowOut(_Out):
     breakdown_key: str
     breakdown_label: str
     value: float | None
+    value_exact: str | None = Field(
+        default=None, description="Valor decimal exato da Gold, sem conversão para ponto flutuante."
+    )
     value_status: str
     unit: str
 

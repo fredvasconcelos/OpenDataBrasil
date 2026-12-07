@@ -1,0 +1,406 @@
+"""Partições SIDRA explícitas e retomáveis, sem publicar ou inferir cruzamentos."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from odb_ingestion.http import HttpClient, HttpError
+
+MAX_PERIODS = 10
+MAX_PARTITION_VALUES = 40_000
+MAX_TABLE_VALUES = 100_000
+HTTP_OK = 200
+MIN_PAYLOAD_ITEMS = 2
+
+
+def availability_covers(value: Any, period_type: str, periods: list[str]) -> bool:
+    """Confere intervalos oficiais inclusivos; formatos desconhecidos ficam bloqueados."""
+    months = (
+        "janeiro fevereiro março abril maio junho julho agosto "
+        "setembro outubro novembro dezembro"
+    ).split()
+
+    def endpoint(text: str) -> str | None:
+        text = text.strip().lower()
+        if period_type == "Ano" and re.fullmatch(r"[1-9]\d{3}", text):
+            return text
+        if period_type == "Mês":
+            match = re.fullmatch(r"([a-zç]+) ([1-9]\d{3})", text)
+            if match and match[1] in months:
+                return match[2] + f"{months.index(match[1]) + 1:02d}"
+        if period_type == "Trimestre":
+            match = re.fullmatch(r"([1-4])º trimestre ([1-9]\d{3})", text)
+            if match:
+                return match[2] + "0" + match[1]
+        return None
+
+    patterns = {
+        "Ano": r"[1-9]\d{3}",
+        "Mês": r"[1-9]\d{3}(?:0[1-9]|1[0-2])",
+        "Trimestre": r"[1-9]\d{3}0[1-4]",
+    }
+    if (
+        period_type not in patterns
+        or not periods
+        or any(not re.fullmatch(patterns[period_type], p) for p in periods)
+    ):
+        return False
+    if value is None or value == "":
+        return True
+    if not isinstance(value, str):
+        return False
+    ranges = []
+    for part in value.split(","):
+        bounds = part.strip().split(" a ")
+        if len(bounds) not in {1, 2}:
+            return False
+        start, end = endpoint(bounds[0]), endpoint(bounds[-1])
+        if start is None or end is None or start > end:
+            return False
+        ranges.append((start, end))
+    return all(any(start <= period <= end for start, end in ranges) for period in periods)
+
+
+def fingerprint(value: Any) -> str:
+    """Assina contratos e planos sem depender da ordem das chaves."""
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def save_json(path: Path, value: Any) -> None:
+    """Troca apenas o checkpoint local após completar sua escrita."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp-" + uuid4().hex)
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+    temporary.replace(path)
+
+
+@dataclass(frozen=True)
+class SidraPartition:
+    """Retângulo solicitado, cujas coordenadas ainda precisam ser comprovadas."""
+
+    table: str
+    period: str
+    levels: tuple[tuple[str, int], ...]
+    variables: tuple[tuple[str, str], ...]
+    classifications: tuple[tuple[str, str, tuple[str, ...]], ...]
+    descriptor_sha256: str
+
+    @property
+    def key(self) -> str:
+        """Identificador local inclui todos os parâmetros e o descritor."""
+        return fingerprint(asdict(self))
+
+    @property
+    def url(self) -> str:
+        """URL oficial com categorias explícitas, sem depender de seleções padrão."""
+        territory = "/".join(f"n{level}/all" for level, _ in self.levels)
+        variables = ",".join(v for v, _ in self.variables)
+        url = f"https://apisidra.ibge.gov.br/values/t/{self.table}/{territory}/v/{variables}/p/{self.period}"
+        for cid, _, cats in self.classifications:
+            url += f"/c{cid}/" + ",".join(cats)
+        # A API admite precisão máxima; não aceitar arredondamento de apresentação
+        # como se fosse a precisão armazenada da fonte.
+        return url + "/d/m"
+
+    @property
+    def expected_rows(self) -> int:
+        """Envelope verificável apenas para os níveis estáveis escolhidos no lote."""
+        return (
+            sum(n for _, n in self.levels)
+            * len(self.variables)
+            * len(self.period.split(","))
+            * math.prod(len(cats) for _, _, cats in self.classifications)
+        )
+
+
+def split_partition(
+    part: SidraPartition, max_values: int = MAX_PARTITION_VALUES
+) -> list[SidraPartition]:
+    """Divide retângulos sem perder eixos ou repetir categorias entre os filhos."""
+    if max_values < 1:
+        raise ValueError("Limite de valores deve ser positivo")
+    pending, result = [part], []
+    while pending:
+        current = pending.pop()
+        if current.expected_rows <= max_values:
+            result.append(current)
+            continue
+        sizes = [len(current.variables), *(len(c[2]) for c in current.classifications)]
+        index = max(range(len(sizes)), key=lambda n: sizes[n])
+        if sizes[index] <= 1:
+            raise ValueError("Territórios exigem partição explícita; não reduzir o recorte")
+        middle = sizes[index] // 2
+        if index == 0:
+            children = [
+                replace(current, variables=v)
+                for v in (current.variables[:middle], current.variables[middle:])
+            ]
+        else:
+            cid, name, cats = current.classifications[index - 1]
+            children = []
+            for selection in (cats[:middle], cats[middle:]):
+                classes = list(current.classifications)
+                classes[index - 1] = (cid, name, selection)
+                children.append(replace(current, classifications=tuple(classes)))
+        pending.extend(reversed(children))
+    return result
+
+
+def combine_periods(
+    parts: list[SidraPartition], max_values: int = MAX_PARTITION_VALUES, max_periods: int = 10
+) -> list[SidraPartition]:
+    """Agrupa somente retângulos iguais em anos distintos, sem remover períodos."""
+    if not parts or max_periods < 1:
+        raise ValueError("Agrupamento exige partições e limite positivo")
+    first = parts[0]
+    if any(replace(p, period="") != replace(first, period="") for p in parts):
+        raise ValueError("Anos com categorias, unidades ou níveis diferentes não se agrupam")
+    periods = [p.period for p in parts]
+    if len(set(periods)) != len(periods) or any("," in p for p in periods):
+        raise ValueError("Agrupamento exige períodos simples e não repetidos")
+    size = min(max_periods, max_values // first.expected_rows)
+    if size < 1:
+        raise ValueError("Retângulo por ano excede o limite")
+    return [
+        replace(first, period=",".join(periods[n : n + size])) for n in range(0, len(periods), size)
+    ]
+
+
+def bound_partitions(parts: list[SidraPartition], *, max_table_values: int) -> list[SidraPartition]:
+    """Orça o recorte já restrito pela fonte e divide sem descartar coordenadas."""
+    if max_table_values < 1 or sum(p.expected_rows for p in parts) > max_table_values:
+        raise ValueError("Volume exige orçamento próprio, mesmo após as restrições oficiais")
+    return [child for part in parts for child in split_partition(part)]
+
+
+def apply_classification_availability(
+    parts: list[SidraPartition],
+    levels_by_classification: Mapping[str, list[str]],
+    totals: Mapping[str, str],
+) -> list[SidraPartition]:
+    """Restringe só os detalhes indisponíveis ao Total real, sem fabricar marginais."""
+    if any(
+        not levels or not set(levels) <= {"1", "2", "3"}
+        for levels in levels_by_classification.values()
+    ):
+        raise ValueError("Restrição exige níveis territoriais conhecidos e explícitos")
+    grouped: dict[str, SidraPartition] = {}
+    for part in parts:
+        known = {cid for cid, _, _ in part.classifications}
+        if set(levels_by_classification) - known:
+            raise ValueError("Restrição cita classificação ausente")
+        for level in part.levels:
+            classes = []
+            for cid, name, cats in part.classifications:
+                allowed = levels_by_classification.get(cid)
+                chosen_cats = cats
+                if allowed is not None and level[0] not in allowed:
+                    total = totals.get(cid)
+                    if total not in cats:
+                        raise ValueError("Restrição exige Total real e presente na fonte")
+                    chosen_cats = (str(total),)
+                classes.append((cid, name, chosen_cats))
+            one = replace(part, levels=(level,), classifications=tuple(classes))
+            key = fingerprint(replace(one, levels=()).__dict__)
+            if key in grouped:
+                one = replace(one, levels=(*grouped[key].levels, level))
+            grouped[key] = one
+    return list(grouped.values())
+
+
+def group_compatible_periods(parts: list[SidraPartition]) -> list[SidraPartition]:
+    """Agrupa períodos de cada forma territorial/classificatória separadamente."""
+    groups: dict[str, list[SidraPartition]] = {}
+    for part in parts:
+        groups.setdefault(fingerprint(replace(part, period="").__dict__), []).append(part)
+    return [p for group in groups.values() for p in combine_periods(group)]
+
+
+def plan_coordinates(parts: list[SidraPartition]) -> list[tuple[str, str]]:
+    """Assinaturas por período: compara retomadas sem enumerar produtos cartesianos."""
+    return sorted(
+        (fingerprint(replace(p, period="").__dict__), period)
+        for p in parts
+        for period in p.period.split(",")
+    )
+
+
+def validate_partition(  # noqa: PLR0912 - recusas independentes por coordenada
+    content: bytes, part: SidraPartition, *, period_type: str = "Ano"
+) -> dict[str, Any]:
+    """Recusa cabeçalho vazio, dimensão perdida, unidade errada e retângulo parcial."""
+    payload = json.loads(content)
+    if not isinstance(payload, list) or len(payload) < MIN_PAYLOAD_ITEMS:
+        raise ValueError("SIDRA sem observações; captura não concluída")
+    header, rows = payload[0], payload[1:]
+    for dim, name in [("D2C", "Variável"), ("D3C", period_type)]:
+        if not isinstance(header, dict) or not header.get(dim, "").startswith(name):
+            raise ValueError(f"Cabeçalho SIDRA incompatível em {dim}")
+    if not header.get("D1C", "").endswith(" (Código)") or not header.get("D1N"):
+        raise ValueError("Cabeçalho territorial SIDRA ausente")
+    for n, (_, name, _) in enumerate(part.classifications, 4):
+        if header.get(f"D{n}C") != name + " (Código)":
+            raise ValueError(f"Classificação ausente ou fora de ordem: {name}")
+    expected_dims = {f"D{n}C" for n in range(1, len(part.classifications) + 4)}
+    if {k for k in header if k.startswith("D") and k.endswith("C")} != expected_dims:
+        raise ValueError("Quantidade de dimensões diferente do contrato")
+    units = dict(part.variables)
+    levels = dict(part.levels)
+    territories: dict[str, set[str]] = {lv: set() for lv in levels}
+    keys: set[tuple[str, ...]] = set()
+    for row in rows:
+        if row.get("NC") not in levels or row.get("D3C") not in part.period.split(","):
+            raise ValueError("Nível ou período fora da partição")
+        if row.get("D2C") not in units or row.get("MN") != units[row["D2C"]]:
+            raise ValueError("Variável ou unidade diferente da fonte contratada")
+        for n, (_, _, cats) in enumerate(part.classifications, 4):
+            if row.get(f"D{n}C") not in cats:
+                raise ValueError("Categoria fora da partição")
+        key = (row["NC"], *(row.get(f"D{n}C", "") for n in range(1, len(part.classifications) + 4)))
+        if key in keys:
+            raise ValueError("Coordenada SIDRA duplicada")
+        keys.add(key)
+        territories[row["NC"]].add(row["D1C"])
+    if len(rows) != part.expected_rows or any(
+        len(territories[lv]) != n for lv, n in levels.items()
+    ):
+        raise ValueError(
+            f"Retângulo incompleto: {len(rows)} de {part.expected_rows} células esperadas"
+        )
+    return {"rows": len(rows), "territories": {k: sorted(v) for k, v in territories.items()}}
+
+
+def capture_partition(
+    part: SidraPartition, directory: Path, http: HttpClient, *, period_type: str = "Ano"
+) -> dict[str, Any]:
+    """Reutiliza somente bytes íntegros, revalidados contra o contrato assinado."""
+    directory.mkdir(parents=True, exist_ok=True)
+    manifest = directory / "capture.json"
+    raw = directory / "values.json"
+    if manifest.exists():
+        stored = json.loads(manifest.read_text())
+        if stored["partition_sha256"] != part.key:
+            raise ValueError("Contrato alterado: iniciar outro diretório de partição")
+        content = raw.read_bytes()
+        if hashlib.sha256(content).hexdigest() != stored["sha256"]:
+            raise ValueError("Bronze diverge do checkpoint; preservar e investigar")
+        validate_partition(content, part, period_type=period_type)
+        return {**stored, "reused": True, "downloaded_bytes": 0}
+    # Uma interrupção pode deixar bytes sem manifesto. Preservá-los para auditoria;
+    # não promover nem sobrescrever esse pacote incompleto.
+    if raw.exists():
+        raw.rename(directory / ("uncommitted-" + uuid4().hex + ".json"))
+    attempt = directory / ("attempt-" + uuid4().hex + ".json")
+    try:
+        result = http.download(part.url, raw, max_bytes=50 * 1024**2)
+    except HttpError as exc:
+        save_json(
+            attempt,
+            {
+                "url": part.url,
+                "http_status": exc.status,
+                "state": "http_failed",
+                "at": datetime.now(UTC).isoformat(),
+                "error": str(exc),
+            },
+        )
+        raise
+    # HTTP e bytes são registrados mesmo quando a validação seguinte rejeita
+    # conteúdo parcial ou unidade divergente. Isso não é checkpoint de sucesso.
+    save_json(
+        attempt,
+        {
+            "url": part.url,
+            "http_status": result.status,
+            "sha256": result.sha256,
+            "bytes": result.size_bytes,
+            "retrieved_at": result.retrieved_at.isoformat(),
+            "state": "downloaded_unvalidated",
+        },
+    )
+    if result.status != HTTP_OK or not result.sha256:
+        raise ValueError("Resposta sem corpo completo e checksum")
+    checked = validate_partition(raw.read_bytes(), part, period_type=period_type)
+    stored = {
+        "partition_sha256": part.key,
+        "partition": asdict(part),
+        "url": part.url,
+        "sha256": result.sha256,
+        "bytes": result.size_bytes,
+        "retrieved_at": result.retrieved_at.isoformat(),
+        "http_status": result.status,
+        "headers": dict(result.headers),
+        **checked,
+    }
+    save_json(manifest, stored)
+    return {**stored, "reused": False, "downloaded_bytes": result.size_bytes}
+
+
+def integer_annual_plan(
+    descriptor: Mapping[str, Any],
+    checksum: str,
+    *,
+    max_periods: int = MAX_PERIODS,
+    max_table_values: int = MAX_TABLE_VALUES,
+    allow_decimals: bool = False,
+    native_calendars: bool = False,
+    reviewed_notes: bool = False,
+    defer_value_budget: bool = False,
+    allowed_levels: tuple[int, ...] = (1, 2, 3),
+) -> list[SidraPartition]:
+    """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica."""
+    if descriptor.get("TipoPeriodo") not in (
+        ("Ano", "Mês", "Trimestre") if native_calendars else ("Ano",)
+    ) or (descriptor.get("Nota") and not reviewed_notes):
+        raise ValueError("Exige contrato específico de calendário ou notas")
+    periods = [str(p["Codigo"]) for p in descriptor["Periodos"]]
+    if not periods or len(periods) > max_periods:
+        raise ValueError("Série exige orçamento ou calendário específico")
+    variables = [v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"]
+    if not variables or any(
+        (v.get("CasasDecimaisArmazenamento", 0) > (6 if allow_decimals else 0))
+        or v.get("PeriodoDisponibilidadeExcecao")
+        for v in variables
+    ):
+        raise ValueError("Precisão ou disponibilidade exige contrato específico")
+    if any("[" in v["UnidadeMedida"] for v in variables):
+        raise ValueError("Unidade muda por período: exige contrato de moeda e calendário")
+    levels = descriptor["NiveisTerritoriais"]
+    if not levels or any(
+        n["Id"] not in allowed_levels or n.get("PeriodoDisponibilidadeExcecao") for n in levels
+    ):
+        raise ValueError("Referência territorial ou exceção exige contrato específico")
+    classes = descriptor["Classificacoes"]
+    if any(c.get("PeriodoDisponibilidadeExcecao") for cl in classes for c in cl["Categorias"]):
+        raise ValueError("Calendário de categoria exige contrato específico")
+    plan = [
+        SidraPartition(
+            str(descriptor["Id"]),
+            p,
+            tuple((str(n["Id"]), n["QuantidadeUnidadesAtivas"]) for n in levels),
+            tuple((str(v["Id"]), v["UnidadeMedida"]) for v in variables),
+            tuple(
+                (str(cl["Id"]), cl["Nome"], tuple(str(c["Id"]) for c in cl["Categorias"]))
+                for cl in classes
+            ),
+            checksum,
+        )
+        for p in periods
+    ]
+    if not defer_value_budget and (
+        any(p.expected_rows > MAX_PARTITION_VALUES for p in plan)
+        or sum(p.expected_rows for p in plan) > max_table_values
+    ):
+        raise ValueError("Volume exige particionamento e calibração próprios")
+    return plan

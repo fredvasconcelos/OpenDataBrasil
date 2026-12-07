@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from fastapi import APIRouter
 
 from odb_api.kpis import provenance, to_float
 from odb_api.routes.common import ERRORS, Ctx, Deps
 from odb_api.schemas import QueryIn, QueryOut, QueryRowOut
-from odb_semantics import IndicatorQuery, check_semantics, plan_query
+from odb_query_engine import QueryRejectedError
+from odb_semantics import IndicatorQuery, SemanticError, check_semantics, plan_query
 
 router = APIRouter(prefix="/api/v1", tags=["consulta"], responses=ERRORS)
 
@@ -20,6 +23,8 @@ def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
     classificações não pedidas ficam no Total. ``sum_to`` soma os territórios
     até um nível superior e marca o resultado como derivado.
     """
+    if body.sum_to is not None and not d.settings.derived_queries_enabled:
+        raise SemanticError("Esta revisão permite somente valores publicados pela fonte")
     limit = min(body.limit, d.settings.page_max)
     request = IndicatorQuery(
         indicators=tuple(body.indicators),
@@ -32,10 +37,20 @@ def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
     meta = d.gold.indicator_meta(ctx)
     warnings = check_semantics(request, meta)
     plan = plan_query(request, meta)
-    result = d.gold.run_plan(ctx, plan, max_rows=body.offset + limit + 1)
+    # O teto do motor vale por leitura, não pelo número acumulado de registros
+    # já percorridos. Fatiar em Python encerrava a paginação em 100 mil linhas
+    # (2654, cinco eixos, 03/12/2026) e relia todas as páginas anteriores.
+    plan = replace(
+        plan,
+        sql_template=plan.sql_template + " LIMIT $api_page_limit OFFSET $api_page_offset",
+        params={**plan.params, "api_page_limit": limit + 1, "api_page_offset": body.offset},
+    )
+    result = d.gold.run_plan(ctx, plan, max_rows=limit + 1)
+    if result.truncated:
+        raise QueryRejectedError("Página excede o limite do motor; reduza o parâmetro limit")
     rows = [dict(zip(result.columns, r, strict=True)) for r in result.rows]
-    page = rows[body.offset : body.offset + limit]
-    has_more = len(rows) > body.offset + limit
+    page = rows[:limit]
+    has_more = len(rows) > limit
     return QueryOut(
         rows=[
             QueryRowOut(
@@ -47,6 +62,7 @@ def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
                 breakdown_key=r["breakdown_key"],
                 breakdown_label=r["breakdown_label"] or "Total",
                 value=to_float(r["value"]),
+                value_exact=None if r["value"] is None else str(r["value"]),
                 value_status=r["value_status"],
                 unit=r["unit"],
             )

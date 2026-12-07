@@ -2974,7 +2974,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,3}$",
+              "pattern": "^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,7}$",
               "description": "Campos nas linhas: territorio, periodo, cNNN.",
               "title": "Rows"
             },
@@ -2986,7 +2986,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,3}$",
+              "pattern": "^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,7}$",
               "description": "Campos nas colunas.",
               "title": "Cols"
             },
@@ -6579,6 +6579,11 @@
             "type": "string",
             "title": "Classification Id"
           },
+          "sum_categories": {
+            "type": "boolean",
+            "title": "Sum Categories",
+            "default": true
+          },
           "label": {
             "type": "string",
             "title": "Label"
@@ -9003,6 +9008,18 @@
               }
             ],
             "title": "Value"
+          },
+          "value_exact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Exact",
+            "description": "Valor decimal exato da Gold, sem conversão para ponto flutuante."
           },
           "value_status": {
             "type": "string",

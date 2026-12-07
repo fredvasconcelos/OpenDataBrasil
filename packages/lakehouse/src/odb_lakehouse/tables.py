@@ -17,12 +17,13 @@ na Fase 3 com benchmarks.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import polars as pl
-from deltalake import CommitProperties, DeltaTable
+import pyarrow as pa
+from deltalake import CommitProperties, DeltaTable, write_deltalake
 
 from odb_common.storage import LakehouseLayout, Layer, StorageError, uri_to_local_path
 from odb_lakehouse.disk import ensure_capacity
@@ -105,6 +106,72 @@ class DeltaWriter:
             run_id=run_id,
             metrics=dict(last.get("operationMetrics", {})),
         )
+
+    def write_batches(
+        self,
+        table_uri: str,
+        frames: Iterable[pl.DataFrame],
+        *,
+        run_id: str,
+        partition_by: Sequence[str] = (),
+    ) -> WriteResult:
+        """Consome lotes sequenciais em um commit, sem abrir todas as fontes juntas."""
+        iterator = iter(frames)
+        first = next(iterator, None)
+        if first is None:
+            raise TableWriteError("Escrita em lotes exige ao menos um quadro com schema")
+        self._preflight(table_uri, first.head(0))
+        _check_identifiers(partition_by, "colunas de partição")
+        expected = first.schema
+        arrow_schema = first.to_arrow().schema
+
+        def batches() -> Iterable[pa.RecordBatch]:
+            yield from first.to_arrow().to_batches()
+            for frame in iterator:
+                if frame.schema != expected:
+                    raise TableWriteError("Schema do lote diverge do primeiro quadro")
+                yield from frame.to_arrow().to_batches()
+
+        with self._lock.hold(table_uri):
+            if DeltaTable.is_deltatable(table_uri):
+                raise TableWriteError("Tabela em fluxo já existe; reutilize sua versão explícita")
+            stream = pa.RecordBatchReader.from_batches(arrow_schema, batches())
+            write_deltalake(
+                table_uri,
+                stream,
+                mode="error",
+                partition_by=list(partition_by),
+                target_file_size=16 * 1024**2,
+                commit_properties=_commit_properties(run_id, "write:error"),
+            )
+            return self._committed(table_uri, "write:error", run_id)
+
+    def write_lazy(
+        self,
+        table_uri: str,
+        frame: pl.LazyFrame,
+        *,
+        run_id: str,
+        partition_by: Sequence[str] = (),
+    ) -> WriteResult:
+        """Cria uma tabela em fluxo, em um commit, sem coletar o quadro inteiro."""
+        schema = frame.collect_schema()
+        self._preflight(table_uri, pl.DataFrame(schema=schema))
+        _check_identifiers(partition_by, "colunas de partição")
+        with self._lock.hold(table_uri):
+            if DeltaTable.is_deltatable(table_uri):
+                raise TableWriteError("Tabela em fluxo já existe; reutilize sua versão explícita")
+            frame.sink_delta(
+                table_uri,
+                mode="error",
+                engine="streaming",
+                delta_write_options={
+                    "partition_by": list(partition_by),
+                    "commit_properties": _commit_properties(run_id, "write:error"),
+                    "target_file_size": 16 * 1024**2,
+                },
+            )
+            return self._committed(table_uri, "write:error", run_id)
 
     def write(
         self,

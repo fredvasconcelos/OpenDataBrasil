@@ -1,15 +1,41 @@
 # Dev Log — novidades do Open Data Brasil
 
+A evolução do portal, dos primeiros passos às novidades mais recentes.
+Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
+vale para a data do registro: **Em teste** ainda não significa disponível na beta.
+
+## 05/12/2026 — Ampliação SIDRA e preparação de lotes maiores — em teste local
+
+- Acervo ampliado com conferência integral de valores e categorias na revisão local.
+- Ajustes na preparação buscam reduzir o uso de memória para permitir as próximas cargas.
+- Novas tabelas em preparação; famílias de indicadores e catálogo em camadas seguem a sequência aprovada, ainda fora da beta.
+
+
+## 04/12/2026 — Recortes nacionais e unidades monetárias — em teste local
+
+- Valores em Mil Reais usam o intervalo de unidade informado pelo IBGE, sem conversão monetária.
+- Novos recortes nacionais em preparação preservam períodos, classificações e ressalvas da fonte, incluindo estatísticas agropecuárias.
+- Conferência integral e ajustes para consultar acervos maiores; expansão em teste, ainda fora da beta.
+
+
+## 03/12/2026 — Acervo SIDRA e cruzamentos — em revisão local
+
+- Novas tabelas oficiais em teste, com períodos, unidades e ressalvas da fonte.
+- Tabela dinâmica conserva até seis classificações nas seleções compartilháveis.
+- Conferência em ambiente Docker local; ainda não disponível na beta.
+
+## 02/12/2026 — Mais medidas e atividades industriais — em desenvolvimento
+
+- Preparação de receitas, custos, empresas e demais medidas da indústria por UF.
+- Categorias CNAE 2.0 preservam seções e divisões, com os totais publicados pelo IBGE.
+- Divisões CNAE e seleção compartilhável em validação local; ainda não disponível na beta.
+
 
 ## 27/11/2026 — Composição dos repasses por fonte — validada localmente
 
 - Notas passam a distinguir os registros da CGU do complemento do FPM pelo Tesouro no recorte selecionado.
 - Referências explicam como conferir os valores nas fontes e consultar sua composição pela API do portal.
 - Validada localmente; ainda não disponível na beta.
-
-A evolução do portal, dos primeiros passos às novidades mais recentes.
-Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
-vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
 ## 27/11/2026 — Mais indicadores e contas públicas na beta
 

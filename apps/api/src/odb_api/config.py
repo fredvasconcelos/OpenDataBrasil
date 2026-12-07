@@ -28,6 +28,8 @@ class ApiSettings(BaseSettings):
     # Por quanto tempo o release ativo lido do PostgreSQL é reaproveitado.
     release_ttl_s: float = Field(default=5.0, ge=0)
     page_max: int = Field(default=1000, ge=1, le=10_000)
+    # Revisões nativas podem restringir a consulta aos valores publicados.
+    derived_queries_enabled: bool = True
     # Plano D, D6 (19/11/2026): a janela já permite escolher UF e períodos.
     # Teto padrão de 10 mil; os dois LSPA preservam os 200 mil de 18/11/2026.
     # O motor continua com orçamento próprio para exportações.

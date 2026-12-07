@@ -18,6 +18,7 @@ na construção da Gold.
 from __future__ import annotations
 
 import hashlib
+import re
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -69,6 +70,9 @@ class Classification(_Strict):
     # Nome da dimensão como aparece nas observações Silver.
     silver_dimension: str
     total: str = Field(pattern=CATEGORY_ID)
+    # Raízes independentes publicadas pela fonte. Não são filhas do Total,
+    # nem autorizam soma, participação ou equivalência entre seus universos.
+    roots: tuple[str, ...] = ()
     partitions: tuple[Partition, ...] = ()
     # Datasets em que esta classificação lê a dimensão. Vazio: todos os demais. Serve a
     # fontes que usam o mesmo nome de dimensão com outros códigos: o "Sexo" do SIM
@@ -78,7 +82,11 @@ class Classification(_Strict):
 
     @model_validator(mode="after")
     def _categories(self) -> Classification:
-        seen: set[str] = set()
+        if any(not re.fullmatch(CATEGORY_ID, root) for root in self.roots):
+            raise ValueError(f"{self.id}: código inválido de raiz")
+        if self.total in self.roots or len(set(self.roots)) != len(self.roots):
+            raise ValueError(f"{self.id}: raízes repetidas ou iguais ao Total principal")
+        seen: set[str] = set(self.roots)
         ids: set[str] = set()
         for p in self.partitions:
             if p.id in ids:
@@ -109,7 +117,7 @@ class Classification(_Strict):
         """Profundidade na hierarquia (Total = 0)."""
         depth = 0
         current = category_id
-        while current != self.total:
+        while current != self.total and current not in self.roots:
             partition = self.partition_of(current)
             if partition is None:
                 msg = f"{self.id}: categoria {current} sem partição"
@@ -133,6 +141,8 @@ class Classification(_Strict):
                         visit(child)
 
         visit(self.total)
+        for root in self.roots:
+            visit(root)
         return out
 
     def partition_of(self, category_id: str) -> Partition | None:

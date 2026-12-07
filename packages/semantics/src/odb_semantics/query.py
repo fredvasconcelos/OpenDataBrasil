@@ -74,6 +74,8 @@ class IndicatorMeta:
     time_grains: tuple[str, ...] = ()
     # "sum", "mean" ou "last" (ADR-0017); None: só o grão publicado.
     time_aggregation: str | None = None
+    # Somente artefatos da fábrica nativa: poda redundante da dimensão de cruzamentos.
+    native_breakdown_prefix: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,7 +306,16 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
     warnings = check_semantics(query, meta)
     params: dict[str, Any] = {}
     by_time = aggregates_time(query, meta)
-    where = " AND ".join(_filters(query, params, "p.ancestor_period" if by_time else "o.period"))
+    filters = _filters(query, params, "p.ancestor_period" if by_time else "o.period")
+    prefixes = {meta[i].native_breakdown_prefix for i in query.indicators}
+    if prefixes and all(p is not None and re.fullmatch(r"t[0-9]+c", p) for p in prefixes):
+        terms = ["b.breakdown_key = 'none'"]
+        for n, prefix in enumerate(sorted(p for p in prefixes if p is not None)):
+            low, high = f"native_breakdown_low_{n}", f"native_breakdown_high_{n}"
+            params[low], params[high] = prefix, prefix[:-1] + "d"
+            terms.append(f"(b.breakdown_key >= ${low} AND b.breakdown_key < ${high})")
+        filters.append("(" + " OR ".join(terms) + ")")
+    where = " AND ".join(filters)
     order = "ORDER BY indicator_id, period, geography_key, breakdown_key"
     # O SQL é composto só de fragmentos fixos deste módulo; valores entram como $parâmetros.
     if by_time:
@@ -382,6 +393,15 @@ def meta_from_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, IndicatorMeta
     """``IndicatorMeta`` a partir das linhas de ``dim_indicator``."""
     out: dict[str, IndicatorMeta] = {}
     for r in rows:
+        table = str(r.get("source_table_id") or "")
+        prefix = f"t{table}c"
+        native = (
+            re.fullmatch(r"[0-9]+", table)
+            and r.get("dataset_id") == f"ibge-onda-t{table}"
+            and r.get("fact_table") == f"fact_onda_t{table}"
+            and re.fullmatch(rf"sidra_t{table}_v[0-9]+", str(r["indicator_id"]))
+            and all(re.fullmatch(rf"{prefix}[0-9]+", c) for c in r["classification_ids"] or ())
+        )
         out[str(r["indicator_id"])] = IndicatorMeta(
             indicator_id=str(r["indicator_id"]),
             name=str(r["name"]),
@@ -397,5 +417,6 @@ def meta_from_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, IndicatorMeta
             },
             time_grains=tuple(r.get("time_grains") or ()),
             time_aggregation=r.get("time_aggregation"),
+            native_breakdown_prefix=prefix if native else None,
         )
     return out

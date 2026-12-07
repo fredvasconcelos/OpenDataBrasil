@@ -1053,20 +1053,22 @@ def build_dim_category(
             continue
         for order, cat in enumerate(c.ordered()):
             key = f"{c.id}:{cat}"
-            if cat == c.total:
+            if cat in c.roots and key not in names:
+                continue
+            if cat == c.total or cat in c.roots:
                 rows.append(
                     {
                         "category_key": key,
                         "classification_id": c.id,
                         "category_id": cat,
                         "name": names.get(key, "Total"),
-                        "is_total": True,
+                        "is_total": cat == c.total,
                         "parent_category_key": None,
                         "partition_id": None,
                         "partition_label": None,
                         "partition_exhaustive": None,
                         "depth": 0,
-                        "sort_order": 0,
+                        "sort_order": order,
                     }
                 )
                 continue
