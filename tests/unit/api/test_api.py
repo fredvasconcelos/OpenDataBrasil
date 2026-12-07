@@ -26,7 +26,7 @@ from odb_api import kpis as kpi_module
 from odb_api.app import create_app
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps
-from odb_api.gold import GoldGateway
+from odb_api.gold import METADATA_INDEX_FILE, GoldGateway, read_metadata_index
 from odb_api.kpis import KpiService
 from odb_api.middleware import RateLimiter
 from odb_api.release import ReleaseContext, ReleaseResolver, ReleaseUnavailableError
@@ -1452,3 +1452,27 @@ def test_revisao_nativa_recusa_derivacao_e_preserva_consulta_publicada(
     blocked = client.post("/api/v1/query", json={**payload, "sum_to": "brasil"})
     assert blocked.status_code == 422
     assert blocked.json()["error"]["code"] == "semantic_rule"
+
+
+def test_indice_de_metadados_da_fabrica_equivale_ao_calculado(
+    stack: dict[str, Any], tmp_path: Path
+) -> None:
+    """M2 do merge SIDRA: o índice gravado na Fábrica dá os mesmos metadados da API."""
+    gold: GoldGateway = stack["gold"]
+    ctx = ReleaseContext(stack["state"]["release"])
+    payload = gold.metadata_index(ctx)
+    folder = tmp_path / ctx.release_id
+    folder.mkdir()
+    (folder / METADATA_INDEX_FILE).write_bytes(gzip.compress(json.dumps(payload).encode()))
+    back = read_metadata_index(folder / METADATA_INDEX_FILE, ctx.release_id)
+    assert back["coverage"] == gold.coverage(ctx)
+    assert back["periods_by_level"] == gold.periods_by_level(ctx)
+    preloaded = GoldGateway(gold._engine, metadata_index_dir=tmp_path)
+    assert preloaded.periods_by_level(ctx) == gold.periods_by_level(ctx)
+    assert preloaded.coverage(ctx) == gold.coverage(ctx)
+    for ind, dims in back["observed_categories"].items():
+        for cid, keys in dims.items():
+            assert preloaded.observed_category_keys(ctx, ind, cid) == keys
+            assert gold.observed_category_keys(ctx, ind, cid) == keys
+    with pytest.raises(RuntimeError, match="outro release"):
+        read_metadata_index(folder / METADATA_INDEX_FILE, "outro")

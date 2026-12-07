@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
 from odb_semantics.panorama import resolve_links
 
@@ -226,6 +226,7 @@ class PortalConfig(_Strict):
     dimension_order: tuple[str, ...] = ()
     temporal_sums: tuple[TemporalSumPolicy, ...] = ()
     themes: tuple[ThemeConfig, ...] = Field(min_length=1)
+    _kpi_index: dict[str, KpiConfig] | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _structure(self) -> PortalConfig:
@@ -253,8 +254,17 @@ class PortalConfig(_Strict):
         return [k for t in self.themes for s in t.subthemes for k in s.kpis]
 
     def kpi(self, kpi_id: str) -> KpiConfig | None:
-        """KPI por identificador."""
-        return next((k for k in self.kpis() if k.id == kpi_id), None)
+        """KPI por identificador (índice montado na primeira consulta).
+
+        Com a carga integral (12 mil KPIs), a busca linear custava ~17 s na primeira
+        navegação, porque é chamada duas vezes por KPI.
+        """
+        if self._kpi_index is None:
+            index: dict[str, KpiConfig] = {}
+            for k in self.kpis():
+                index.setdefault(k.id, k)
+            self._kpi_index = index
+        return self._kpi_index.get(kpi_id)
 
 
 def merge_themes(

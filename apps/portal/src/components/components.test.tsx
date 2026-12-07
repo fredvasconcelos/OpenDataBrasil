@@ -594,6 +594,26 @@ describe("Sidebar · busca", () => {
     expect(screen.queryByRole("group", { name: "Período por" })).toBeNull();
   });
 
+  it("mostra o qualificador da navegação abaixo do nome oficial (ADR-0051, R5)", () => {
+    const kpi = allKpis(navFixture)[0]!;
+    wrap(<Sidebar {...props} kpi={kpi} />);
+    expect(document.querySelector(".sb-qual")).toBeNull();
+    cleanup();
+    const nav = {
+      ...navFixture,
+      themes: navFixture.themes.map((th) => ({
+        ...th,
+        subthemes: th.subthemes.map((s) => ({
+          ...s,
+          kpis: s.kpis.map((k) => (k.kpi_id === kpi.kpi_id ? { ...k, label: "Censo · 1991" } : k)),
+        })),
+      })),
+    };
+    wrap(<Sidebar {...props} nav={nav} kpi={kpi} />);
+    expect(document.querySelector(".sb-kpi")?.textContent).toBe(kpi.label);
+    expect(document.querySelector(".sb-qual")?.textContent).toBe("Censo · 1991");
+  });
+
   it("avisa quando não há resultado", () => {
     wrap(<Sidebar {...props} />);
     fireEvent.change(screen.getByLabelText("Buscar tema ou indicador"), { target: { value: "xyzw" } });

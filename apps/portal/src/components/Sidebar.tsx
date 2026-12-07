@@ -119,6 +119,15 @@ export function Sidebar({
         .flatMap((th) => th.subthemes.filter((s) => s.kpis.some((k) => k.kpi_id === kpi.kpi_id)).map((s) => `${th.label} › ${s.label}`))
         .at(0)
     : null;
+  // ADR-0051 (R5): na carga integral, o rótulo da navegação é só o qualificador ("bovinos",
+  // "Censo · 1991"); ele aparece abaixo do nome oficial quando difere dele.
+  const qualifier = kpi
+    ? nav.themes
+        .flatMap((th) =>
+          th.subthemes.flatMap((s) => s.kpis.filter((k) => k.kpi_id === kpi.kpi_id && k.label !== kpi.label).map((k) => k.label)),
+        )
+        .at(0)
+    : undefined;
   const periodSummary =
     selection.length > 1
       ? t("dashboard.periodRange", { from: formatPeriod(selection[0] ?? ""), to: formatPeriod(selection.at(-1) ?? "") })
@@ -132,6 +141,7 @@ export function Sidebar({
           <>
             {crumb ? <p className="sb-crumb">{crumb}</p> : null}
             <p className="sb-kpi">{kpi.label}</p>
+            {qualifier ? <p className="sb-qual">{qualifier}</p> : null}
           </>
         ) : null}
         <button

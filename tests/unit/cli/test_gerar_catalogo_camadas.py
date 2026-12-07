@@ -267,3 +267,137 @@ def test_display_da_unidade_no_l2() -> None:
         "rule_version": "exibicao-valores/1",
     }
     assert MODULE.display_of("Furlongs", {}) is None
+
+
+def test_temas_curados_entram_no_macrotema_pelo_id() -> None:
+    """Release combinado (plano-merge-sidra-integral.md, D-11): tema curado por id."""
+    nav = nav_com_geral()
+    nav["themes"].insert(
+        0,
+        {
+            "theme_id": "saude_curada",
+            "label": "Saúde",
+            "filters": [],
+            "subthemes": [
+                {
+                    "subtheme_id": "c1",
+                    "label": "Destaques",
+                    "kpis": [kpi("kc", "Médicos", "99")],
+                    "planned": [],
+                }
+            ],
+        },
+    )
+    nav["themes"].insert(
+        1,
+        {
+            "theme_id": "demografia",
+            "label": "Demografia",
+            "filters": [],
+            "subthemes": [
+                {
+                    "subtheme_id": "c2",
+                    "label": "Nascidos",
+                    "kpis": [kpi("kd", "Nascidos", "98")],
+                    "planned": [],
+                }
+            ],
+        },
+    )
+    config = {
+        **MACROS,
+        "temas_curados": [
+            {"tema": "saude_curada", "macrotema": "saude"},
+            {"tema": "demografia", "macrotema": "populacao"},
+        ],
+    }
+    nav2, macros = MODULE.apply_macrothemes(nav, config, SURVEYS)
+    labels = {t["theme_id"]: t["label"] for t in nav2["themes"]}
+    assert labels["saude_curada"] == "Saúde"
+    assert labels["demografia"] == "Demografia"
+    by_id = {m["id"]: m["themes"] for m in macros}
+    assert by_id["saude"] == ["saude_curada", "saude"]
+    assert by_id["populacao"][:2] == ["demografia", "populacao"]
+
+
+def _membro(title: str, table: str, survey: str = "Censo Demográfico", periods=("1991",)) -> dict:
+    return {
+        "title": title,
+        "table": table,
+        "survey": survey,
+        "periods": list(periods),
+        "unit": "Unidades",
+    }
+
+
+def test_qualificador_minimo_usa_trecho_contiguo_do_universo() -> None:
+    """ADR-0051, R4: só o que distingue, sem repetir a variável."""
+    membros = [
+        _membro(
+            "Quantidade de bovinos abatidos", "1092", "Pesquisa Trimestral do Abate de Animais"
+        ),
+        _membro("Quantidade de suínos abatidos", "1093", "Pesquisa Trimestral do Abate de Animais"),
+    ]
+    assert MODULE.qualifiers(membros, "Quantidade de animais abatidos") == ["bovinos", "suínos"]
+
+
+def test_qualificador_do_exemplo_do_mantenedor() -> None:
+    """Domicílios do Censo 1991 e da PNAD: pesquisa e, entre os do Censo, o recorte."""
+    label = "Domicílios particulares permanentes"
+    membros = [
+        _membro(f"{label} por situação e localização", "178"),
+        _membro(f"{label} por situação e abastecimento de água", "179"),
+        _membro(f"{label}, por situação", "1953", "Pesquisa Nacional por Amostra de Domicílios"),
+    ]
+    assert MODULE.qualifiers(membros, label) == [
+        "Censo · por localização",
+        "Censo · por abastecimento de água",
+        "PNAD",
+    ]
+
+
+def test_rotulos_agrupam_so_os_temas_nativos() -> None:
+    """R1 e R5: o título sai da navegação; o nome oficial e o título vão para a busca."""
+    nav = {
+        "themes": [
+            {
+                "theme_id": "curado",
+                "label": "Saúde",
+                "subthemes": [
+                    {"subtheme_id": "s", "label": "Destaques", "kpis": [kpi("kc", "X", "1")]}
+                ],
+            },
+            {
+                "theme_id": "abate",
+                "label": "Abate de animais",
+                "subthemes": [
+                    {
+                        "subtheme_id": "t1",
+                        "label": "Quantidade de bovinos abatidos",
+                        "kpis": [kpi("k1", "Quantidade de animais abatidos", "1")],
+                    },
+                    {
+                        "subtheme_id": "t2",
+                        "label": "Quantidade de suínos abatidos",
+                        "kpis": [kpi("k2", "Quantidade de animais abatidos", "2")],
+                    },
+                    {
+                        "subtheme_id": "t3",
+                        "label": "Número de informantes do abate",
+                        "kpis": [kpi("k3", "Número de informantes", "3")],
+                    },
+                ],
+            },
+        ]
+    }
+    out, report = MODULE.apply_labels(nav, {"curado"}, lambda _t: "Pesquisa X")
+    assert out["themes"][0] == nav["themes"][0]
+    subs = out["themes"][1]["subthemes"]
+    assert [s["label"] for s in subs] == ["Indicadores", "Quantidade de animais abatidos"]
+    assert [k["label"] for k in subs[1]["kpis"]] == ["bovinos", "suínos"]
+    assert (
+        subs[1]["kpis"][0]["name"]
+        == "Quantidade de animais abatidos — Quantidade de bovinos abatidos"
+    )
+    assert subs[0]["kpis"][0]["label"] == "Número de informantes"
+    assert (report["grupos"], report["sozinhos"]) == (1, 1)

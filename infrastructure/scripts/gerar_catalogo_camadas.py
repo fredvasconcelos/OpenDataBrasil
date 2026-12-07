@@ -73,7 +73,7 @@ def subtheme_table(sub: dict[str, Any]) -> str:
     return str(sub.get("subtheme_id", "")).removeprefix("t")
 
 
-def apply_macrothemes(
+def apply_macrothemes(  # noqa: PLR0912 - um ramo por origem do tema (curado, divisão, assunto)
     nav: dict[str, Any], config: dict[str, Any], survey_of: Callable[[str], str | None]
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Divide os assuntos configurados por pesquisa e põe cada tema num macrotema."""
@@ -88,12 +88,20 @@ def apply_macrothemes(
         norm(d["assunto"]): {norm(k): v for k, v in d["macrotema_por_pesquisa"].items()}
         for d in config.get("divisoes", [])
     }
+    # Temas curados (panorama) num release combinado com a carga integral: o mapa é por
+    # id e o rótulo curado fica (D-11 do plano-merge-sidra-integral.md, revista em 07/12:
+    # "Principais indicadores" repetido em 21 temas não se distinguia na lista plana do
+    # painel).
+    curated = {t["tema"]: t["macrotema"] for t in config.get("temas_curados", [])}
     themes: list[dict[str, Any]] = []
     macro_of: dict[str, str] = {}
     missing: list[str] = []
     for theme in nav.get("themes", []):
         key = norm(theme["label"])
-        if key in divisions:
+        if theme["theme_id"] in curated:
+            themes.append(theme)
+            macro_of[theme["theme_id"]] = curated[theme["theme_id"]]
+        elif key in divisions:
             groups: dict[str, list[dict[str, Any]]] = {}
             for sub in theme.get("subthemes", []):
                 table = subtheme_table(sub)
@@ -127,6 +135,230 @@ def apply_macrothemes(
         for m in config["macrotemas"]
     ]
     return {**nav, "themes": themes}, [m for m in macros if m["themes"]]
+
+
+# ------------------------------------------------- rótulos (ADR-0051, D-9 do merge)
+
+SURVEY_SHORT = {
+    "Censo Demográfico": "Censo",
+    "Contagem da População": "Contagem",
+    "Censo Agropecuário": "Censo Agro",
+    "Pesquisa Nacional de Saúde": "PNS",
+    "Pesquisa Nacional de Saúde do Escolar": "PeNSE",
+    "Pesquisa Nacional por Amostra de Domicílios": "PNAD",
+    "Pesquisa Nacional por Amostra de Domicílios Contínua": "PNAD Contínua",
+    "Pesquisa Nacional por Amostra de Domicílios Contínua anual": "PNAD Contínua anual",
+    "Pesquisa Nacional por Amostra de Domicílios Contínua trimestral": "PNAD Contínua trimestral",
+    "Pesquisa Nacional por Amostra de Domicílios Contínua mensal": "PNAD Contínua mensal",
+    "Pesquisa Anual de Serviços": "PAS",
+    "Pesquisa Anual de Comércio": "PAC",
+    "Pesquisa Anual da Indústria da Construção": "PAIC",
+    "Pesquisa Industrial Anual - Empresa": "PIA-Empresa",
+    "Pesquisa Industrial Anual - Produto": "PIA-Produto",
+    "Pesquisa Industrial Mensal - Dados Gerais": "PIM-DG",
+    "Pesquisa Industrial Mensal - Produção Física": "PIM-PF",
+    "Pesquisa Nacional de Saneamento Básico": "PNSB",
+    "Pesquisa de Informações Básicas Municipais": "MUNIC",
+    "Pesquisa de Orçamentos Familiares": "POF",
+    "Pesquisa Estatísticas do Registro Civil": "Registro Civil",
+    "Pesquisa Mensal de Emprego": "PME",
+    "Pesquisa Mensal de Comércio": "PMC",
+    "Pesquisa Mensal de Serviços": "PMS",
+    "Pesquisa de Inovação": "PINTEC",
+    "Cadastro Central de Empresas": "CEMPRE",
+    "Objetivos de Desenvolvimento Sustentável": "ODS",
+    "Indicadores de Desenvolvimento Sustentável": "IDS",
+}
+_CONNECTIVES = {"e", "de", "da", "do", "das", "dos", "a", "o", "as", "os", "em", "no", "na", "por"}
+_MAX_QUALIFIER = 400  # sem corte no dado; a interface abrevia
+
+
+def _title_parts(title: str) -> tuple[str, str, str]:
+    """Título SIDRA → (cabeça, recortes "por …", sufixo " - …")."""
+    head, _, suffix = title.partition(" - ")
+    match = re.split(r",?\s+(?:por|segundo)\s+", head, maxsplit=1)
+    return match[0].strip(), (match[1].strip() if len(match) > 1 else ""), suffix.strip()
+
+
+def _middles(texts: list[str]) -> list[str]:
+    """O trecho contíguo de cada texto que não é prefixo nem sufixo comum a todos."""
+    words = [t.split() for t in texts]
+    low = [[w.casefold().strip(",;") for w in ws] for ws in words]
+    shortest = min((len(ws) for ws in low), default=0)
+    pre = 0
+    while pre < shortest and len({ws[pre] for ws in low}) == 1:
+        pre += 1
+    suf = 0
+    while suf < shortest - pre and len({ws[-1 - suf] for ws in low}) == 1:
+        suf += 1
+    out = []
+    for ws in words:
+        mid = ws[pre : len(ws) - suf]
+        while mid and mid[0].casefold().strip(",;") in _CONNECTIVES:
+            mid = mid[1:]
+        while mid and mid[-1].casefold().strip(",;") in _CONNECTIVES:
+            mid = mid[:-1]
+        text = " ".join(mid).strip(" ,;")
+        if len(text) > _MAX_QUALIFIER:
+            text = text[:_MAX_QUALIFIER].rsplit(" ", 1)[0] + "…"
+        out.append(text)
+    return out
+
+
+def _years(periods: list[str]) -> str:
+    years = sorted({p[:4] for p in periods if re.match(r"\d{4}", p)})
+    if not years:
+        return ""
+    return years[0] if years[0] == years[-1] else f"{years[0]}\u2013{years[-1]}"
+
+
+def _periodicity(periods: list[str]) -> str:
+    sample = periods[-1] if periods else ""
+    if re.fullmatch(r"\d{6}", sample):
+        return "mensal"
+    if "T" in sample:
+        return "trimestral"
+    if "S" in sample:
+        return "semestral"
+    return "anual" if re.fullmatch(r"\d{4}", sample) else ""
+
+
+def _strip_label(head: str, label: str) -> str:
+    """Tira do início do título a própria variável (já é o rótulo do grupo)."""
+    words, lab = head.split(), label.split()
+    n = 0
+    while n < min(len(words), len(lab)) and words[n].casefold().strip(",;") == lab[n].casefold():
+        n += 1
+    return " ".join(words[n:]) if n == len(lab) else head
+
+
+def qualifiers(members: list[dict[str, Any]], label: str = "") -> list[str]:
+    """Menor qualificador que distingue cada membro do grupo (ADR-0051, R4).
+
+    Critérios, na ordem e só quando distinguem os que ainda colidem: pesquisa, universo
+    (trecho contíguo do título que difere entre eles, sem a variável), edição (sufixo
+    do título) e anos, unidade, periodicidade, recortes ("por …") e, por último,
+    "tabela N". Cada critério é calculado só entre os membros ainda iguais.
+    """
+    split = [_title_parts(m["title"]) for m in members]
+    heads = [_strip_label(h, label) for h, _, _ in split]
+
+    def survey(i: int) -> str:
+        name = str(members[i]["survey"]).strip()
+        return str(SURVEY_SHORT.get(name, name))
+
+    criteria: list[Callable[[list[int]], list[str]]] = [
+        lambda ix: [survey(i) for i in ix],
+        lambda ix: _middles([heads[i] for i in ix]),
+        lambda ix: [
+            " ".join(x for x in (split[i][2], _years(members[i]["periods"])) if x) for i in ix
+        ],
+        lambda ix: [members[i]["unit"] or "" for i in ix],
+        lambda ix: [_periodicity(members[i]["periods"]) for i in ix],
+        lambda ix: [("por " + c) if c else "" for c in _middles([split[i][1] for i in ix])],
+    ]
+    parts: list[list[str]] = [[] for _ in members]
+
+    def pending() -> list[list[int]]:
+        keys: dict[str, list[int]] = {}
+        for i, p in enumerate(parts):
+            keys.setdefault(" · ".join(p), []).append(i)
+        return [ix for ix in keys.values() if len(ix) > 1]
+
+    for criterion in criteria:
+        clusters = pending()
+        if not clusters:
+            break
+        for ix in clusters:
+            values = criterion(ix)
+            if len(set(values)) > 1:
+                for i, v in zip(ix, values, strict=True):
+                    if v:
+                        parts[i].append(v)
+    for ix in pending():
+        for i in ix:
+            parts[i].append(f"tabela {members[i]['table']}")
+    return [" · ".join(p) for p in parts]
+
+
+def apply_labels(
+    nav: dict[str, Any], curated: set[str], survey_of: Callable[[str], str | None]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Tira o título da tabela da navegação dos temas nativos (ADR-0051, R1 a R5).
+
+    Em cada tema nativo, os KPIs com o mesmo rótulo (a variável oficial) formam um
+    subtema com esse rótulo, e cada KPI mostra só o qualificador mínimo; os KPIs sem
+    colisão ficam no subtema "Indicadores". O nome oficial e o título da tabela seguem
+    no campo ``name`` (busca e ⓘ). Os temas curados não mudam.
+    """
+    themes = []
+    report: dict[str, Any] = {"grupos": 0, "kpis_em_grupos": 0, "sozinhos": 0, "tabela_n": []}
+    samples: list[dict[str, str]] = []
+    for theme in nav.get("themes", []):
+        if theme["theme_id"] in curated:
+            themes.append(theme)
+            continue
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for sub in theme.get("subthemes", []):
+            for kpi in sub.get("kpis", []):
+                table = subtheme_table({"kpis": [kpi], "subtheme_id": sub["subtheme_id"]})
+                member = {
+                    "kpi": kpi,
+                    "title": sub["label"],
+                    "table": table,
+                    "survey": survey_of(table) or "",
+                    "periods": kpi.get("periods", []),
+                    "unit": kpi.get("unit"),
+                }
+                groups.setdefault(" ".join(kpi["label"].split()), []).append(member)
+        singles, grouped = [], []
+        for label, members in sorted(groups.items(), key=lambda kv: kv[0].casefold()):
+            official = [
+                {**m["kpi"], "name": f"{m['kpi']['label']} — {m['title']}"} for m in members
+            ]
+            if len(members) == 1:
+                singles.append(official[0])
+                report["sozinhos"] += 1
+                continue
+            quals = qualifiers(members, label)
+            digest = hashlib.sha256(f"{theme['theme_id']}|{label}".encode()).hexdigest()[:12]
+            grouped.append(
+                {
+                    "subtheme_id": f"g{digest}",
+                    "label": label,
+                    "kpis": [{**k, "label": q} for k, q in zip(official, quals, strict=True)],
+                    "planned": [],
+                }
+            )
+            report["grupos"] += 1
+            report["kpis_em_grupos"] += len(members)
+            for m, q in zip(members, quals, strict=True):
+                if "tabela " in q:
+                    report["tabela_n"].append([theme["label"], label, q, m["title"]])
+                samples.append(
+                    {
+                        "assunto": theme["label"],
+                        "rotulo": label,
+                        "qualificador": q,
+                        "titulo": m["title"],
+                    }
+                )
+        subs = (
+            [
+                {
+                    "subtheme_id": f"{theme['theme_id']}_ind",
+                    "label": "Indicadores",
+                    "kpis": singles,
+                    "planned": [],
+                }
+            ]
+            if singles
+            else []
+        ) + grouped
+        planned = [s for s in theme.get("subthemes", []) if s.get("planned") and not s.get("kpis")]
+        themes.append({**theme, "subthemes": subs + planned})
+    report["amostra"] = samples
+    return {**nav, "themes": themes}, report
 
 
 def load_surveys(index_path: Path, root: Path) -> Callable[[str], str | None]:
@@ -385,6 +617,14 @@ def main() -> None:
     parser.add_argument("--descritores", type=Path, help="índice dos descritores oficiais")
     parser.add_argument("--raiz", type=Path, default=Path("."), help="raiz dos caminhos do índice")
     parser.add_argument("--unidades", type=Path, help="configs/catalog/unidades.toml (ADR-0047)")
+    parser.add_argument(
+        "--temas-curados", type=Path, help="mapa tema curado → macrotema (release combinado)"
+    )
+    parser.add_argument(
+        "--rotulos",
+        type=Path,
+        help="aplica a ADR-0051 aos temas nativos e grava o relatório de rótulos neste arquivo",
+    )
     args = parser.parse_args()
     contador = (
         json.loads(args.contador.read_text(encoding="utf-8"))
@@ -398,10 +638,17 @@ def main() -> None:
     macros = None
     if args.macrotemas:
         config = tomllib.loads(args.macrotemas.read_text(encoding="utf-8"))
+        if args.temas_curados:
+            extra = tomllib.loads(args.temas_curados.read_text(encoding="utf-8"))
+            config["temas_curados"] = extra["temas"]
         surveys = (
             load_surveys(args.descritores, args.raiz) if args.descritores else (lambda _t: None)
         )
         nav, macros = apply_macrothemes(nav, config, surveys)
+        if args.rotulos:
+            curated = {t["tema"] for t in config.get("temas_curados", [])}
+            nav, report = apply_labels(nav, curated, surveys)
+            args.rotulos.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     layers = build_layers(nav, contador, macros=macros, units=units)
     root = write_layers(layers, args.destino)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))

@@ -1275,6 +1275,7 @@ mark { background: #FFE58A; color: #071D41; border-radius: 3px; padding: 0 1px; 
    ===================================================================== */
 .sb-crumb { margin: 0; font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text-muted); line-height: 1.35; }
 .sb-kpi { margin: 2px 0 0; font-size: var(--odbr-scale-up-01); font-weight: 900; line-height: 1.25; color: var(--odbr-text); }
+.sb-qual { margin: 2px 0 0; font-size: var(--odbr-fs-caption); font-weight: 700; line-height: 1.35; color: var(--odbr-text-muted); overflow-wrap: anywhere; }
 .sb-switch {
   display: flex; align-items: center; gap: 0.5rem; width: 100%; height: 2.5rem; padding: 0 0.625rem;
   border: 1px solid var(--odbr-border-strong); border-radius: var(--odbr-radius-md); background: var(--odbr-bg-surface);

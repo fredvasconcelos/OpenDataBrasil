@@ -122,7 +122,11 @@ def build_deps(settings: Settings | None = None, api: ApiSettings | None = None)
     publication = PublicationService(pg, _NoVerifier(), actor="api")
     layout = LakehouseLayout(settings.lakehouse_root_uri)
     duck = DuckDBReadEngine(DuckDBConfig.from_settings(settings), [layout.layer_uri(Layer.GOLD)])
-    gold = GoldGateway(duck, geometry_cache_size=api.geometry_cache_size)
+    gold = GoldGateway(
+        duck,
+        geometry_cache_size=api.geometry_cache_size,
+        metadata_index_dir=Path(api.metadata_index_dir) if api.metadata_index_dir else None,
+    )
     portal = load_portal(api.portal_config_dir, api.scope)
     panorama = load_panorama(api.panorama_path) if api.panorama_path else None
     sources = load_sources(settings.sources_config_dir)

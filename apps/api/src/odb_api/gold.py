@@ -18,6 +18,7 @@ import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any, TypeVar
 
 from odb_api import telemetry
@@ -88,12 +89,103 @@ _KEEP = re.compile(
 )
 
 
+METADATA_INDEX_SCHEMA = "odb-indice-metadados/1"
+METADATA_INDEX_FILE = "indice-metadados.json.gz"
+
+
+def metadata_index_payload(
+    release_id: str,
+    coverage: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    observed: Mapping[str, Mapping[str, set[str]]],
+    periods_by_level: Mapping[str, Mapping[str, list[str]]] | None = None,
+) -> dict[str, Any]:
+    """Índice em JSON estável: conjuntos viram listas ordenadas."""
+    return {
+        "periods_by_level": (
+            None
+            if periods_by_level is None
+            else {i: dict(sorted(lv.items())) for i, lv in sorted(periods_by_level.items())}
+        ),
+        "schema": METADATA_INDEX_SCHEMA,
+        "release_id": release_id,
+        "coverage": {
+            ind: {
+                table: {
+                    "levels": sorted(t["levels"]),
+                    "periods": sorted(t["periods"]),
+                    "classifications": {
+                        c: sorted(v) for c, v in sorted(t["classifications"].items())
+                    },
+                    "detail_periods": {
+                        c: {lv: sorted(p) for lv, p in sorted(levels.items())}
+                        for c, levels in sorted(t["detail_periods"].items())
+                    },
+                }
+                for table, t in sorted(tables.items())
+            }
+            for ind, tables in sorted(coverage.items())
+        },
+        "observed_categories": {
+            ind: {c: sorted(keys) for c, keys in sorted(dims.items())}
+            for ind, dims in sorted(observed.items())
+        },
+    }
+
+
+def read_metadata_index(path: Path, release_id: str) -> dict[str, Any]:
+    """Lê o índice da Fábrica e devolve os mesmos tipos que a API calcularia.
+
+    Um índice de outro release ou de outro formato é recusado: a consulta nunca
+    mistura releases (§17.4).
+    """
+    payload = json.loads(gzip.decompress(path.read_bytes()))
+    if payload.get("schema") != METADATA_INDEX_SCHEMA or payload.get("release_id") != release_id:
+        msg = f"índice de metadados de outro release ou formato: {path}"
+        raise RuntimeError(msg)
+    return {
+        "periods_by_level": payload.get("periods_by_level"),
+        "coverage": {
+            ind: {
+                table: {
+                    "levels": set(t["levels"]),
+                    "periods": set(t["periods"]),
+                    "classifications": {c: set(v) for c, v in t["classifications"].items()},
+                    "detail_periods": {
+                        c: {lv: set(p) for lv, p in levels.items()}
+                        for c, levels in t["detail_periods"].items()
+                    },
+                }
+                for table, t in tables.items()
+            }
+            for ind, tables in payload["coverage"].items()
+        },
+        "observed_categories": {
+            ind: {c: set(keys) for c, keys in dims.items()}
+            for ind, dims in payload["observed_categories"].items()
+        },
+    }
+
+
 class GoldGateway:
     """Consultas à Gold do release resolvido."""
 
-    def __init__(self, engine: ReadEngine, *, geometry_cache_size: int = 8) -> None:
-        """Recebe o motor de leitura (restrito à raiz Gold)."""
+    def __init__(
+        self,
+        engine: ReadEngine,
+        *,
+        geometry_cache_size: int = 8,
+        metadata_index_dir: Path | None = None,
+    ) -> None:
+        """Recebe o motor de leitura (restrito à raiz Gold).
+
+        ``metadata_index_dir`` aponta para os índices de metadados gerados na Fábrica
+        (``<dir>/<release_id>/indice-metadados.json.gz``). Sem o arquivo do release, os
+        índices são calculados na primeira consulta, como antes.
+        """
         self._engine = engine
+        self._metadata_index_dir = metadata_index_dir
+        self._preloaded: dict[str, dict[str, Any] | None] = {}
+        self._preload_lock = threading.Lock()
         self._meta = _Lru(16)
         self._geometry = _Lru(geometry_cache_size)
         self._geometry_build_lock = threading.Lock()
@@ -239,6 +331,9 @@ class GoldGateway:
                 out.setdefault(row["indicator_id"], {})[row["level_id"]] = row["periods"]
             return out
 
+        pre = self._precomputed(ctx)
+        if pre is not None and pre.get("periods_by_level") is not None:
+            return pre["periods_by_level"]  # type: ignore[no-any-return]
         return self._meta.get((ctx.release_id, "periods_by_level"), build)
 
     def categories(self, ctx: ReleaseContext) -> dict[str, dict[str, Any]]:
@@ -354,6 +449,9 @@ class GoldGateway:
                         ).update(row["periods"])
             return out
 
+        pre = self._precomputed(ctx)
+        if pre is not None:
+            return pre["coverage"]  # type: ignore[no-any-return]
         return self._meta.get((ctx.release_id, "coverage"), build)
 
     def reference_counts(
@@ -491,8 +589,39 @@ class GoldGateway:
                         raise RuntimeError("categorias observadas excederam o limite de metadados")
             return index
 
-        index = self._meta.get((ctx.release_id, "observed_categories"), build)
+        pre = self._precomputed(ctx)
+        index = (
+            pre["observed_categories"]
+            if pre is not None
+            else self._meta.get((ctx.release_id, "observed_categories"), build)
+        )
         return index.get(indicator_id, {}).get(classification_id, set())
+
+    # ------------------------------------------- índice de metadados da Fábrica
+
+    def metadata_index(self, ctx: ReleaseContext) -> dict[str, Any]:
+        """Índice pesado do release (cobertura e categorias observadas), serializável.
+
+        Gerado na Fábrica pelo empacotamento (``gerar_indice_metadados.py``) com as
+        mesmas funções que a API usaria na primeira consulta.
+        """
+        self.observed_category_keys(ctx, "", "")
+        observed: dict[str, dict[str, set[str]]] = self._meta.get(
+            (ctx.release_id, "observed_categories"), dict
+        )
+        return metadata_index_payload(
+            ctx.release_id, self.coverage(ctx), observed, self.periods_by_level(ctx)
+        )
+
+    def _precomputed(self, ctx: ReleaseContext) -> dict[str, Any] | None:
+        if self._metadata_index_dir is None:
+            return None
+        rid = ctx.release_id
+        with self._preload_lock:
+            if rid not in self._preloaded:
+                path = self._metadata_index_dir / rid / METADATA_INDEX_FILE
+                self._preloaded[rid] = read_metadata_index(path, rid) if path.is_file() else None
+            return self._preloaded[rid]
 
     def total_category(self, ctx: ReleaseContext, classification_id: str) -> dict[str, Any]:
         """Categoria Total de uma classificação."""
