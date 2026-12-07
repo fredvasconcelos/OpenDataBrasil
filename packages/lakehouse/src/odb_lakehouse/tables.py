@@ -61,6 +61,12 @@ def _check_identifiers(names: Sequence[str], what: str) -> None:
         raise TableWriteError(msg)
 
 
+# Tipo do valor antes e depois da ADR-0053 (D-R1). O vigente é o ``VALUE_DTYPE`` do
+# processamento; aqui só a conversão de leitura, sem depender daquele pacote.
+LEGACY_DECIMAL = pl.Decimal(38, 6)
+CURRENT_DECIMAL = pl.Decimal(38, 13)
+
+
 def _decimal_scales(schema: pa.Schema) -> dict[str, tuple[int, int]]:
     return {f.name: (f.type.precision, f.type.scale) for f in schema if pa.types.is_decimal(f.type)}
 
@@ -480,11 +486,20 @@ class DeltaReader:
         return True
 
     def scan(self, table_uri: str, version: int) -> pl.LazyFrame:
-        """``LazyFrame`` de uma versão fixada."""
+        """``LazyFrame`` de uma versão fixada, com o valor no tipo vigente.
+
+        Versões gravadas antes da ADR-0053 têm o valor em ``decimal(38, 6)``; a leitura as
+        entrega em ``decimal(38, 13)``, sem perda, para que pipelines e conferências vejam
+        um só tipo. A tabela gravada não muda.
+        """
         if version < 0:
             msg = f"versão inválida: {version}"
             raise ValueError(msg)
-        return pl.scan_delta(table_uri, version=version)
+        lazy = pl.scan_delta(table_uri, version=version)
+        legacy = [n for n, dt in lazy.collect_schema().items() if dt == LEGACY_DECIMAL]
+        if legacy:
+            lazy = lazy.with_columns(pl.col(n).cast(CURRENT_DECIMAL) for n in legacy)
+        return lazy
 
     def history(self, table_uri: str, limit: int | None = None) -> list[dict[str, Any]]:
         """Histórico de commits, do mais recente para o mais antigo."""

@@ -11,7 +11,8 @@ import pytest
 
 from odb_common.storage import LakehouseLayout, Layer
 from odb_lakehouse.locking import InProcessLock
-from odb_lakehouse.tables import DeltaWriter, TableWriteError
+from odb_lakehouse.tables import CURRENT_DECIMAL, DeltaReader, DeltaWriter, TableWriteError
+from odb_processing.values import VALUE_DTYPE
 
 SCRIPT = Path(__file__).resolve().parents[3] / "infrastructure/scripts/migrar_valor_13_casas.py"
 MIGRA = runpy.run_path(str(SCRIPT))
@@ -64,3 +65,14 @@ def test_plano_lista_so_tabelas_com_escala_antiga(tmp_path: Path) -> None:
     _, uri = tabela(tmp_path)
     found = MIGRA["tables"](tmp_path, "gold", None)
     assert [p.as_uri() for p in found] == [uri]
+
+
+def test_leitura_entrega_o_tipo_vigente_sem_mudar_a_tabela(tmp_path: Path) -> None:
+    assert CURRENT_DECIMAL == VALUE_DTYPE
+    _, uri = tabela(tmp_path)
+    lido = DeltaReader().scan(uri, 0).collect()
+    assert lido.schema["value"] == VALUE_DTYPE
+    assert sorted(lido["value"].drop_nulls().to_list()) == sorted(
+        Decimal(v) for v in VALORES if v is not None
+    )
+    assert MIGRA["old_columns"](uri) == ["value"]  # a tabela gravada não muda
