@@ -112,7 +112,7 @@ def test_unidade_monetaria_literal_preserva_descritor_valor_e_sigilo(tmp_path: P
 
 
 @pytest.mark.parametrize(
-    "unit_text,year,variable,target",
+    ("unit_text", "year", "variable", "target"),
     [
         ("Mil Reais [1994 a 2024]", "2025", "1", "Mil Reais"),
         ("Mil Reais [1994 a 2025], Mil Reais [2025 a 2026]", "2025", "1", "Mil Reais"),
@@ -132,7 +132,7 @@ def test_unidade_monetaria_nao_admite_ambiguidade_ou_conversao(
     )
     descriptor = {"Variaveis": [{"Id": 1, "Tipo": "Básica", "UnidadeMedida": unit_text}]}
     original = json.dumps(descriptor)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Intervalo|Unidade|Somente Mil Reais"):
         scope["resolve_native_period_units"](
             descriptor, {"year": year, "geography_reference": "dtb-2025"}, {variable: target}
         )
@@ -140,7 +140,7 @@ def test_unidade_monetaria_nao_admite_ambiguidade_ou_conversao(
 
 
 @pytest.mark.parametrize(
-    "kind,codes",
+    ("kind", "codes"),
     [
         ("Ano", ["2022", "2024"]),
         ("Mês", ["202201", "202412"]),
@@ -163,7 +163,7 @@ def test_recorte_brasil_preserva_periodos_nativos_e_nao_preenche_lacunas(
         "Variaveis": [{"Id": 1, "Tipo": "Básica", "UnidadeMedida": "Pessoas"}],
         "Classificacoes": [],
     }
-    contract = {
+    contract: dict[str, Any] = {
         "scope_kind": "brazil_native",
         "period_type": kind,
         "levels": ["1"],
@@ -176,13 +176,14 @@ def test_recorte_brasil_preserva_periodos_nativos_e_nao_preenche_lacunas(
     assert [str(p["Codigo"]) for p in selected["Periodos"]] == codes
     assert [n["Id"] for n in selected["NiveisTerritoriais"]] == [1]
     assert json.dumps(descriptor) == original
-    for changed in [
+    invalid: list[dict[str, Any]] = [
         {"levels": ["1", "3"]},
         {"periods": [codes[0], codes[0]]},
         {"periods": ["2023"]},
         {"geography_reference": "dtb-2025"},
-    ]:
-        with pytest.raises(ValueError):
+    ]
+    for changed in invalid:
+        with pytest.raises(ValueError, match=r"Recorte nacional|períodos nativos|Período não"):
             module["current_geography_scope"](descriptor, {**contract, **changed})
     descriptor["Variaveis"][0]["PeriodoDisponibilidadeExcecao"] = "2022"
     with pytest.raises(ValueError, match="Disponibilidade"):
@@ -687,7 +688,7 @@ def test_recorte_municipal_preserva_calendario_explicito_sem_criar_periodos(
     assert selected["Periodos"] == [{"Codigo": code} for code in codes]
     assert levels == (1, 6)
     assert json.dumps(descriptor) == original
-    for bad in [codes + [codes[0]], [invalid]]:
+    for bad in [[*codes, codes[0]], [invalid]]:
         with pytest.raises(ValueError, match="calendário nativo"):
             scope["current_geography_scope"](
                 {**descriptor, "Periodos": [{"Codigo": code} for code in bad]}, explicit
@@ -739,7 +740,7 @@ def test_recorte_2025_confere_intervalos_de_nivel_variavel_categoria_sem_mutar_o
         str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py")
     )
     availability = "1º trimestre 2012 a 1º trimestre 2020, 2º trimestre 2022 a 3º trimestre 2026"
-    descriptor = {
+    descriptor: dict[str, Any] = {
         "TipoPeriodo": "Trimestre",
         "Periodos": [{"Codigo": code} for code in (202501, 202502, 202503, 202504)],
         "NiveisTerritoriais": [{"Id": 6, "PeriodoDisponibilidadeExcecao": availability}],
@@ -800,7 +801,7 @@ def test_recorte_2025_de_niveis_comuns_exige_contrato_core_explicito() -> None:
         {**contract, "scope_kind": "core", "levels": []},
         {**contract, "scope_kind": "core", "year": "2024"},
     ]:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"Recorte municipal|Níveis fora"):
             scope["current_geography_scope"](descriptor, invalid)
 
 
@@ -890,7 +891,7 @@ def test_municipio_concilia_zero_sigilo_e_recusa_codigo_sem_referencia(
     assert obs["value"].is_null().sum() == 1
 
 
-def test_onda_quantitativa_preserva_captura_textual_e_reentrega_sem_nova_consulta(
+def test_onda_quantitativa_preserva_captura_textual_e_reentrega_sem_nova_consulta(  # noqa: PLR0915 - um cenário de ponta a ponta
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     descriptor = {

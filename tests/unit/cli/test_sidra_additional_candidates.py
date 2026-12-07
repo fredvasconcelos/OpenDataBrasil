@@ -9,6 +9,7 @@ from typing import Any
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from odb_common.storage import LakehouseLayout
 from odb_lakehouse.locking import InProcessLock
@@ -21,15 +22,13 @@ from tests.gold_support import curated_indicators
 def test_compact_metadata_preserves_dimensions_availability_and_global_node_order(
     tmp_path: Path,
 ) -> None:
-    from polars.testing import assert_frame_equal
-
     module = runpy.run_path(
         str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/preparar_onda_sidra.py")
     )
     catalog = load_catalog(curated_indicators(tmp_path) / "demografia.toml")
     cats = model.build_dim_category(catalog, [c.id for c in catalog.classifications], {})
     frames = []
-    for i, ind in enumerate(catalog.indicators):
+    for ind in catalog.indicators:
         keys = [
             key
             for cid in catalog.fact(ind.fact).classifications
@@ -87,8 +86,6 @@ def test_native_breakdown_union_preserves_every_column_and_single_none(
     tmp_path: Path,
     defect: str | None,
 ) -> None:
-    from polars.testing import assert_frame_equal
-
     script = Path(__file__).resolve().parents[3] / "infrastructure/scripts"
     module = runpy.run_path(str(script / "preparar_onda_sidra.py"))
     capture = runpy.run_path(str(script / "carga_sidra_contratos.py"))
@@ -182,8 +179,6 @@ def test_stream_plan_preserves_pinned_sources_and_rejects_another_snapshot(
     tmp_path: Path,
     bad_destination: bool,
 ) -> None:
-    from polars.testing import assert_frame_equal
-
     module = runpy.run_path(
         str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/preparar_onda_sidra.py")
     )
@@ -242,7 +237,8 @@ def test_gold_separada_so_entra_por_lista_explicita_e_nao_e_copiada(tmp_path: Pa
     assert [c["table"] for c in merged] == ["1", "2"]
     assert merged[1]["source_folder"] == str(extra.parent)
     assert extra.read_bytes() == original
-    assert first.exists() and not (tmp_path / "t2").exists()
+    assert first.exists()
+    assert not (tmp_path / "t2").exists()
 
 
 @pytest.mark.parametrize("defect", ["duplicada", "repete_raiz", "incompleta", "fora", "vazia"])
@@ -257,7 +253,7 @@ def test_gold_adicional_recusa_ambiguidade_e_caminho_externo(tmp_path: Path, def
     paths = [] if defect == "vazia" else [str(extra)] * (2 if defect == "duplicada" else 1)
     manifest = out / "sources.json"
     manifest.write_text(json.dumps(paths))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Candidata adicional|Lista adicional|Tabela adicional"):
         loader()(out, manifest)
 
 

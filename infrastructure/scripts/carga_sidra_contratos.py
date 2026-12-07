@@ -54,6 +54,8 @@ class StorageBudgetExceededError(RuntimeError):
 
 NATIVE_LEVEL_NAMES = {"1": "brasil", "2": "regiao", "3": "uf", "6": "municipio"}
 MUNICIPAL_SIDRA_LEVEL = 6
+# Único ano com unidade literal por período contratada (recorte DTB 2025).
+SCOPE_YEAR = 2025
 
 
 def select_basic_variables(
@@ -104,7 +106,7 @@ def resolve_native_period_units(
                 intervals.append((first, last, label.strip()))
         if cursor != len(text) or not intervals:
             raise ValueError("Intervalo monetário oficial desconhecido")
-        if [label for first, last, label in intervals if first <= 2025 <= last] != [unit]:
+        if [label for first, last, label in intervals if first <= SCOPE_YEAR <= last] != [unit]:
             raise ValueError("Unidade literal não cobre 2025 no descritor oficial")
     return {
         **descriptor,

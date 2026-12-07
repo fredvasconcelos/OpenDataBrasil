@@ -251,7 +251,7 @@ def stream_table(
             require(json.loads(plan_path.read_text()) == plan, "Plano em fluxo foi alterado")
         else:
             save_json(plan_path, plan)
-        subprocess.run(
+        subprocess.run(  # noqa: S603 - o próprio script, sem shell, com argumentos internos
             [
                 sys.executable,
                 "-I",

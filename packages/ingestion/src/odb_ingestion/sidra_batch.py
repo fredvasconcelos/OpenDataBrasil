@@ -24,10 +24,10 @@ MIN_PAYLOAD_ITEMS = 2
 
 def availability_covers(value: Any, period_type: str, periods: list[str]) -> bool:
     """Confere intervalos oficiais inclusivos; formatos desconhecidos ficam bloqueados."""
-    months = (
-        "janeiro fevereiro março abril maio junho julho agosto "
-        "setembro outubro novembro dezembro"
-    ).split()
+    months = [
+        "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+        "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+    ]  # fmt: skip
 
     def endpoint(text: str) -> str | None:
         text = text.strip().lower()
@@ -192,11 +192,7 @@ def bound_partitions(
     """Orça o recorte já restrito pela fonte e divide sem descartar coordenadas."""
     if max_table_values < 1 or sum(p.expected_rows for p in parts) > max_table_values:
         raise ValueError("Volume exige orçamento próprio, mesmo após as restrições oficiais")
-    return [
-        child
-        for part in parts
-        for child in split_partition(part, max_url_chars=max_url_chars)
-    ]
+    return [child for part in parts for child in split_partition(part, max_url_chars=max_url_chars)]
 
 
 def apply_classification_availability(

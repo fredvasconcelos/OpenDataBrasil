@@ -79,7 +79,8 @@ def test_poda_e_consulta_anterior_retornam_todas_colunas_iguais_incluindo_none()
             for alias in plan.aliases:
                 sql = sql.replace("{{" + alias + "}}", alias)
             results.append(connection.execute(sql, plan.params).fetchall())
-        assert results[0] == results[1] and len(results[1]) == 3
+        assert results[0] == results[1]
+        assert len(results[1]) == 3
         assert not any(
             "native_breakdown" in key
             for key in plan_query(

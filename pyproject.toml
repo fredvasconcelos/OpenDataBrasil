@@ -23,6 +23,8 @@ dev = [
 line-length = 100
 target-version = "py312"
 src = ["packages/*/src", "apps/*/src", "tests"]
+# Scripts de evidência guardam o que foi executado: não são reformatados nem corrigidos.
+extend-exclude = ["docs/data_catalog"]
 
 [tool.ruff.lint]
 select = [

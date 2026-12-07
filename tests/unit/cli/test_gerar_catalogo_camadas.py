@@ -320,7 +320,9 @@ def test_temas_curados_entram_no_macrotema_pelo_id() -> None:
     assert by_id["populacao"][:2] == ["demografia", "populacao"]
 
 
-def _membro(title: str, table: str, survey: str = "Censo Demográfico", periods=("1991",)) -> dict:
+def _membro(
+    title: str, table: str, survey: str = "Censo Demográfico", periods: tuple[str, ...] = ("1991",)
+) -> dict[str, Any]:
     return {
         "title": title,
         "table": table,

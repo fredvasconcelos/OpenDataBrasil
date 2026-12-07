@@ -48,7 +48,8 @@ def test_fonte_com_duas_raizes_mantem_total_principal_e_nao_cria_particao() -> N
     before, after = original.classifications[0], corrected.classifications[0]
     assert after.total == before.total == "0"
     assert after.partitions == before.partitions
-    assert after.roots == ("99",) and after.depth("99") == 0
+    assert after.roots == ("99",)
+    assert after.depth("99") == 0
     assert after.partition_of("99") is None
     assert all(not part.summable for part in after.partitions)
     names = {f"t10c2:{c['Id']}": c["Nome"] for c in descriptor["Classificacoes"][0]["Categorias"]}
@@ -56,8 +57,10 @@ def test_fonte_com_duas_raizes_mantem_total_principal_e_nao_cria_particao() -> N
     new = model.build_dim_category(corrected, ["t10c2"], names)
     assert_frame_equal(old, new.filter(pl.col("category_id") != "99"))
     root = new.filter(pl.col("category_id") == "99").row(0, named=True)
-    assert root["name"] == "Total geral de municípios" and root["parent_category_key"] is None
-    assert root["partition_id"] is None and not root["is_total"]
+    assert root["name"] == "Total geral de municípios"
+    assert root["parent_category_key"] is None
+    assert root["partition_id"] is None
+    assert not root["is_total"]
     assert evidence[0]["roots"][0]["NivelIdentacao"] == 0
     absent = model.build_dim_category(
         corrected, ["t10c2"], {k: v for k, v in names.items() if not k.endswith(":99")}
@@ -77,7 +80,7 @@ def test_raizes_recusam_ciclo_duplicata_e_codigo_invalido(roots: list[str]) -> N
     _, catalog, _ = fixture()
     data = catalog.classifications[0].model_dump(mode="json")
     data["roots"] = roots
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"t10c2: (categoria|código inválido|raízes repetidas)"):
         Classification.model_validate(data)
 
 
@@ -109,11 +112,11 @@ def test_corrige_rotulo_em_delta_nova_sem_alterar_original_ou_outras_linhas(tmp_
         correction_folder=folder,
         corrections=changes,
     )
-    assert count == 4 and len(changes) == 1 and changes[0]["key"] == "t10c2:99"
-    assert (
-        changes[0]["old"]["label"] == "Total"
-        and "Total geral de municípios" in changes[0]["new"]["label"]
-    )
+    assert count == 4
+    assert len(changes) == 1
+    assert changes[0]["key"] == "t10c2:99"
+    assert changes[0]["old"]["label"] == "Total"
+    assert "Total geral de municípios" in changes[0]["new"]["label"]
     assert_frame_equal(old, pl.read_delta(versions["dim_breakdown"]["uri"], version=0))
     new = pl.read_delta(sources[0]["uri"], version=0)
     assert_frame_equal(
