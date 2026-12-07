@@ -341,16 +341,45 @@ def declared_total(cl: dict[str, Any], total: str) -> Detail:
     return detail
 
 
+MEASURE_SUFFIX = "_m"
+
+
+def measure_split(descriptor: dict[str, Any], measures: list[str] | None) -> dict[str, Any] | None:
+    """Classificação que é tipo de medida (ADR-0053, D-R2 caso 2), ou ``None``.
+
+    Contrato revisado para "Tipo de índice" e "Tipos de índice": cada categoria é uma
+    medida diferente (índice de volume e de receita, base fixa e variação), e não uma parte
+    de um Total. Uma por tabela; a categoria precisa ter id curto e só de dígitos.
+    """
+    if not measures:
+        return None
+    found = [cl for cl in descriptor["Classificacoes"] if str(cl["Id"]) in measures]
+    if len(measures) != 1 or len(found) != 1:
+        raise ValueError("Classificação de medida: exatamente uma, publicada na tabela")
+    cl = found[0]
+    if any(not re.fullmatch(r"\d{1,12}", str(c["Id"])) for c in cl["Categorias"]):
+        raise ValueError(f"c{cl['Id']}: categoria de medida sem id numérico")
+    return cl
+
+
 def native_catalog(
     descriptor: dict[str, Any],
     hierarchy_by_code: dict[str, dict[str, str]] | None = None,
     total_by_id: dict[str, str] | None = None,
+    measure_classifications: list[str] | None = None,
 ) -> SemanticCatalog:
-    """Preserva classes/variáveis nativas; não inventa Total, soma ou método."""
+    """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
+
+    Com ``measure_classifications`` (D-R2, caso 2), a classificação de medida sai do fato
+    e cada par variável x categoria vira um indicador próprio, com a variável de origem.
+    """
     table = str(descriptor["Id"])
     dataset = "ibge-onda-t" + table
+    measure = measure_split(descriptor, measure_classifications)
     classes = []
     for cl in descriptor["Classificacoes"]:
+        if measure is not None and cl["Id"] == measure["Id"]:
+            continue
         override = (hierarchy_by_code or {}).get(str(cl["Id"]))
         declared = (total_by_id or {}).get(str(cl["Id"]))
         if override is not None and declared is not None:
@@ -394,6 +423,24 @@ def native_catalog(
         )
     variables = [v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"]
     fact = "fact_onda_t" + table
+    pairs: list[tuple[dict[str, Any], dict[str, Any] | None]] = (
+        [(v, None) for v in variables]
+        if measure is None
+        else [(v, c) for v in variables for c in measure["Categorias"]]
+    )
+
+    def suffix(cat: dict[str, Any] | None) -> str:
+        return "" if cat is None else MEASURE_SUFFIX + str(cat["Id"])
+
+    def measure_note(v: dict[str, Any], cat: dict[str, Any] | None) -> list[str]:
+        if cat is None or measure is None:
+            return []
+        return [
+            f'Indicador da categoria "{cat["Nome"]}" da classificação "{measure["Nome"]}" '
+            f"(c{measure['Id']}), que é tipo de medida: variável de origem {v['Id']}, "
+            "sem soma entre as categorias (ADR-0053)."
+        ]
+
     return SemanticCatalog.model_validate(
         {
             "config_version": "sidra-onda-1",
@@ -414,13 +461,15 @@ def native_catalog(
             ],
             "indicators": [
                 {
-                    "id": f"sidra_t{table}_v{v['Id']}",
-                    "name": v["Nome"],
-                    "description": v["Nome"],
+                    "id": f"sidra_t{table}_v{v['Id']}{suffix(cat)}",
+                    "name": v["Nome"] if cat is None else f"{v['Nome']} - {cat['Nome']}",
+                    "description": v["Nome"] if cat is None else f"{v['Nome']} - {cat['Nome']}",
                     "dataset": dataset,
-                    "variable": str(v["Id"]),
+                    # Com classificação de medida, a variável da modelagem é a de origem
+                    # com a categoria (``7169_m56726``); a Gold guarda a de origem.
+                    "variable": str(v["Id"]) + suffix(cat),
                     "fact": fact,
-                    "column": "v" + str(v["Id"]),
+                    "column": "v" + str(v["Id"]) + suffix(cat),
                     "unit": v["UnidadeMedida"],
                     "additivity": "additive"
                     if v.get("PermiteSomaUnidadesTerritoriais")
@@ -432,10 +481,11 @@ def native_catalog(
                         "sem soma de categorias ou territórios.",
                         "Histórico no universo da tabela; sem harmonização à geografia atual.",
                         "Percentuais derivados e suportes não básicos em revisão própria.",
+                        *measure_note(v, cat),
                         *official_notes(descriptor),
                     ],
                 }
-                for v in variables
+                for v, cat in pairs
             ],
         }
     )
@@ -448,8 +498,13 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
     folder: Path,
     *,
     reference_geography: set[str] | None = None,
+    measure: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Concilia todas as coordenadas e grava Silver, observações e fato temático."""
+    """Concilia todas as coordenadas e grava Silver, observações e fato temático.
+
+    Com ``measure`` (D-R2, caso 2), a Silver fica intacta; só a modelagem lê a categoria
+    de medida como parte da variável, e a Gold volta a guardar a variável de origem.
+    """
     start = time.monotonic()
     layout = LakehouseLayout((folder / "lakehouse").as_uri())
     reader, writer = DeltaReader(), DeltaWriter(layout, InProcessLock())
@@ -539,7 +594,23 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
         )
         for i in catalog.indicators
     }
-    selected = model.select_silver(silver, model.indicator_map(catalog, datasets), catalog)
+    modeling = silver
+    if measure is not None:
+        dimension = str(measure["Nome"])
+        element = pl.element().struct.field("dimension")
+        modeling = silver.with_columns(
+            (
+                pl.col("variable_id")
+                + pl.lit(MEASURE_SUFFIX)
+                + pl.col("classifications")
+                .list.eval(pl.element().filter(element == dimension).struct.field("category_id"))
+                .list.first()
+            ).alias("variable_id"),
+            pl.col("classifications").list.eval(pl.element().filter(element != dimension)),
+        )
+        if modeling["variable_id"].null_count():
+            raise ValueError("Linha sem categoria da classificação de medida")
+    selected = model.select_silver(modeling, model.indicator_map(catalog, datasets), catalog)
     obs = model.build_observations(
         selected,
         catalog,
@@ -569,7 +640,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
         raise ValueError("Observações perdidas na modelagem")
     level_ids = NATIVE_LEVEL_NAMES
     expected_rows = {}
-    for row in silver.iter_rows(named=True):
+    for row in modeling.iter_rows(named=True):
         code = row["period"]
         if descriptor["TipoPeriodo"] == "Mês":
             row["period"] = code[:4] + "M" + code[4:]
@@ -600,6 +671,11 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
             raise ValueError("Valor, unidade ou estado diverge da Silver")
     if expected_rows:
         raise ValueError("Coordenadas ausentes na Gold")
+    if measure is not None:
+        # A Gold guarda a variável de origem; a categoria de medida está no indicador.
+        obs = obs.with_columns(
+            pl.col("source_variable_id").str.replace(MEASURE_SUFFIX + r"\d+$", "")
+        )
     persist(Layer.GOLD, "indicator_observation", obs, contracts.INDICATOR_OBSERVATION)
     for fact in catalog.facts:
         ct = contracts.fact_contract(catalog, fact, flags=False)
@@ -616,7 +692,12 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
                 pl.col("value").alias(indicator.column),
                 pl.col("value_status").alias(indicator.column + "_status"),
             )
-            assert_frame_equal(frame.select(target.columns).sort(ctcols), target.sort(ctcols))
+            # Fato largo: com calendário por variável, o período sem a variável fica com
+            # estado "absent" nessa coluna; a conferência compara só o que foi publicado.
+            published = frame.select(target.columns).filter(
+                pl.col(indicator.column + "_status") != "absent"
+            )
+            assert_frame_equal(published.sort(ctcols), target.sort(ctcols))
         persist(Layer.GOLD, fact.id, frame, ct)
     cids = [c.id for c in catalog.classifications]
     categories = model.build_dim_category(catalog, cids, model.category_names(selected, catalog))
@@ -755,6 +836,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 selected_descriptor,
                 reviewed.get(tid, {}).get("hierarchy_by_code"),
                 reviewed.get(tid, {}).get("total_by_id"),
+                reviewed.get(tid, {}).get("measure_classifications"),
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
@@ -976,6 +1058,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                     captures,
                     folder,
                     reference_geography=reference_geography if native_scope else None,
+                    measure=measure_split(
+                        descriptor, reviewed.get(tid, {}).get("measure_classifications")
+                    ),
                 )
                 result["http_partitions"] = len(captures)
                 result["downloaded_bytes"] = sum(c["downloaded_bytes"] for c in captures)

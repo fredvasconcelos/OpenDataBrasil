@@ -172,3 +172,46 @@ def test_total_declarado_recusa_contrato_inconsistente(
 def test_total_por_codigo_e_por_id_ao_mesmo_tempo_recusa() -> None:
     with pytest.raises(ValueError, match="ao mesmo tempo"):
         CAPTURA["native_catalog"](industria(), {"544": {"total": "1"}}, {"544": "1"})
+
+
+def com_tipos_de_indice(desc: dict[str, Any]) -> dict[str, Any]:
+    """Acrescenta a c11046 "Tipos de índice" (volume e receita), como nas sucessoras da PMC."""
+    desc["Classificacoes"] = [
+        {
+            "Id": 11046,
+            "Nome": "Tipos de índice",
+            "Categorias": [
+                {"Id": 56725, "Nome": "Índice de receita nominal", "NivelIdentacao": 0},
+                {"Id": 56726, "Nome": "Índice de volume", "NivelIdentacao": 0},
+            ],
+        }
+    ]
+    return desc
+
+
+def test_sem_contrato_a_classificacao_de_medida_continua_bloqueando() -> None:
+    with pytest.raises(ValueError, match="sem categoria Total"):
+        CAPTURA["native_catalog"](com_tipos_de_indice(pmc()))
+
+
+def test_cada_variavel_e_categoria_de_medida_vira_um_indicador() -> None:
+    catalogo = CAPTURA["native_catalog"](com_tipos_de_indice(pmc()), None, None, ["11046"])
+    assert catalogo.classifications == ()
+    ids = {i.id: (i.variable, i.column) for i in catalogo.indicators}
+    assert ids == {
+        "sidra_t8880_v7169_m56725": ("7169_m56725", "v7169_m56725"),
+        "sidra_t8880_v7169_m56726": ("7169_m56726", "v7169_m56726"),
+        "sidra_t8880_v11708_m56725": ("11708_m56725", "v11708_m56725"),
+        "sidra_t8880_v11708_m56726": ("11708_m56726", "v11708_m56726"),
+    }
+    volume = next(i for i in catalogo.indicators if i.id == "sidra_t8880_v7169_m56726")
+    assert volume.name == "Número-índice - Índice de volume"
+    assert any("tipo de medida" in c and "variável de origem 7169" in c for c in volume.caveats)
+    (fato,) = catalogo.facts
+    assert fato.classifications == {}
+
+
+@pytest.mark.parametrize("medidas", [["11046", "2"], ["999"]])
+def test_classificacao_de_medida_exige_exatamente_uma_publicada(medidas: list[str]) -> None:
+    with pytest.raises(ValueError, match="exatamente uma"):
+        CAPTURA["native_catalog"](com_tipos_de_indice(pmc()), None, None, medidas)
