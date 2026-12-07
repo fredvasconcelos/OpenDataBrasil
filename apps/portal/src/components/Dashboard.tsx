@@ -1,6 +1,6 @@
 "use client";
 
-import { mapCategories } from "@/lib/state";
+import { mapCategories, mapCategoryNames } from "@/lib/state";
 
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -538,8 +538,11 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
   const priced = values.data?.provenance.correction
     ? ` · ${values.data.provenance.correction_label}, preços de ${values.data.provenance.price_base}`
     : "";
+  // Sem Total publicado (ADR-0053), o mapa mostra uma categoria e diz qual.
+  const mapShows = mapCategoryNames(kpi, state.categories);
   const legendTitle =
-    values.data?.measure === "share" && values.data.measure_label
+    (mapShows.length ? `${mapShows.join(" · ")} · ` : "") +
+    (values.data?.measure === "share" && values.data.measure_label
       ? values.data.measure_label
       : legendKey
         ? t(`dashboard.legend.title.${legendKey}`)
@@ -547,7 +550,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
           ? indexTitle(kpi.source.source_variable_name)
           : unitShort(kpi.unit) === kpi.unit.toLowerCase()
             ? kpi.unit
-            : `${kpi.unit} (${unitShort(kpi.unit)})`;
+            : `${kpi.unit} (${unitShort(kpi.unit)})`);
 
   // Painel (Design System ODBr v2): filtros na barra lateral; exportações junto do
   // que exportam (imagem → cabeçalho do mapa; dados → "Gráfico e tabela"). Layout

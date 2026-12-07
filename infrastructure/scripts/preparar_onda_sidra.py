@@ -1034,6 +1034,8 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
                 "levels": c.get("classification_levels", {}).get(cl.id, []),
                 "native_categories": True,
                 "sum_categories": False,
+                # Sem Total publicado (ADR-0053, D-R2 caso 3): sempre detalhada.
+                **({} if cl.total_published else {"total_published": False}),
                 **(
                     {"share_basis": "none"} if "share_basis" in DimensionConfig.model_fields else {}
                 ),

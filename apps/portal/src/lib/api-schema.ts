@@ -1377,6 +1377,12 @@ export interface components {
              * @default true
              */
             sum_categories: boolean;
+            /**
+             * Total Published
+             * @description False quando a fonte não publica Total (ADR-0053): o KPI é sempre detalhado por esta dimensão e nunca mostra nem soma um Total.
+             * @default true
+             */
+            total_published: boolean;
             /** Label */
             label: string;
             /**

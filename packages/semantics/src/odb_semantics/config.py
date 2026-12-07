@@ -80,14 +80,20 @@ class Classification(_Strict):
     # classificação própria, com o mesmo rótulo no portal, lê só esses datasets.
     datasets: tuple[str, ...] = ()
     # False quando a fonte não publica Total (ADR-0053, D-R2 caso 3): ``total`` é um
-    # código virtual, sem nenhuma observação, e as categorias do topo são raízes. O KPI
-    # é sempre detalhado por esta classificação, e nada é somado.
+    # código virtual, sem nenhuma observação, e as categorias do topo formam a partição
+    # dele, sem soma. O KPI é sempre detalhado por esta classificação.
     total_published: bool = True
 
     @model_validator(mode="after")
     def _categories(self) -> Classification:
-        if not self.total_published and not self.roots:
-            raise ValueError(f"{self.id}: sem Total publicado, as categorias do topo são raízes")
+        if not self.total_published and (
+            self.roots
+            or not any(self.parent_of(p) == self.total for p in self.partitions)
+            or any(p.summable for p in self.partitions)
+        ):
+            raise ValueError(
+                f"{self.id}: sem Total publicado, o topo é uma partição do Total virtual, sem soma"
+            )
         if any(not re.fullmatch(CATEGORY_ID, root) for root in self.roots):
             raise ValueError(f"{self.id}: código inválido de raiz")
         if self.total in self.roots or len(set(self.roots)) != len(self.roots):

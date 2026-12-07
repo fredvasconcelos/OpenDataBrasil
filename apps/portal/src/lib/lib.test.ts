@@ -176,7 +176,7 @@ describe("state", () => {
     periods,
     levels,
     map_levels: levels.filter((l) => l !== "terra_indigena"),
-    dimensions: dims.map((d) => ({ classification_id: d, sum_categories: true, label: d, full_label: d, partition_id: d, total_category_key: `${d}:0`, categories: [], levels: [] as string[], source_table_ids: [] as string[] })),
+    dimensions: dims.map((d) => ({ classification_id: d, sum_categories: true, total_published: true, label: d, full_label: d, partition_id: d, total_category_key: `${d}:0`, categories: [], levels: [] as string[], source_table_ids: [] as string[] })),
     exclusive_dimensions: false,
     crossed: [],
     crossed_levels: [],
@@ -527,4 +527,26 @@ it("preserva divisões nativas na URL e mantém o mapa no Total quando não pode
   expect(normalizeCategories(kpi, ["c12762"], ["c12762:B", "c12762:05"])).toEqual(["c12762:B", "c12762:05"]);
   expect(mapCategories(kpi, ["c12762:B", "c12762:05"])).toEqual([]);
   expect(mapCategories(kpi, ["c12762:05"])).toEqual(["c12762:05"]);
+});
+
+it("sem Total publicado (ADR-0053): sempre detalhado e o mapa mostra uma categoria nomeada", async () => {
+  const { mapCategories, mapCategoryNames, requiredDimensions } = await import("./state");
+  const sexo = {
+    classification_id: "t9651c2", sum_categories: false, total_published: false,
+    categories: [
+      { category_key: "t9651c2:4", name: "Homens", parent_category_key: "t9651c2:semtotal" },
+      { category_key: "t9651c2:5", name: "Mulheres", parent_category_key: "t9651c2:semtotal" },
+    ],
+  };
+  const kpi = { dimensions: [sexo] } as unknown as Parameters<typeof mapCategories>[0];
+  expect(requiredDimensions(kpi)).toEqual(["t9651c2"]);
+  // Sem escolha, o mapa mostra a primeira categoria publicada, e diz qual.
+  expect(mapCategories(kpi, [])).toEqual([]);
+  expect(mapCategoryNames(kpi, [])).toEqual(["Homens"]);
+  // Com várias escolhidas, o mapa mostra a primeira escolhida; nada é somado.
+  expect(mapCategories(kpi, ["t9651c2:5", "t9651c2:4"])).toEqual(["t9651c2:5"]);
+  expect(mapCategoryNames(kpi, ["t9651c2:5", "t9651c2:4"])).toEqual(["Mulheres"]);
+  const comTotal = { dimensions: [{ ...sexo, total_published: true }] } as unknown as Parameters<typeof mapCategories>[0];
+  expect(requiredDimensions(comTotal)).toEqual([]);
+  expect(mapCategoryNames(comTotal, [])).toEqual([]);
 });

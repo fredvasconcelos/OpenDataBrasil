@@ -239,13 +239,16 @@ def test_sem_contrato_a_particao_sem_total_continua_bloqueando() -> None:
         CAPTURA["native_catalog"](sexo())
 
 
-def test_particao_sem_total_vira_raizes_com_total_virtual_sem_soma() -> None:
+def test_particao_sem_total_fica_sob_um_total_virtual_sem_soma() -> None:
     catalogo = CAPTURA["native_catalog"](sexo(), None, None, None, ["2"])
     (classificacao,) = catalogo.classifications
     assert classificacao.total == "semtotal"
     assert classificacao.total_published is False
-    assert classificacao.roots == ("4", "5")
-    assert classificacao.partitions == ()
+    assert classificacao.roots == ()
+    assert {p.parent: list(p.categories) for p in classificacao.partitions} == {
+        "semtotal": ["4", "5"]
+    }
+    assert all(not p.summable and not p.exhaustive for p in classificacao.partitions)
     assert [i.id for i in catalogo.indicators] == ["sidra_t8880_v7169"]
 
 
@@ -253,10 +256,12 @@ def test_particao_sem_total_preserva_a_arvore_abaixo_das_raizes() -> None:
     nomes = [(1, "Agropecuária - total", 0), (2, "Indústria - total", 0), (3, "Construção", 1)]
     catalogo = CAPTURA["native_catalog"](sexo(nomes), None, None, None, ["2"])
     (classificacao,) = catalogo.classifications
-    assert classificacao.roots == ("1", "2")
-    assert {p.parent: list(p.categories) for p in classificacao.partitions} == {"2": ["3"]}
+    assert {p.parent: list(p.categories) for p in classificacao.partitions} == {
+        "semtotal": ["1", "2"],
+        "2": ["3"],
+    }
     assert all(not p.summable for p in classificacao.partitions)
-    assert classificacao.depth("3") == 1
+    assert classificacao.depth("3") == 2
 
 
 @pytest.mark.parametrize(

@@ -137,12 +137,34 @@ export function dimensionCategories(d: Dimension): Dimension["categories"] {
   return result;
 }
 
-/** O mapa mantém o Total oficial quando a seleção só pode ser exibida separadamente. */
+/** Dimensões sem Total publicado (ADR-0053): o KPI é sempre detalhado por elas. */
+export function requiredDimensions(kpi: Kpi | null): string[] {
+  return kpi?.dimensions.filter((d) => d.total_published === false).map((d) => d.classification_id) ?? [];
+}
+
+/** O mapa mantém o Total oficial quando a seleção só pode ser exibida separadamente.
+ * Sem Total publicado, o mapa mostra uma categoria: a primeira escolhida. */
 export function mapCategories(kpi: Kpi | null, keys: readonly string[]): string[] {
+  const required = requiredDimensions(kpi);
   return keys.filter((key) => {
     const dim = kpi?.dimensions.find((d) => key.startsWith(d.classification_id + ":"));
-    return dim?.sum_categories !== false || keys.filter((k) => k.startsWith(dim.classification_id + ":")).length <= 1;
+    const same = keys.filter((k) => dim && k.startsWith(dim.classification_id + ":"));
+    if (dim && required.includes(dim.classification_id)) return same[0] === key;
+    return dim?.sum_categories !== false || same.length <= 1;
   });
+}
+
+/** Nome da categoria que o mapa mostra em cada dimensão sem Total publicado. */
+export function mapCategoryNames(kpi: Kpi | null, keys: readonly string[]): string[] {
+  const chosen = mapCategories(kpi, keys);
+  return (kpi?.dimensions ?? [])
+    .filter((d) => d.total_published === false)
+    .map((d) => {
+      const cats = dimensionCategories(d);
+      const key = chosen.find((k) => k.startsWith(d.classification_id + ":")) ?? cats[0]?.category_key;
+      return cats.find((c) => c.category_key === key)?.name ?? "";
+    })
+    .filter(Boolean);
 }
 
 /** Categorias válidas: só das dimensões ativas, e nenhuma dimensão com todas marcadas. */
@@ -199,7 +221,13 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
     dimensions: (() => {
       // Detalhe que a fonte não publica neste nível (ex.: situação na PNS, só Brasil) fica
       // pedido (DS 2.9): a tabela mostra o Total e o botão i avisa; volta ao trocar o nível.
-      const asked = nav.dimension_order.filter((d) => dims.includes(d));
+      // Sem Total publicado (ADR-0053), a dimensão fica sempre detalhada.
+      const required = requiredDimensions(kpi);
+      const wanted = [...dims, ...required];
+      const asked = [
+        ...nav.dimension_order.filter((d) => wanted.includes(d)),
+        ...required.filter((d) => !nav.dimension_order.includes(d)),
+      ];
       return kpi?.exclusive_dimensions && !canCross(kpi, asked, chosen) ? asked.slice(0, 1) : asked;
     })(),
     categories: [],

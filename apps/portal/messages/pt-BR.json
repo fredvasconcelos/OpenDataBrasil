@@ -150,6 +150,7 @@
     "seriesPhase": "Tabela {table} · {regime}",
     "phaseChange": "Mudança de série (fases no ⓘ)",
     "dimensionOnly": "só {levels}",
+    "dimensionNoTotal": "sem Total na fonte: sempre detalhado",
     "dimensionOnlyAt": "A fonte publica este detalhe só em: {levels}. Mude o nível territorial para vê-lo.",
     "partial": "(parcial)",
     "isolate": "Isolar período",

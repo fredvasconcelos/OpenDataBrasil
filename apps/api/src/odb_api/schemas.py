@@ -168,6 +168,13 @@ class DimensionOut(_Out):
 
     classification_id: str
     sum_categories: bool = True
+    total_published: bool = Field(
+        True,
+        description=(
+            "False quando a fonte não publica Total (ADR-0053): o KPI é sempre detalhado "
+            "por esta dimensão e nunca mostra nem soma um Total."
+        ),
+    )
     label: str
     full_label: str = Field(
         "", description="Nome oficial completo (o rótulo pode ser o curto, DS 2.3.11)."

@@ -347,12 +347,12 @@ VIRTUAL_TOTAL = "semtotal"
 VIRTUAL_TOTAL_NAME = "Total não publicado pela fonte"
 
 
-def detail_only(cl: dict[str, Any]) -> tuple[Detail, list[str]]:
+def detail_only(cl: dict[str, Any]) -> Detail:
     """Classificação sem Total publicado (ADR-0053, D-R2 caso 3): sempre detalhada.
 
     Contrato revisado para partições como Sexo só com Masculino e Feminino, Evitou e Não
     evitou ou meses do ano. O Total é um código virtual, sem observação; as categorias do
-    topo viram raízes, e a árvore abaixo delas segue a indentação. Nada é somado.
+    topo formam a partição dele, e a árvore abaixo segue a indentação. Nada é somado.
     """
     cats = cl["Categorias"]
     if any(str(c.get("Nome")) == "Total" for c in cats):
@@ -363,15 +363,14 @@ def detail_only(cl: dict[str, Any]) -> tuple[Detail, list[str]]:
     roots = [str(c["Id"]) for c in cats if int(c.get("NivelIdentacao") or 0) == level0]
     if len(roots) < 2:  # noqa: PLR2004 - uma raiz só já é o agregado da tabela
         raise ValueError(f"c{cl['Id']}: uma categoria no topo já é o agregado; não usar")
-    detail = Detail(
+    return Detail(
         cid=f"c{cl['Id']}",
         name=str(cl["Nome"]),
         total=VIRTUAL_TOTAL,
         categories=[str(c["Id"]) for c in cats],
-        edges=_tree(cats),
+        edges={VIRTUAL_TOTAL: roots, **_tree(cats)},
         summable=False,
     )
-    return detail, roots
 
 
 def measure_split(descriptor: dict[str, Any], measures: list[str] | None) -> dict[str, Any] | None:
@@ -416,9 +415,8 @@ def native_catalog(
         only = str(cl["Id"]) in (detail_only_classifications or [])
         if sum([override is not None, declared is not None, only]) > 1:
             raise ValueError(f"c{cl['Id']}: mais de um contrato de Total ao mesmo tempo")
-        roots: list[str] = []
         if only:
-            detail, roots = detail_only(cl)
+            detail = detail_only(cl)
         elif declared is not None:
             detail = declared_total(cl, str(declared))
         elif override is not None:
@@ -441,7 +439,6 @@ def native_catalog(
                 "name": cl["Nome"],
                 "silver_dimension": cl["Nome"],
                 "total": detail.total,
-                "roots": roots,
                 "total_published": not only,
                 "datasets": [dataset],
                 "partitions": [

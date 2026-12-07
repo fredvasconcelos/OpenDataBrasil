@@ -6584,6 +6584,12 @@
             "title": "Sum Categories",
             "default": true
           },
+          "total_published": {
+            "type": "boolean",
+            "title": "Total Published",
+            "description": "False quando a fonte não publica Total (ADR-0053): o KPI é sempre detalhado por esta dimensão e nunca mostra nem soma um Total.",
+            "default": true
+          },
           "label": {
             "type": "string",
             "title": "Label"

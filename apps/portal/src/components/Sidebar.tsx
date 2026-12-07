@@ -543,6 +543,8 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
   // A fonte só publica alguns detalhes em certos níveis (nota da tabela): fora deles,
   // a opção fica desabilitada e diz onde existe.
   const only = d.levels?.length && !d.levels.includes(level) ? d.levels : null;
+  // Sem Total publicado (ADR-0053): sempre detalhada, a caixa fica marcada e travada.
+  const required = d.total_published === false;
   const where = only ? only.map((l) => t(`levels.${l}`)).join(", ") : "";
   const narrow = items.every((c) => c.name.length <= 14);
   const toggle = (key: string, on: boolean) => {
@@ -567,13 +569,14 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
           <input
             ref={parent}
             type="checkbox"
-            disabled={Boolean(only) && !active}
+            disabled={(Boolean(only) && !active) || required}
             checked={active}
             aria-controls={listId}
             onChange={(e) => onChange(e.target.checked, d.explorable_categories?.length ? all : [])}
           />
           {d.label}
           {only ? <span className="check-note">{t("dashboard.dimensionOnly", { levels: where })}</span> : null}
+          {required ? <span className="check-note">{t("dashboard.dimensionNoTotal")}</span> : null}
         </label>
         {!only && active ? (
           <span className="check-note dim-count">{t("dashboard.categoriesCount", { marked: marked.length, total: all.length })}</span>

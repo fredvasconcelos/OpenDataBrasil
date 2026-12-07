@@ -393,6 +393,7 @@ class KpiService:
                 DimensionOut(
                     classification_id=dim.classification,
                     sum_categories=dim.sum_categories,
+                    total_published=dim.total_published,
                     label=self._short.dimension(dim.classification) or dim.label,
                     full_label=dim.label,
                     partition_id=dim.partition,
@@ -938,6 +939,24 @@ class KpiService:
                     )
         return out
 
+    def _with_required(
+        self, ctx: ReleaseContext, kpi: KpiConfig, dims: Sequence[str], sel: Selection
+    ) -> dict[str, frozenset[str]]:
+        """Dimensões sem Total publicado (ADR-0053, D-R2 caso 3): sem detalhar nem escolher,
+        vale a primeira categoria publicada. O Total virtual nunca é lido nem somado."""
+        out = dict(sel)
+        for cfg in kpi.dimensions:
+            if (
+                not cfg.total_published
+                and cfg.classification not in dims
+                and cfg.classification not in out
+            ):
+                cats = self._partition(ctx, cfg, None)
+                if not cats:
+                    raise SemanticError(f"{kpi.id}: {cfg.classification} sem categorias publicadas")
+                out[cfg.classification] = frozenset({str(cats[0]["category_key"])})
+        return out
+
     def _observation_plan(
         self,
         ctx: ReleaseContext,
@@ -952,7 +971,7 @@ class KpiService:
         share_bases: bool = False,
     ) -> tuple[QueryPlan, list[str], list[str]]:
         """Plano comum à leitura e à contagem real de observações (Plano D, D4)."""
-        sel = dict(selected or {})
+        sel = self._with_required(ctx, kpi, dims, dict(selected or {}))
         extra = [
             d.classification
             for d in kpi.dimensions
@@ -1008,8 +1027,9 @@ class KpiService:
     ) -> tuple[list[Observation], Provenance]:
         """Observações do KPI. Com filtro de categorias, as dimensões filtradas entram na
         consulta (mesmo fora de ``dims``), o Total delas vira a soma das escolhidas
-        (indicadores somáveis) e o resultado volta às combinações de ``dims``."""
-        sel = dict(selected or {})
+        (indicadores somáveis) e o resultado volta às combinações de ``dims``. Numa
+        dimensão sem Total publicado, a categoria escolhida ocupa o lugar do Total."""
+        sel = self._with_required(ctx, kpi, dims, dict(selected or {}))
         plan, query_dims, extra = self._observation_plan(
             ctx,
             kpi,
@@ -1061,10 +1081,13 @@ class KpiService:
                 )
             if extra:
                 n = len(dims)
+                unpublished = {d.classification for d in kpi.dimensions if not d.total_published}
+                # Sem Total publicado, a única categoria escolhida faz as vezes do Total.
+                keep = [next(iter(sel[d])) if d in unpublished else totals[d] for d in extra]
                 out = [
                     replace(o, combo=o.combo[:n])
                     for o in out
-                    if all(o.combo[n + k] == totals[d] for k, d in enumerate(extra))
+                    if all(o.combo[n + k] == keep[k] for k in range(len(extra)))
                 ]
         return out, prov
 
@@ -1222,7 +1245,13 @@ class KpiService:
                 extra += out
                 out[:] = saved
             out[1:1] = extra
-        return out
+        # O Total virtual de uma dimensão sem Total publicado não tem linha nem célula.
+        virtual = {
+            n
+            for n, d in enumerate(dims)
+            if any(c.classification == d and not c.total_published for c in kpi.dimensions)
+        }
+        return [c for c in out if not any(c[n] == totals[n] for n in virtual)]
 
     def _footer(
         self,
