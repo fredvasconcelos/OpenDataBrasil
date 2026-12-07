@@ -44,6 +44,19 @@ class ExportTooLargeError(ValueError):
     """Resultado acima do limite de linhas da exportação."""
 
 
+def exact_text(value: Decimal | float | int) -> str:
+    """Valor exato como texto decimal, sem zeros à direita (ADR-0053, D-R1).
+
+    O tipo do valor tem 13 casas; o texto mostra o número, sem os zeros que a escala
+    acrescenta (``10``, ``12.4086331``), e nunca passa por float.
+    """
+    exact = value if isinstance(value, Decimal) else Decimal(str(value))
+    text = format(exact, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
 def row_limit(kpi_id: str, default: int) -> int:
     """Aplica os 200 mil autorizados em 18/11/2026 apenas aos dois KPIs LSPA.
 
@@ -89,10 +102,7 @@ def frame(
     data["status"] = [o.status for o in observations]
     data["unidade"] = [unit] * len(observations)
     # O número auxiliar pode perder precisão; esta coluna conserva o Decimal recebido.
-    data["value_exact"] = [
-        None if v is None else format(v if isinstance(v, Decimal) else Decimal(str(v)), "f")
-        for v in values
-    ]
+    data["value_exact"] = [None if v is None else exact_text(v) for v in values]
     data["source_table_id"] = [o.source for o in observations]
     if series:
         regimes = {f["tabela"]: f["regime"] for f in series["fases"]}

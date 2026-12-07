@@ -99,7 +99,7 @@ def read_source_csv(
 
 
 def decimal_value(column: str) -> pl.Expr:
-    """Texto da CGU (``1234,56``, ``,85``, ``-,85``) como ``Decimal(38, 6)``; inválido → nulo."""
+    """Texto da CGU (``1234,56``, ``,85``, ``-,85``) como ``VALUE_DTYPE``; inválido → nulo."""
     raw = pl.col(column).str.strip_chars()
     fixed = raw.str.replace(r"^(-?),", "${1}0,").str.replace(",", ".", literal=True)
     return (
@@ -172,7 +172,7 @@ _ABSENT = ("", "-")
 
 
 def brl_value(column: str) -> pl.Expr:
-    """Texto do Tesouro (``1.218.505,53``, ``(180,00)``) como ``Decimal(38, 6)``; senão nulo."""
+    """Texto do Tesouro (``1.218.505,53``, ``(180,00)``) como ``VALUE_DTYPE``; senão nulo."""
     raw = pl.col(column).str.strip_chars()
     signed = raw.str.replace(r"^\((.*)\)$", "-${1}")
     fixed = signed.str.replace_all(".", "", literal=True).str.replace(",", ".", literal=True)

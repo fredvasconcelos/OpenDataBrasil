@@ -23,7 +23,7 @@ import polars as pl
 import shapely
 
 from odb_processing.contracts import Contract
-from odb_processing.values import QUANTITATIVE, ValueStatus
+from odb_processing.values import QUANTITATIVE, ValueStatus, plain
 
 
 class CheckStatus(StrEnum):
@@ -251,9 +251,9 @@ def check_reconciliation(
                             "period": r["period"],
                             "classification_key": r["classification_key"],
                             "parent_id": r["parent_id"],
-                            "official": str(r["official"]),
-                            "children_sum": str(r["children_sum"]),
-                            "difference": str(diff),
+                            "official": plain(r["official"]),
+                            "children_sum": plain(r["children_sum"]),
+                            "difference": plain(diff),
                             "children": r["children"],
                             "children_without_value": r["missing"],
                         }
@@ -617,7 +617,7 @@ def contas_checks(
                 f"{bad.height} valores fora do formato; soma {totals}",
                 observed=bad.height,
                 expected=0,
-                details={"sum": str(totals), "sample": bad[raw].head(5).to_list()},
+                details={"sum": plain(totals), "sample": bad[raw].head(5).to_list()},
             )
         )
     if period is not None and period_expr is not None:

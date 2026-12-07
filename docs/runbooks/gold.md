@@ -115,3 +115,29 @@ ORDER BY created_at DESC LIMIT 2;
 | `dim_indicator`, `dim_indicator_node` | indicador; nó | catálogo e árvore temática |
 | `indicator_observation` | indicador, território, período, desagregação | estrutura universal com linhagem (partição `dataset_id`) |
 | `fact_*` | território, período, categorias | fatos temáticos (formato largo) |
+
+## Migração do valor para 13 casas decimais (ADR-0053)
+
+- **Quando:** uma vez, antes da primeira escrita depois da mudança. Sem migração, o
+  escritor recusa gravar valor de 13 casas numa tabela que tem 6 ("escala decimal
+  diferente da gravada").
+- **Pré-condições:**
+  - nenhum pipeline escrevendo no lakehouse;
+  - backup feito;
+  - espaço livre para uma cópia de cada tabela migrada (a versão anterior continua no
+    disco até a retenção).
+- **Plano (só lista):**
+
+  ```bash
+  python -I infrastructure/scripts/migrar_valor_13_casas.py --raiz /lakehouse --camada silver --relatorio plano-silver.json
+  python -I infrastructure/scripts/migrar_valor_13_casas.py --raiz /lakehouse --camada gold --relatorio plano-gold.json
+  ```
+
+- **Execução:** os mesmos comandos com `--executar`; dá para fazer por partes com
+  `--prefixo`.
+  - Cada tabela ganha uma versão nova, regravada por lotes, e é conferida contra a
+    anterior antes da próxima: linhas e, por coluna, nulos, soma, mínimo e máximo.
+  - Os releases já gravados continuam servindo as versões antigas. A versão nova entra
+    no próximo release.
+- **Saída da API:** o valor exato sai sem zeros à direita (`10`, `12.4086331`) em todos
+  os releases.

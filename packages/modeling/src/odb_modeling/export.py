@@ -14,7 +14,7 @@ O pacote exportado é uma **cópia descartável**, não uma fonte oficial:
 Conteúdo:
 
 * ``parquet/<tabela>.parquet``: cada tabela Gold, com os tipos originais
-  (valores em ``decimal(38,6)``);
+  (valores em ``decimal(38,13)``, ADR-0053);
 * ``gold.duckdb``: as mesmas tabelas, mais a view ``observacoes`` (observações
   com nomes de indicador, território e desagregação e o valor em ``DOUBLE``,
   pronto para gráficos) e a view ``arvore_indicadores``. Feito para abrir no
@@ -162,7 +162,7 @@ Cite a fonte original dos dados:
 {sources}
 
 Conteúdo:
-  parquet/<tabela>.parquet   tabelas Gold com os tipos originais (valores decimal(38,6))
+  parquet/<tabela>.parquet   tabelas Gold com os tipos originais (valores decimal(38,13))
   gold.duckdb                as mesmas tabelas, mais as views `observacoes` e `arvore_indicadores`
   manifest.json              release, versões Delta, linhas e SHA-256 de cada arquivo
 

@@ -141,7 +141,7 @@ def test_detached_copy_keeps_data_and_types() -> None:
             ],
             "value": [Decimal("1.5"), None],
         },
-        schema_overrides={"value": pl.Decimal(38, 6)},
+        schema_overrides={"value": pl.Decimal(38, 13)},
     ).filter(pl.col("classification_key") != "")
     copy = _detached(frame)
     assert copy.equals(frame)

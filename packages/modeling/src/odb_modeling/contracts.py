@@ -208,7 +208,7 @@ DIM_INDICATOR_NODE = Contract(
 
 INDICATOR_OBSERVATION = Contract(
     name="indicator_observation",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "indicator_id": S,
         "dataset_id": S,

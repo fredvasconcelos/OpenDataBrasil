@@ -723,7 +723,8 @@ def test_consulta_preserva_decimal_alem_da_precisao_do_float(
         json={"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf", "limit": 1},
     )
     assert response.status_code == 200
-    assert response.json()["rows"][0]["value_exact"] == exact
+    # O mesmo número, sem os zeros que a escala acrescenta (ADR-0053, D-R1).
+    assert response.json()["rows"][0]["value_exact"] == "9007199254740993.125"
 
 
 def test_query_endpoint_applies_semantic_rules(stack: dict[str, Any]) -> None:

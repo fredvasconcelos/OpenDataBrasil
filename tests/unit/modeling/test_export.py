@@ -32,7 +32,7 @@ def test_export_parquet_duckdb_and_manifest(release: ReleaseToExport, tmp_path: 
     assert not list((out / "demografia").glob(".tmp-*"))
 
     obs = pl.read_parquet(result.path / "parquet" / "indicator_observation.parquet")
-    assert obs.schema["value"] == pl.Decimal(38, 6)
+    assert obs.schema["value"] == pl.Decimal(38, 13)
 
     with duckdb.connect(str(result.path / "gold.duckdb"), read_only=True) as con:
         row = con.execute(

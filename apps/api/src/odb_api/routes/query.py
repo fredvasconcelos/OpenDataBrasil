@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from fastapi import APIRouter
 
+from odb_api.exports import exact_text
 from odb_api.kpis import provenance, to_float
 from odb_api.routes.common import ERRORS, Ctx, Deps
 from odb_api.schemas import QueryIn, QueryOut, QueryRowOut
@@ -62,7 +63,7 @@ def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
                 breakdown_key=r["breakdown_key"],
                 breakdown_label=r["breakdown_label"] or "Total",
                 value=to_float(r["value"]),
-                value_exact=None if r["value"] is None else str(r["value"]),
+                value_exact=None if r["value"] is None else exact_text(r["value"]),
                 value_status=r["value_status"],
                 unit=r["unit"],
             )

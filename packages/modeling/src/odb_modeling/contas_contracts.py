@@ -130,7 +130,7 @@ DIM_AMENDMENT_AUTHOR = Contract(
 FACT_FEDERAL_TRANSFER = Contract(
     name="fact_federal_transfer",
     # 1.1.0: partição por ano e UF (ADR-0037). 1.2.0: origem do valor (ADR-0038).
-    version="1.2.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "year": I32,
         "period": S,
@@ -181,7 +181,7 @@ FACT_FEDERAL_TRANSFER = Contract(
 # Grão: mês x território da sede x favorecido x UG.
 FACT_FEDERAL_PAYMENT_RECIPIENT = Contract(
     name="fact_federal_payment_recipient",
-    version="1.1.0",  # 1.1.0: partição por ano e UF (ADR-0037)
+    version="2.0.0",  # 1.1.0: ano e UF (ADR-0037); 2.0.0: 13 casas (ADR-0053)
     schema={
         "year": I32,
         "period": S,
@@ -212,7 +212,7 @@ FACT_FEDERAL_PAYMENT_RECIPIENT = Contract(
 # Grão: mês x UG x ação x natureza x autor de emenda. Sem território (ADR-0032, decisão 6).
 FACT_FEDERAL_BUDGET_EXECUTION = Contract(
     name="fact_federal_budget_execution",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "year": I32,
         "period": S,
@@ -250,7 +250,7 @@ FACT_FEDERAL_BUDGET_EXECUTION = Contract(
 # Mapa e gráfico (ADR-0034, decisão 1): total e "detalhar por", por território e mês.
 AGG_CONTAS_TERRITORY = Contract(
     name="agg_contas_territory",
-    version="1.1.0",  # 1.1.0: ordenado por território (poda de grupos de linhas)
+    version="2.0.0",  # 1.1.0: por território; 2.0.0: 13 casas (ADR-0053)
     schema={
         "lens": S,
         "level_id": S,
@@ -281,7 +281,7 @@ AGG_CONTAS_TERRITORY = Contract(
 # Ranking contextual (ADR-0034, decisão 4): os N maiores destinatários por território e ano.
 AGG_RECIPIENT_RANK = Contract(
     name="agg_recipient_rank",
-    version="1.1.0",  # 1.1.0: ordenado por território (poda de grupos de linhas)
+    version="2.0.0",  # 1.1.0: por território; 2.0.0: 13 casas (ADR-0053)
     schema={
         "lens": S,
         "level_id": S,
@@ -311,7 +311,7 @@ AGG_RECIPIENT_RANK = Contract(
 # Conferência A x C por mês e ação (ADR-0036, decisão 2).
 AGG_TRANSFER_RECONCILIATION = Contract(
     name="agg_transfer_reconciliation",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "year": I32,
         "period": S,
@@ -341,7 +341,7 @@ AGG_TRANSFER_RECONCILIATION = Contract(
 # FPM por município e mês: lente A x Tesouro, e o complemento gravado (ADR-0038).
 AGG_FPM_RECONCILIATION = Contract(
     name="agg_fpm_reconciliation",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "year": I32,
         "period": S,
@@ -369,7 +369,7 @@ AGG_FPM_RECONCILIATION = Contract(
 # Situação de cada mês por lente: aberto, incompleto ou fechado (ADR-0036, decisão 3).
 AGG_CONTAS_PERIOD_STATUS = Contract(
     name="agg_contas_period_status",
-    version="1.1.0",  # 1.1.0: complemento do FPM pelo Tesouro (ADR-0038)
+    version="2.0.0",  # 1.1.0: FPM (ADR-0038); 2.0.0: 13 casas (ADR-0053)
     schema={
         "lens": S,
         "year": I32,

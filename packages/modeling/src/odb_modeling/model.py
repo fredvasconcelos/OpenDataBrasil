@@ -28,6 +28,7 @@ from odb_modeling.contracts import (
     INDICATOR_OBSERVATION,
 )
 from odb_processing.contracts import Contract
+from odb_processing.values import decimal_text
 from odb_semantics import LEVELS, FactConfig, IndicatorConfig, SemanticCatalog
 from odb_semantics.config import GroupDimensionRule, TableRule
 from odb_semantics.periods import (
@@ -309,7 +310,7 @@ def _aggregated(part: pl.DataFrame, rule: TableRule) -> pl.DataFrame:
             .alias("value_status"),
             # Valor bruto da soma (texto, como a fonte publica); "..." sem todas as partes.
             pl.when(pl.col("_complete"))
-            .then(pl.col("value").cast(pl.String))
+            .then(decimal_text(pl.col("value")))
             .otherwise(pl.lit("..."))
             .alias("value_raw"),
         ).drop("_complete")
@@ -832,7 +833,7 @@ def derive_regions(
         )
         .with_columns(
             pl.when(pl.col("_usable") > 0)
-            .then(pl.col("value").cast(pl.String))
+            .then(decimal_text(pl.col("value")))
             .when(pl.col("value_status") == "suppressed")
             .then(pl.lit("X"))
             .otherwise(pl.lit("..."))

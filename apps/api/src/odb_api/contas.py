@@ -51,6 +51,7 @@ from odb_api.contas_schemas import (
     SeriesLineOut,
     SeriesPointOut,
 )
+from odb_api.exports import exact_text
 from odb_api.gold import GoldGateway, NotFoundError
 from odb_api.release import ReleaseContext, ReleaseResolver
 from odb_api.schemas import TableVersionOut
@@ -834,7 +835,7 @@ class ContasService:
                         ContasSourceOut(
                             source_id=str(r["key"]),
                             value=_float(r["value"]),
-                            value_exact=str(r["value"]),
+                            value_exact=exact_text(r["value"]),
                             periods=list(r["source_periods"]),
                             **TRANSFER_SOURCES.get(
                                 str(r["key"]),

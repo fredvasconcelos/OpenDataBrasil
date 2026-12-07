@@ -50,7 +50,7 @@ class Contract:
 
 SIDRA_OBSERVATION = Contract(
     name="sidra_observation",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "table_id": pl.String(),
         "variable_id": pl.String(),
@@ -185,7 +185,7 @@ _DERIVED: dict[str, pl.DataType] = {
 
 CGU_TRANSFER = Contract(
     name="cgu_transfer",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "period": _S,
         "line_number": pl.Int64(),
@@ -212,7 +212,7 @@ CGU_TRANSFER = Contract(
 
 CGU_RECIPIENT_PAYMENT = Contract(
     name="cgu_recipient_payment",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "period": _S,
         "line_number": pl.Int64(),
@@ -241,7 +241,7 @@ _EXECUTION_VALUES = tuple(name for _, name in _contas.EXECUTION_VALUES)
 
 CGU_BUDGET_EXECUTION = Contract(
     name="cgu_budget_execution",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "period": _S,
         "line_number": pl.Int64(),
@@ -283,7 +283,7 @@ SIAFI_MUNICIPALITY = Contract(
 # série inteira, republicada todo mês: a Silver é substituída por inteiro a cada versão.
 TESOURO_FPM_MUNICIPALITY = Contract(
     name="tesouro_fpm_municipality",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "dataset_id": _S,
         "period": _S,
