@@ -7559,6 +7559,20 @@
           "source": {
             "$ref": "#/components/schemas/KpiSourceOut"
           },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeriesPhaseOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
           "display": {
             "anyOf": [
               {
@@ -9657,6 +9671,46 @@
         ],
         "title": "SeriesOut",
         "description": "Evolução temporal de um território."
+      },
+      "SeriesPhaseOut": {
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "title": "Table Id"
+          },
+          "first_period": {
+            "type": "string",
+            "title": "First Period"
+          },
+          "last_period": {
+            "type": "string",
+            "title": "Last Period"
+          },
+          "regime": {
+            "type": "string",
+            "title": "Regime"
+          },
+          "change_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_id",
+          "first_period",
+          "last_period",
+          "regime"
+        ],
+        "title": "SeriesPhaseOut",
+        "description": "Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos."
       },
       "SeriesPointOut": {
         "properties": {

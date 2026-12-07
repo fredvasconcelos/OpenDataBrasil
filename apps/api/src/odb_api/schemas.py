@@ -208,6 +208,18 @@ class SourceTableOut(_Out):
     periods: list[str] = []
 
 
+class SeriesPhaseOut(_Out):
+    """Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos."""
+
+    table_id: str
+    first_period: str
+    last_period: str
+    # Lista, base, definição ou questionário da fase (ex.: "Prodlist-Indústria 2013").
+    regime: str
+    # O que muda ao entrar nesta fase; vazio na primeira.
+    change_note: str | None = None
+
+
 class KpiSourceOut(_Out):
     """Fonte oficial do KPI."""
 
@@ -291,6 +303,9 @@ class KpiOut(_Out):
     time_aggregation: Literal["sum", "mean", "last", "compound"] | None = None
     temporal: TemporalCapabilitiesOut = Field(default_factory=TemporalCapabilitiesOut)
     source: KpiSourceOut
+    # Série unificada (ADR-0052): fases em ordem; None fora de série. A quebra entre
+    # fases é mostrada no gráfico, no tooltip e no ⓘ.
+    phases: list[SeriesPhaseOut] | None = None
     # Escala de exibição da unidade (ADR-0047, D8.2); None sem entrada na tabela.
     display: DisplayOut | None = None
 

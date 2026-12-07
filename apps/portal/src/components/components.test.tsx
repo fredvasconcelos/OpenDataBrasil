@@ -701,6 +701,36 @@ describe("KpiInfo", () => {
     expect(pct.textContent).toContain("como a fonte publicou, sem conversão nem abreviação");
   });
 
+  it("ADR-0052: série unificada lista as fases e o que muda em cada uma", () => {
+    const kpi = {
+      kpi_id: "pia_produto_valor_producao",
+      label: "Valor da produção",
+      description: "Valor da produção",
+      unit: "Mil Reais",
+      periods: ["2005", "2024"],
+      caveats: [],
+      source: {
+        dataset_id: "ibge-onda-t10476", source_table_id: "10476", source_variable_id: "215", source_variable_name: null,
+        reference_url: null, license_id: "ibge",
+        tables: [
+          { table_id: "10476", reference_url: "https://sidra.ibge.gov.br/tabela/10476", classification_ids: [], periods: ["2024"] },
+          { table_id: "5806", reference_url: "https://sidra.ibge.gov.br/tabela/5806", classification_ids: [], periods: ["2005", "2013"] },
+        ],
+      },
+      phases: [
+        { table_id: "5806", first_period: "2005", last_period: "2013", regime: "Prodlist-Indústria 2013", change_note: null },
+        { table_id: "10476", first_period: "2024", last_period: "2024", regime: "série nova", change_note: "O IBGE inicia uma série nova em 2024." },
+      ],
+    } as unknown as Kpi;
+    const { container } = wrap(<KpiInfo kpi={kpi} releaseId="r" />);
+    const more = container.querySelector("details.meta-more") as HTMLDetailsElement;
+    expect(more.textContent).toContain("Mudanças na série");
+    expect(more.textContent).toContain("2005 a 2013: tabela 5806 (Prodlist-Indústria 2013)");
+    expect(more.textContent).toContain("2024: tabela 10476 (série nova)");
+    expect(more.textContent).toContain("O IBGE inicia uma série nova em 2024.");
+    expect(more.textContent).not.toContain("Cada uma traz uma parte");
+  });
+
   it("mostra a linha da fonte e o bloco recolhível com descrição e limitações", () => {
     const kpi = {
       kpi_id: "k",

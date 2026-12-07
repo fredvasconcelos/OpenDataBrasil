@@ -194,7 +194,37 @@ export function KpiInfo({
             </ul>
           </>
         ) : null}
-        {all.length > 1 ? (
+        {kpi.phases?.length ? (
+          <>
+            <h3 id="mudancas-serie" tabIndex={-1}>
+              {t("phasesTitle")}
+            </h3>
+            <p className="small">{t("phasesLead")}</p>
+            <ul className="small source-tables">
+              {kpi.phases.map((f) => {
+                const url = all.find((tb) => tb.id === f.table_id)?.url;
+                const text = t(f.first_period === f.last_period ? "phaseItemSingle" : "phaseItem", {
+                  first: f.first_period,
+                  last: f.last_period,
+                  table: f.table_id,
+                  regime: f.regime,
+                });
+                return (
+                  <li key={f.table_id}>
+                    {url ? (
+                      <a href={url} target="_blank" rel="noreferrer">
+                        {text}
+                      </a>
+                    ) : (
+                      text
+                    )}
+                    {f.change_note ? <div className="muted">{f.change_note}</div> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : all.length > 1 ? (
           <>
             <h3 id="tabelas-origem" tabIndex={-1}>
               {t("sourceTables")}

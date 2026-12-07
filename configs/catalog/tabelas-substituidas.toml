@@ -1,0 +1,399 @@
+# Tabelas SIDRA cobertas pela sucessora (D-12a do plano-merge-sidra-integral.md).
+#
+# A sucessora tem todos os períodos da antiga, com a série revisada, substituída ou com
+# a base nova retropolada. A antiga não é capturada nem recapturada e sai da navegação e
+# da busca. A Gold não muda, e o link oficial da antiga fica registrado aqui.
+#
+# Só entram tabelas aprovadas pelo mantenedor. A evidência está em
+# docs/data_catalog/series-encadeadas-2026-12-07/ (decisao-por-tabela.csv).
+# A chave é o número da tabela de origem (identificador oficial do SIDRA, §15.3).
+
+config_version = "1.1.0"
+
+[[tabelas]]
+tabela = "9395"
+sucessora = "1094"
+motivo = "revisao"
+evidencia = "Nota 7 da 1094: série anterior à revisão (peso vivo de frangos no lugar de peso de carcaça), finalizada em 07/12/2022. Períodos 199701–202203 todos na 1094."
+link_oficial = "https://sidra.ibge.gov.br/tabela/9395"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "915"
+sucessora = "7524"
+motivo = "serie_encerrada"
+evidencia = "Título igual ao da 7524 com o sufixo '(série encerrada)', na Produção de Ovos de Galinha. Períodos 198701–202401 todos na 7524 (198701–202602)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/915"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3652"
+sucessora = "8886"
+motivo = "base_nova_retropolada"
+evidencia = "Título igual ao da 8886 com o sufixo '(série encerrada em janeiro de 2022)', na PIM-PF. Períodos 201201–202201 todos na 8886 (201201–202609)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3652"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "7980"
+sucessora = "8886"
+motivo = "base_nova_retropolada"
+evidencia = "Título igual ao da 8886 com o sufixo '(série encerrada em dezembro de 2022)', na PIM-PF (número-índice 2012=100). Períodos 201201–202212 todos na 8886 (201201–202609)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/7980"
+aprovada_em = 2026-12-07
+
+# Revisão de 07/12 (docs/data_catalog/series-encadeadas-2026-12-07/revisao-cobertas/):
+# sucessora com todos os períodos, medidas (sem a base), categorias e níveis da antiga,
+# e nenhuma nota que mude o sentido. Aprovadas pelo mantenedor em 07/12/2026.
+
+[[tabelas]]
+tabela = "290"
+sucessora = "289"
+motivo = "serie_encerrada"
+evidencia = "Produção da Extração Vegetal e da Silvicultura. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/290"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "292"
+sucessora = "291"
+motivo = "serie_encerrada"
+evidencia = "Produção da Extração Vegetal e da Silvicultura. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/292"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "897"
+sucessora = "5460"
+motivo = "serie_encerrada"
+evidencia = "Indicadores de Desenvolvimento Sustentável. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga. Nota: a antiga só avisa que 2010 estava sujeito a retificação."
+link_oficial = "https://sidra.ibge.gov.br/tabela/897"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "988"
+sucessora = "6703"
+motivo = "substituida"
+evidencia = "Cadastro Central de Empresas. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga. Nota: a própria nota diz que a tabela foi substituída pela 6703."
+link_oficial = "https://sidra.ibge.gov.br/tabela/988"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "999"
+sucessora = "8757"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/999"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "1263"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/1263"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "1265"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/1265"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "1266"
+sucessora = "8884"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/1266"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "2286"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/2286"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "2287"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/2287"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "2288"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/2288"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "2289"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/2289"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "2290"
+sucessora = "8884"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/2290"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3104"
+sucessora = "6903"
+motivo = "base_nova_retropolada"
+evidencia = "Índice de Preços ao Produtor. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3104"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3415"
+sucessora = "8757"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3415"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3416"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3416"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3417"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3417"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3418"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3418"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3419"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3419"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3420"
+sucessora = "8884"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3420"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3651"
+sucessora = "8887"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Industrial Mensal - Produção Física. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3651"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "5796"
+sucessora = "6903"
+motivo = "base_nova_retropolada"
+evidencia = "Índice de Preços ao Produtor. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/5796"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "5800"
+sucessora = "6904"
+motivo = "base_nova_retropolada"
+evidencia = "Índice de Preços ao Produtor. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/5800"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6451"
+sucessora = "8757"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6451"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6452"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6452"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6453"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6453"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6454"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6454"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6455"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6455"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6456"
+sucessora = "8884"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6456"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6662"
+sucessora = "8887"
+motivo = "metodo_ajuste_sazonal"
+evidencia = "Pesquisa Industrial Mensal - Produção Física. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga. Nota: ajuste sazonal encerrado por mudança de método; a 8887 publica a série ajustada pelo método novo desde 2002."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6662"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "7335"
+sucessora = "7016"
+motivo = "serie_encerrada"
+evidencia = "Contas de ecossistemas: o uso da terra nos biomas brasileiros. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/7335"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8158"
+sucessora = "8887"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Industrial Mensal - Produção Física. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8158"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8160"
+sucessora = "8889"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Industrial Mensal - Produção Física. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8160"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8161"
+sucessora = "5906"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Serviços. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8161"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8162"
+sucessora = "8688"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Serviços. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8162"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8164"
+sucessora = "8693"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Serviços. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8164"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8165"
+sucessora = "8694"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Serviços. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8165"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8166"
+sucessora = "8695"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Serviços. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8166"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8184"
+sucessora = "8757"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8184"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8185"
+sucessora = "8880"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8185"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8186"
+sucessora = "8881"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8186"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8187"
+sucessora = "8882"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8187"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8188"
+sucessora = "8883"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8188"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "8189"
+sucessora = "8884"
+motivo = "base_nova_retropolada"
+evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
+link_oficial = "https://sidra.ibge.gov.br/tabela/8189"
+aprovada_em = 2026-12-07

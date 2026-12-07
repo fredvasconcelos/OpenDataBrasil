@@ -125,15 +125,24 @@ class SidraPartition:
 
 
 def split_partition(
-    part: SidraPartition, max_values: int = MAX_PARTITION_VALUES
+    part: SidraPartition,
+    max_values: int = MAX_PARTITION_VALUES,
+    max_url_chars: int | None = None,
 ) -> list[SidraPartition]:
-    """Divide retângulos sem perder eixos ou repetir categorias entre os filhos."""
-    if max_values < 1:
+    """Divide retângulos sem perder eixos ou repetir categorias entre os filhos.
+
+    Com ``max_url_chars``, divide também até a URL caber no limite: listas longas de
+    categorias explícitas (Prodlist, 3.700 produtos) são recusadas pelo firewall da fonte.
+    É só transporte: as coordenadas pedidas continuam as mesmas.
+    """
+    if max_values < 1 or (max_url_chars is not None and max_url_chars < 1):
         raise ValueError("Limite de valores deve ser positivo")
     pending, result = [part], []
     while pending:
         current = pending.pop()
-        if current.expected_rows <= max_values:
+        if current.expected_rows <= max_values and (
+            max_url_chars is None or len(current.url) <= max_url_chars
+        ):
             result.append(current)
             continue
         sizes = [len(current.variables), *(len(c[2]) for c in current.classifications)]
@@ -177,11 +186,17 @@ def combine_periods(
     ]
 
 
-def bound_partitions(parts: list[SidraPartition], *, max_table_values: int) -> list[SidraPartition]:
+def bound_partitions(
+    parts: list[SidraPartition], *, max_table_values: int, max_url_chars: int | None = None
+) -> list[SidraPartition]:
     """Orça o recorte já restrito pela fonte e divide sem descartar coordenadas."""
     if max_table_values < 1 or sum(p.expected_rows for p in parts) > max_table_values:
         raise ValueError("Volume exige orçamento próprio, mesmo após as restrições oficiais")
-    return [child for part in parts for child in split_partition(part)]
+    return [
+        child
+        for part in parts
+        for child in split_partition(part, max_url_chars=max_url_chars)
+    ]
 
 
 def apply_classification_availability(
@@ -358,8 +373,14 @@ def integer_annual_plan(
     reviewed_notes: bool = False,
     defer_value_budget: bool = False,
     allowed_levels: tuple[int, ...] = (1, 2, 3),
+    category_calendar: bool = False,
 ) -> list[SidraPartition]:
-    """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica."""
+    """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica.
+
+    Com ``category_calendar`` (contrato revisado, ADR-0052), uma categoria com período de
+    disponibilidade próprio só é pedida nos períodos que o descritor publica para ela.
+    Nenhuma categoria é descartada: calendário ilegível ou sem período no recorte recusa.
+    """
     if descriptor.get("TipoPeriodo") not in (
         ("Ano", "Mês", "Trimestre") if native_calendars else ("Ano",)
     ) or (descriptor.get("Nota") and not reviewed_notes):
@@ -382,18 +403,38 @@ def integer_annual_plan(
     ):
         raise ValueError("Referência territorial ou exceção exige contrato específico")
     classes = descriptor["Classificacoes"]
-    if any(c.get("PeriodoDisponibilidadeExcecao") for cl in classes for c in cl["Categorias"]):
+    calendar = [
+        c for cl in classes for c in cl["Categorias"] if c.get("PeriodoDisponibilidadeExcecao")
+    ]
+    if calendar and not category_calendar:
         raise ValueError("Calendário de categoria exige contrato específico")
+    kind = str(descriptor.get("TipoPeriodo"))
+    for cat in calendar:
+        if not any(
+            availability_covers(cat["PeriodoDisponibilidadeExcecao"], kind, [p]) for p in periods
+        ):
+            raise ValueError(
+                f"Categoria {cat['Id']} sem período publicado no recorte ou calendário ilegível"
+            )
+
+    def published(cl: Mapping[str, Any], period: str) -> tuple[str, ...]:
+        chosen = tuple(
+            str(c["Id"])
+            for c in cl["Categorias"]
+            if not c.get("PeriodoDisponibilidadeExcecao")
+            or availability_covers(c["PeriodoDisponibilidadeExcecao"], kind, [period])
+        )
+        if not chosen:
+            raise ValueError(f"Classificação {cl['Id']} sem categoria publicada em {period}")
+        return chosen
+
     plan = [
         SidraPartition(
             str(descriptor["Id"]),
             p,
             tuple((str(n["Id"]), n["QuantidadeUnidadesAtivas"]) for n in levels),
             tuple((str(v["Id"]), v["UnidadeMedida"]) for v in variables),
-            tuple(
-                (str(cl["Id"]), cl["Nome"], tuple(str(c["Id"]) for c in cl["Categorias"]))
-                for cl in classes
-            ),
+            tuple((str(cl["Id"]), cl["Nome"], published(cl, p)) for cl in classes),
             checksum,
         )
         for p in periods

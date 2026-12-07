@@ -39,6 +39,13 @@ def part() -> SidraPartition:
     )
 
 
+def write_superseded(root: Path, rows: str = "") -> None:
+    """Lista de tabelas substituídas (D-12a), obrigatória para o capturador."""
+    folder = root / "configs/catalog"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "tabelas-substituidas.toml").write_text('config_version = "1.0.0"\n' + rows)
+
+
 def test_unidade_monetaria_literal_preserva_descritor_valor_e_sigilo(tmp_path: Path) -> None:
     scope = runpy.run_path(
         str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py")
@@ -548,6 +555,7 @@ def test_onda_avanca_apos_timeout_mas_interrompe_quando_fonte_bloqueia(  # noqa:
     (catalog / "registro-tabelas.csv").write_text(
         "tabela,sha256_descritor\n" + "\n".join(table_rows) + "\n"
     )
+    write_superseded(tmp_path)
     called = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -920,6 +928,7 @@ def test_onda_quantitativa_preserva_captura_textual_e_reentrega_sem_nova_consult
     cat = tmp_path / "docs/data_catalog/execucao-integral-sidra-2026-12-02"
     cat.mkdir(parents=True)
     (cat / "registro-tabelas.csv").write_text(f"tabela,sha256_descritor\n1,{sha}\n")
+    write_superseded(tmp_path)
     review = tmp_path / "review.json"
     review.write_text(
         json.dumps(

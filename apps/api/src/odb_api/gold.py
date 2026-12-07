@@ -132,6 +132,35 @@ def metadata_index_payload(
     }
 
 
+SERIES_FILE = "series-unificadas.json"
+SERIES_SCHEMA = "odb-series-release/1"
+
+
+def read_series_index(path: Path, release_id: str) -> dict[str, dict[str, Any]]:
+    """Séries unificadas do release (ADR-0052), por indicador.
+
+    Gerado na Fábrica (``empacotar_series_release.py``). Cada indicador traz a série, as
+    fases que publicam a sua variável e os nomes originais das categorias em cada fase.
+    Um arquivo de outro release ou formato é recusado (§17.4).
+    """
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema") != SERIES_SCHEMA or payload.get("release_id") != release_id:
+        msg = f"séries unificadas de outro release ou formato: {path}"
+        raise RuntimeError(msg)
+    out: dict[str, dict[str, Any]] = {}
+    for serie in payload["series"]:
+        for medida in serie["medidas"]:
+            out[f"{serie['id']}_{medida['id']}"] = {
+                "serie": serie["id"],
+                "label": serie["label"],
+                "classification_id": serie["classificacao_id"],
+                "fases": [f for f in serie["fases"] if f["tabela"] in medida["variaveis"]],
+                "originais": serie["originais"],
+                "regra": serie.get("regra", {}),
+            }
+    return out
+
+
 def read_metadata_index(path: Path, release_id: str) -> dict[str, Any]:
     """Lê o índice da Fábrica e devolve os mesmos tipos que a API calcularia.
 
@@ -185,6 +214,7 @@ class GoldGateway:
         self._engine = engine
         self._metadata_index_dir = metadata_index_dir
         self._preloaded: dict[str, dict[str, Any] | None] = {}
+        self._series: dict[str, dict[str, dict[str, Any]]] = {}
         self._preload_lock = threading.Lock()
         self._meta = _Lru(16)
         self._geometry = _Lru(geometry_cache_size)
@@ -622,6 +652,17 @@ class GoldGateway:
                 path = self._metadata_index_dir / rid / METADATA_INDEX_FILE
                 self._preloaded[rid] = read_metadata_index(path, rid) if path.is_file() else None
             return self._preloaded[rid]
+
+    def series(self, ctx: ReleaseContext) -> dict[str, dict[str, Any]]:
+        """Séries unificadas do release, por indicador (vazio sem o arquivo da Fábrica)."""
+        if self._metadata_index_dir is None:
+            return {}
+        rid = ctx.release_id
+        with self._preload_lock:
+            if rid not in self._series:
+                path = self._metadata_index_dir / rid / SERIES_FILE
+                self._series[rid] = read_series_index(path, rid) if path.is_file() else {}
+            return self._series[rid]
 
     def total_category(self, ctx: ReleaseContext, classification_id: str) -> dict[str, Any]:
         """Categoria Total de uma classificação."""

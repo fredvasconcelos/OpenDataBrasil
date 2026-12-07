@@ -798,7 +798,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
               state.isolate ? (
                 <SeasonChart data={series.data} accumulated={state.accumulate} />
               ) : (
-                <SeriesChart data={series.data} additive={kpi.category_shares} />
+                <SeriesChart data={series.data} additive={kpi.category_shares} phases={kpi.phases ?? []} />
               )
             ) : (
               <p className="muted">{t("dashboard.loading")}</p>

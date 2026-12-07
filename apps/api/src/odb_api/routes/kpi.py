@@ -486,8 +486,10 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                     ctx, text=None, levels=(level,), within=body.within, limit=50_000
                 )
             }
+            series = d.gold.series(ctx).get(kpi_cfg.indicator)
             part = exports.frame(
                 obs,
+                series=series,
                 dims=dims,
                 labels=labels,
                 category_names={k: c["name"] for k, c in categories.items()},
@@ -543,6 +545,7 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
         else None,
         blocks=blocks,
         columns=data.schema,
+        series=d.gold.series(ctx).get(kpi_cfg.indicator),
     )
     content = exports.render(data, meta, body.format)
     where = "niveis" if len(levels) > 1 else levels[0]

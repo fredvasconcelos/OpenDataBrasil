@@ -62,6 +62,7 @@ from odb_api.schemas import (
     SeasonalSeriesOut,
     SeriesItemOut,
     SeriesOut,
+    SeriesPhaseOut,
     SourceTableOut,
     SubthemeIndexOut,
     SubthemeOut,
@@ -496,6 +497,17 @@ class KpiService:
                 system=self._provenance.get(meta["dataset_id"], (None, None))[1],
                 tables=self._source_tables(ctx, kpi, meta),
             ),
+            phases=[
+                SeriesPhaseOut(
+                    table_id=f["tabela"],
+                    first_period=f["periodos"][0],
+                    last_period=f["periodos"][1],
+                    regime=f["regime"],
+                    change_note=f.get("quebra"),
+                )
+                for f in self._gold.series(ctx).get(kpi.indicator, {}).get("fases", [])
+            ]
+            or None,
         )
 
     def _source_tables(

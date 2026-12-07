@@ -1772,6 +1772,8 @@ export interface components {
             time_aggregation?: ("sum" | "mean" | "last" | "compound") | null;
             temporal?: components["schemas"]["TemporalCapabilitiesOut"];
             source: components["schemas"]["KpiSourceOut"];
+            /** Phases */
+            phases?: components["schemas"]["SeriesPhaseOut"][] | null;
             display?: components["schemas"]["DisplayOut"] | null;
         };
         /**
@@ -2563,6 +2565,22 @@ export interface components {
             /** Share Methods */
             share_methods?: ("published_total" | "published_group" | "displayed_sum" | "none")[];
             provenance: components["schemas"]["Provenance"];
+        };
+        /**
+         * SeriesPhaseOut
+         * @description Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos.
+         */
+        SeriesPhaseOut: {
+            /** Table Id */
+            table_id: string;
+            /** First Period */
+            first_period: string;
+            /** Last Period */
+            last_period: string;
+            /** Regime */
+            regime: string;
+            /** Change Note */
+            change_note?: string | null;
         };
         /**
          * SeriesPointOut

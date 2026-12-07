@@ -45,7 +45,19 @@ type XY = { x: number; y: number };
 //   sai do quadro (mede a própria caixa antes de pintar). Guia vertical tracejada.
 // - Teclado: foco no gráfico, ← → percorrem os períodos, Home/End, Esc fecha.
 // - Desenhado no tamanho real do contêiner (o texto não encolhe com o cartão).
-export function SeriesChart({ data, additive = false }: { data: Series; additive?: boolean }) {
+// Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos.
+type Phase = { table_id: string; regime: string };
+
+export function SeriesChart({
+  data,
+  additive = false,
+  phases = [],
+}: {
+  data: Series;
+  additive?: boolean;
+  phases?: Phase[];
+}) {
+  const regimeOf = (table: string) => phases.find((f) => f.table_id === table)?.regime;
   const t = useTranslations("dashboard");
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -492,7 +504,14 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
               <div className="series-tip-unit">{t(composition ? "compositionBase" : "groupBase", { value: formatValue(comparisonBase) })} ({formatShare(100)})</div>
             ) : null}
             {sources.size > 1 && rows.find((r) => r.source)?.source ? (
-              <div className="series-tip-unit">{t("seriesSource", { table: rows.find((r) => r.source)?.source ?? "" })}</div>
+              <div className="series-tip-unit">
+                {regimeOf(rows.find((r) => r.source)?.source ?? "")
+                  ? t("seriesPhase", {
+                      table: rows.find((r) => r.source)?.source ?? "",
+                      regime: regimeOf(rows.find((r) => r.source)?.source ?? "") ?? "",
+                    })
+                  : t("seriesSource", { table: rows.find((r) => r.source)?.source ?? "" })}
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -513,7 +532,7 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
               <svg width="4" height="14" aria-hidden="true">
                 <line x1="2" y1="1" x2="2" y2="13" strokeDasharray="3 3" style={{ stroke: CHART.label, strokeWidth: 1.5 }} />
               </svg>
-              {t("sourceChange")}
+              {phases.length > 1 ? t("phaseChange") : t("sourceChange")}
             </li>
           ) : null}
           {hasGaps ? (

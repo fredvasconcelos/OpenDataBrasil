@@ -61,8 +61,13 @@ def frame(
     category_names: Mapping[str, str],
     ufs: Mapping[str, str | None],
     unit: str,
+    series: Mapping[str, Any] | None = None,
 ) -> pl.DataFrame:
-    """Formato longo: território, período, uma coluna por dimensão, valor e estado."""
+    """Formato longo: território, período, uma coluna por dimensão, valor e estado.
+
+    Numa série unificada (ADR-0052, ``series``), cada linha diz também a fase da tabela
+    de origem e o nome original da categoria naquela fase; o valor é sempre o original.
+    """
     data: dict[str, list[Any]] = {
         "geography_key": [o.geography_key for o in observations],
         "territorio": [o.name for o in observations],
@@ -89,9 +94,17 @@ def frame(
         for v in values
     ]
     data["source_table_id"] = [o.source for o in observations]
+    if series:
+        regimes = {f["tabela"]: f["regime"] for f in series["fases"]}
+        data["fase"] = [regimes.get(str(o.source)) for o in observations]
     for i, dim in enumerate(dims):
         data[f"{dim}_code"] = [o.combo[i].split(":", 1)[1] for o in observations]
         data[f"{dim}_category_key"] = [o.combo[i] for o in observations]
+        if series and dim == series["classification_id"]:
+            originais = series["originais"]
+            data[f"{dim}_nome_original"] = [
+                originais.get(o.combo[i], {}).get(str(o.source)) for o in observations
+            ]
     return pl.DataFrame(
         data, schema_overrides={"valor": pl.Int64 if integral else pl.Float64, "uf": pl.String}
     )
@@ -149,6 +162,7 @@ def metadata(
     blocks: Sequence[Mapping[str, Any]] = (),
     columns: Mapping[str, Any] | None = None,
     display: Mapping[str, Any] | None = None,
+    series: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Metadados que acompanham a exportação."""
     generated = datetime.now(UTC).isoformat()
@@ -297,6 +311,25 @@ def metadata(
         "metodos": methods,
         "precisao": "value_exact preserva o valor recebido; valor numérico é auxiliar. "
         "Não recupera precisão já perdida antes da exportação.",
+        "serie_unificada": {
+            "adr": "ADR-0052",
+            "serie": series["serie"],
+            "fases": [
+                {
+                    "tabela": f["tabela"],
+                    "periodos": f["periodos"],
+                    "regime": f["regime"],
+                    "mudanca": f.get("quebra"),
+                }
+                for f in series["fases"]
+            ],
+            "regra_categorias": series.get("regra", {}),
+            "nota": "Cada valor é o da tabela de origem da linha (source_table_id). Categorias "
+            "equivalentes aparecem com um rótulo só; o nome original de cada fase está em "
+            "<dimensão>_nome_original.",
+        }
+        if series
+        else None,
         "operacoes_visuais": {
             "accumulate": False,
             "seasonal_sum": False,
@@ -328,6 +361,7 @@ def _column_definition(column: str) -> str:
         "status": "Estado do valor; ausência e sigilo não equivalem a zero.",
         "unidade": "Unidade efetiva, incluindo correção de preços quando solicitada.",
         "source_table_id": "Tabela de origem informada pela observação; nulo se não disponível.",
+        "fase": "Série unificada (ADR-0052): fase da tabela de origem (lista, base ou definição).",
         "block_id": "Bloco da consulta, vinculado a filtros, operações e proveniência em blocos.",
         "row_id": "Identificador único da linha neste arquivo.",
         "indicator_id": "Identificador do indicador semântico.",
@@ -343,6 +377,11 @@ def _column_definition(column: str) -> str:
         )
     if column.endswith("_category_key"):
         return "Chave da categoria no release, com identificador da classificação."
+    if column.endswith("_nome_original"):
+        return (
+            "Nome da categoria na tabela de origem da linha; difere do rótulo quando a série "
+            "agrupou categorias equivalentes (ADR-0052)."
+        )
     return definitions.get(column, "Rótulo de categoria da dimensão; códigos em coluna própria.")
 
 

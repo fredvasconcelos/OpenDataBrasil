@@ -13,6 +13,7 @@ import json
 import re
 import shutil
 import time
+import tomllib
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -22,7 +23,7 @@ from uuid import NAMESPACE_URL, uuid5
 import polars as pl
 from polars.testing import assert_frame_equal
 
-from odb_cli.panorama_gen import _detail_of, official_notes
+from odb_cli.panorama_gen import Detail, _detail_of, official_notes
 from odb_common.storage import LakehouseLayout, Layer
 from odb_ingestion.config import HttpPolicy
 from odb_ingestion.http import HttpClient, HttpError
@@ -115,9 +116,13 @@ def resolve_native_period_units(
 
 
 def brazil_native_scope(
-    descriptor: dict[str, Any], scope: dict[str, Any]
+    descriptor: dict[str, Any], scope: dict[str, Any], *, category_calendar: bool = False
 ) -> tuple[dict[str, Any], tuple[int, ...]]:
-    """Recorte nacional em períodos declarados, sem projetar territórios históricos."""
+    """Recorte nacional em períodos declarados, sem projetar territórios históricos.
+
+    Com ``category_calendar``, a categoria que não cobre todos os períodos guarda o seu
+    calendário oficial; o planejador a pede só nos períodos publicados (ADR-0052).
+    """
     kind = descriptor["TipoPeriodo"]
     if (
         set(scope) != {"scope_kind", "period_type", "levels", "periods", "geography_reference"}
@@ -161,20 +166,31 @@ def brazil_native_scope(
             admitted(v) if v["Tipo"] == "Básica" else dict(v) for v in descriptor["Variaveis"]
         ],
         "Classificacoes": [
-            {**admitted(cl), "Categorias": [admitted(cat) for cat in cl["Categorias"]]}
+            {
+                **admitted(cl),
+                "Categorias": [
+                    dict(cat)
+                    if category_calendar
+                    and not availability_covers(
+                        cat.get("PeriodoDisponibilidadeExcecao"), kind, codes
+                    )
+                    else admitted(cat)
+                    for cat in cl["Categorias"]
+                ],
+            }
             for cl in descriptor["Classificacoes"]
         ],
     }, (1,)
 
 
 def current_geography_scope(
-    descriptor: dict[str, Any], scope: dict[str, Any]
+    descriptor: dict[str, Any], scope: dict[str, Any], *, category_calendar: bool = False
 ) -> tuple[dict[str, Any], tuple[int, ...]]:
     """Recorte explícito de 2025, sem transformar geografia ou inventar período."""
     if not scope:
         return descriptor, (1, 2, 3)
     if scope.get("scope_kind") == "brazil_native":
-        return brazil_native_scope(descriptor, scope)
+        return brazil_native_scope(descriptor, scope, category_calendar=category_calendar)
     required = {"year", "levels", "geography_reference"}
     period_type = scope.get("period_type", "Ano")
     scope_kind = scope.get("scope_kind", "municipal")
@@ -243,13 +259,61 @@ def current_geography_scope(
     return result, levels
 
 
-def native_catalog(descriptor: dict[str, Any]) -> SemanticCatalog:
+CODE_TOTAL = re.compile(r"0000(?: .*)?")
+CODE_CATEGORY = re.compile(r"(\d{4})(\.\d{4})? \S.*")
+
+
+def code_hierarchy(cl: dict[str, Any], total: str) -> dict[str, list[str]]:
+    """Árvore pelo código oficial (``0000`` → classe ``NNNN`` → produto ``NNNN.NNNN``).
+
+    Contrato revisado para listas como a Prodlist (PIA-Produto), em que a indentação do
+    descritor não traz a hierarquia. Toda categoria entra uma vez; nada é somado.
+    """
+    by_id = {str(c["Id"]): str(c["Nome"]).strip() for c in cl["Categorias"]}
+    if total not in by_id or not CODE_TOTAL.fullmatch(by_id[total]):
+        raise ValueError(f"c{cl['Id']}: Total por código deve ser a categoria 0000")
+    classes: dict[str, str] = {}
+    products: dict[str, list[str]] = {}
+    for cid, name in by_id.items():
+        if cid == total:
+            continue
+        match = CODE_CATEGORY.fullmatch(name)
+        if match is None or match[1] == "0000":
+            raise ValueError(f"c{cl['Id']}: categoria sem código de classe ou produto: {name}")
+        if match[2] is None:
+            if match[1] in classes:
+                raise ValueError(f"c{cl['Id']}: classe {match[1]} repetida")
+            classes[match[1]] = cid
+        else:
+            products.setdefault(match[1], []).append(cid)
+    if missing := sorted(set(products) - set(classes)):
+        raise ValueError(f"c{cl['Id']}: produtos sem classe publicada: {missing[:5]}")
+    edges = {total: list(classes.values())}
+    edges.update({classes[code]: kids for code, kids in products.items()})
+    return edges
+
+
+def native_catalog(
+    descriptor: dict[str, Any], hierarchy_by_code: dict[str, dict[str, str]] | None = None
+) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método."""
     table = str(descriptor["Id"])
     dataset = "ibge-onda-t" + table
     classes = []
     for cl in descriptor["Classificacoes"]:
-        detail, reason = _detail_of(cl, {})
+        override = (hierarchy_by_code or {}).get(str(cl["Id"]))
+        if override is not None:
+            edges = code_hierarchy(cl, str(override["total"]))
+            detail = Detail(
+                cid=f"c{cl['Id']}",
+                name=str(cl["Nome"]),
+                total=str(override["total"]),
+                categories=[str(c["Id"]) for c in cl["Categorias"]],
+                edges=edges,
+                summable=False,
+            )
+        else:
+            detail, reason = _detail_of(cl, {})
         if detail is None:
             raise ValueError("Hierarquia exige contrato próprio: " + reason)
         classes.append(
@@ -535,6 +599,17 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
     return result
 
 
+def load_superseded(path: Path) -> dict[str, str]:
+    """Tabela antiga → sucessora, da lista aprovada pelo mantenedor (D-12a).
+
+    O arquivo é obrigatório: sem ele, uma tabela substituída voltaria à fila de captura.
+    """
+    if not path.is_file():
+        raise SystemExit(f"lista de tabelas substituídas ausente: {path}")
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return {str(row["tabela"]): str(row["sucessora"]) for row in data.get("tabelas", [])}
+
+
 def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de planejamento, captura e processamento
     """Mantém fila global explícita; executa somente contratos que cabem no piloto."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -547,7 +622,21 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
     parser.add_argument("--native-calendars", action="store_true")
     parser.add_argument("--reviewed-notes", type=Path)
     parser.add_argument("--tables", nargs="*")
+    parser.add_argument(
+        "--max-url-chars",
+        type=int,
+        help="limite da URL de cada pedido (transporte); a fonte recusa URLs de ~22 mil "
+        "caracteres. Reserva 100 caracteres para o agrupamento de anos na execução.",
+    )
+    parser.add_argument(
+        "--substituidas",
+        type=Path,
+        help="tabelas cobertas pela sucessora (D-12a); padrão: configs/catalog do --root",
+    )
     args = parser.parse_args()
+    superseded = load_superseded(
+        args.substituidas or args.root / "configs/catalog/tabelas-substituidas.toml"
+    )
     args.out.mkdir(parents=True, exist_ok=True)
     inputs = json.loads(
         (
@@ -569,6 +658,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
         try:
             if tid in {"1736", "2292", "1737", "2265", "3065", "1120", "6904", "1394"}:
                 raise ValueError("Frente N5 com precisão/linhagem adiada: não reprocessar")
+            if tid in superseded:
+                raise ValueError(
+                    f"Coberta pela sucessora {superseded[tid]} (D-12a, ADR-0052): não capturar"
+                )
             notes_checked = tid in reviewed
             if notes_checked and (
                 reviewed[tid]["notes_sha256"] != fingerprint(official_notes(descriptor))
@@ -582,7 +675,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             selected_descriptor = resolve_native_period_units(
                 selected_descriptor, native_scope, period_units
             )
-            planning, allowed_levels = current_geography_scope(selected_descriptor, native_scope)
+            category_calendar = bool(reviewed.get(tid, {}).get("category_calendar", False))
+            planning, allowed_levels = current_geography_scope(
+                selected_descriptor, native_scope, category_calendar=category_calendar
+            )
             plan = integer_annual_plan(
                 planning,
                 checksum,
@@ -593,8 +689,11 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 reviewed_notes=notes_checked,
                 defer_value_budget=True,
                 allowed_levels=allowed_levels,
+                category_calendar=category_calendar,
             )
-            catalog = native_catalog(selected_descriptor)
+            catalog = native_catalog(
+                selected_descriptor, reviewed.get(tid, {}).get("hierarchy_by_code")
+            )
             if period_units:
                 payload = catalog.model_dump(mode="json")
                 for indicator in payload["indicators"]:
@@ -647,7 +746,11 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                     restriction,
                     {cl.id.removeprefix(f"t{tid}c"): cl.total for cl in catalog.classifications},
                 )
-            plan = bound_partitions(plan, max_table_values=args.max_table_values)
+            plan = bound_partitions(
+                plan,
+                max_table_values=args.max_table_values,
+                max_url_chars=args.max_url_chars - 100 if args.max_url_chars else None,
+            )
             eligible.append((tid, descriptor, plan, catalog))
             queue[tid] = {
                 "state": "planejado_basicas",
@@ -686,9 +789,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 tid in queue
                 and state.get("descriptor_sha256") == queue[tid].get("descriptor_sha256")
                 and (
-                    not {"basic_variables", "native_scope", "period_units"}.intersection(
-                        reviewed.get(tid, {})
-                    )
+                    not {
+                        "basic_variables",
+                        "native_scope",
+                        "period_units",
+                        "category_calendar",
+                        "hierarchy_by_code",
+                    }.intersection(reviewed.get(tid, {}))
                     or (
                         state.get("basic_variables") == reviewed.get(tid, {}).get("basic_variables")
                         and state.get("native_scope") == reviewed.get(tid, {}).get("native_scope")
@@ -701,6 +808,15 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 )
             ):
                 queue[tid] = state.copy()
+    # A fila anterior não pode devolver à captura uma tabela substituída (D-12a).
+    for tid, successor in superseded.items():
+        if tid in queue:
+            queue[tid] = {
+                **{k: v for k, v in queue[tid].items() if k == "descriptor_sha256"},
+                "state": "impedido_qualitativo",
+                "reason": f"Coberta pela sucessora {successor} (D-12a, ADR-0052): não capturar",
+            }
+    eligible = [e for e in eligible if e[0] not in superseded]
     save_json(args.out / "queue.json", queue)
     print(
         json.dumps({"tables": len(queue), "eligible": len(eligible), "execute": args.execute}),
