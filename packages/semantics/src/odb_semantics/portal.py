@@ -83,6 +83,8 @@ class DimensionConfig(_Strict):
     # Níveis em que a fonte publica esta classificação (vazio: todos os do KPI).
     levels: tuple[str, ...] = ()
     native_categories: bool = False
+    # Restringe a soma de categorias selecionadas; não altera células publicadas.
+    sum_categories: bool = True
 
     @model_validator(mode="after")
     def _share_base(self) -> DimensionConfig:
@@ -160,6 +162,8 @@ class KpiConfig(_Strict):
     # Categoria da primeira dimensão cuja participação no Total colore o mapa (em %).
     # Para KPIs cujo Total é só o universo (ex.: % de municípios com Plano Diretor).
     map_share: str | None = Field(default=None, pattern=r"^[0-9A-Za-z_\-]{1,32}$")
+    # Candidatas nativas sem contrato percentual conservam somente os valores publicados.
+    category_shares: bool = True
     # Dimensões marginais (ADR-0016): cada uma vem com as demais no Total, sem os
     # cruzamentos. O portal detalha uma por vez, e a API recusa duas juntas.
     exclusive_dimensions: bool = False

@@ -38,14 +38,14 @@ def test_calendario_do_vab_termina_em_2021() -> None:
 
 def test_selecao_preserva_medidas_unidades_e_totais_oficiais() -> None:
     generated = generate_measures(CONFIGS)
-    assert len(generated.datasets) == len(generated.facts) == len(generated.indicators) == 142
+    assert len(generated.datasets) == len(generated.facts) == len(generated.indicators) == 151
     public = {k.id for _, _, k in generated.portal}
-    assert len(public) == 118
+    assert len(public) == 127
     hidden = {i["id"] for i in generated.indicators} - public
     assert len(hidden) == 24
     assert all(i.startswith(("ic95_", "cv_")) for i in hidden)
     pairs = {(i["dataset"], i["variable"]) for i in generated.indicators}
-    assert len(pairs) == 142
+    assert len(pairs) == 151
     for dataset, indicator in zip(generated.datasets, generated.indicators, strict=True):
         descriptor = json.loads(
             (CONFIGS / f"catalog/descritores/t{dataset['official_id']}.json").read_text()
@@ -55,7 +55,11 @@ def test_selecao_preserva_medidas_unidades_e_totais_oficiais() -> None:
         assert dataset["params"]["variables"] == [indicator["variable"]]
         for classification in descriptor["Classificacoes"]:
             code = dataset["params"]["classifications"][f"c{classification['Id']}"]
-            if (dataset["official_id"], classification["Id"]) in {("9552", 12404), ("7204", 892)}:
+            if (dataset["official_id"], classification["Id"]) in {
+                ("9552", 12404),
+                ("7204", 892),
+                ("10457", 12762),
+            }:
                 assert set(code.split(",")) == {str(c["Id"]) for c in classification["Categorias"]}
                 continue
             category = next(c for c in classification["Categorias"] if str(c["Id"]) == code)
@@ -271,3 +275,27 @@ def test_cv_da_estimativa_principal_exige_variavel_oficial_e_fica_oculto() -> No
     for changes in invalid:
         with pytest.raises(ValueError, match="suporte da variável principal"):
             validate_primary_support({**item, **changes}, parent, descriptor)
+
+
+def test_industria_preserva_todas_as_medidas_e_hierarquias_sem_soma() -> None:
+    """Receitas, empresas e demais medidas conservam CNAE, unidade e total oficiais."""
+    generated = generate_measures(CONFIGS)
+    descriptor = json.loads((CONFIGS / "catalog/descritores/t10457.json").read_text())
+    variables = {str(v["Id"]): v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"}
+    datasets = [d for d in generated.datasets if d["official_id"] == "10457"]
+    assert {d["params"]["variables"][0] for d in datasets} == variables.keys() - {"13816"}
+    categories = {str(c["Id"]) for c in descriptor["Classificacoes"][0]["Categorias"]}
+    for ds in datasets:
+        params = ds["params"]
+        assert params["territorial_levels"] == ["n3"]
+        assert params["periods"] == ["2024"]
+        assert set(params["classifications"]["c12762"].split(",")) == categories
+        assert params["max_rows"] >= 27 * 32
+    classification = generated.classifications["c12762ma"]
+    assert all(not part["summable"] for part in classification["partitions"].values())
+    assert len(classification["member"]) == 31
+    for indicator in generated.indicators:
+        if indicator["id"].startswith("industria_uf_v"):
+            assert indicator["unit"] == variables[indicator["variable"]]["UnidadeMedida"]
+            assert indicator["additivity"] == "non_additive"
+            assert generated.dimensions[indicator["id"]]["native_categories"] is True

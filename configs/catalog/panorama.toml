@@ -602,7 +602,16 @@ kpis = [
 id = "estrutura_industrial"
 label = "Estrutura e peso da indústria"
 kpis = [
-  { id = "industria_uf", label = "Unidades locais industriais, pessoal ocupado e salários", tabela = "10457", pesquisa = "Pesquisa Industrial Anual - Empresa", filtros = ["atividade"], variavel = "13816" },
+  { id = "industria_uf", label = "Unidades locais industriais, pessoal ocupado e salários", tabela = "10457", pesquisa = "Pesquisa Industrial Anual - Empresa", filtros = ["atividade"], categorias_nativas = ["c12762"], soma_categorias = false, variavel = "13816" },
+  { id = "industria_uf_v2086", label = "Número de empresas com 5 ou mais pessoas ocupadas", tabela = "10457", kpi = "industria_uf_v2086", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v834", label = "Encargos sociais e trabalhistas, indenizações e benefícios", tabela = "10457", kpi = "industria_uf_v834", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v835", label = "Total de receitas líquidas de vendas", tabela = "10457", kpi = "industria_uf_v835", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v836", label = "Receita líquida de vendas de atividades industriais", tabela = "10457", kpi = "industria_uf_v836", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v837", label = "Receita líquida de vendas de atividades não industriais", tabela = "10457", kpi = "industria_uf_v837", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v838", label = "Total de custos e despesas", tabela = "10457", kpi = "industria_uf_v838", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v839", label = "Total de custos das operações industriais", tabela = "10457", kpi = "industria_uf_v839", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v840", label = "Custos com consumo de matérias-primas, materiais auxiliares e componentes", tabela = "10457", kpi = "industria_uf_v840", pesquisa = "Pesquisa Industrial Anual - Empresa" },
+  { id = "industria_uf_v810", label = "Valor bruto da produção industrial", tabela = "10457", kpi = "industria_uf_v810", pesquisa = "Pesquisa Industrial Anual - Empresa" },
   { id = "industria_uf_v811", label = "Valor da transformação industrial (UF)", tabela = "10457", kpi = "industria_uf_v811", pesquisa = "Pesquisa Industrial Anual - Empresa" },
   { id = "industria_uf_v673", label = "Remunerações nas unidades locais industriais", tabela = "10457", kpi = "industria_uf_v673", pesquisa = "Pesquisa Industrial Anual - Empresa" },
   { id = "industria_uf_v631", label = "Pessoal ocupado nas unidades locais industriais", tabela = "10457", kpi = "industria_uf_v631", pesquisa = "Pesquisa Industrial Anual - Empresa" },

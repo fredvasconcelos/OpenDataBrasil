@@ -46939,7 +46939,7 @@
     "nome_portal": "Unidades locais industriais, pessoal ocupado e salários",
     "definicao_catalogo": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas (Pesquisa Industrial Anual - Empresa, tabela SIDRA 10457). Tabela sem classificações. Fonte: IBGE - Pesquisa Industrial Anual - Empresa.",
     "nome_indicador": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
-    "sigla": "não localizada como campo próprio; não inventada",
+    "sigla": "não localizada em campo próprio",
     "unidade_portal": "Unidades",
     "aditividade_territorial_configurada": "non_additive",
     "regra_temporal_configurada": null,
@@ -47127,21 +47127,232 @@
       "M18"
     ],
     "lacunas": [
-      "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
-      "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
-      "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
-      "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
-      "TEXTO: descrição contém “Tabela sem classificações”, mas há classificações oficiais; escopo do recorte precisa de revisão editorial.",
-      "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
     ],
     "datas": {
-      "consulta_documental": "2026-11-26",
-      "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
-      "publicacao_portal": "não reconferida",
-      "referencia": "por observação/variável; não confundir com consulta ou registro"
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
     },
-    "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
-    "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes"
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral",
+    "historico_documental_base": {
+      "ficha": "industria_uf",
+      "kpi_id": "industria_uf",
+      "indicator_id": "industria_uf",
+      "status": "disponivel_snapshot",
+      "nome_portal": "Unidades locais industriais, pessoal ocupado e salários",
+      "definicao_catalogo": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas (Pesquisa Industrial Anual - Empresa, tabela SIDRA 10457). Tabela sem classificações. Fonte: IBGE - Pesquisa Industrial Anual - Empresa.",
+      "nome_indicador": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
+      "sigla": "não localizada como campo próprio; não inventada",
+      "unidade_portal": "Unidades",
+      "aditividade_territorial_configurada": "non_additive",
+      "regra_temporal_configurada": null,
+      "granularidade": "território (UF) x ano x classificação nacional de atividades econômicas (cnae 2.0)",
+      "semantica_atual": {
+        "id": "industria_uf",
+        "name": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
+        "description": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas (Pesquisa Industrial Anual - Empresa, tabela SIDRA 10457). Tabela sem classificações. Fonte: IBGE - Pesquisa Industrial Anual - Empresa.",
+        "dataset": "ibge-sidra-10457",
+        "variable": "13816",
+        "fact": "fact_sidra_10457",
+        "column": "valor",
+        "unit": "Unidades",
+        "additivity": "non_additive",
+        "concept": "industria_uf",
+        "path": [
+          "Indústria",
+          "Estrutura e peso da indústria"
+        ],
+        "caveats": [
+          "A fonte não publica esta tabela para o Brasil: os dados vêm por UF, como publicados (tabela SIDRA 10457).",
+          "Nota da tabela 10457: 1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+          "Nota da tabela 10457: 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+        ],
+        "incompatible_with": [],
+        "first_period": null,
+        "time_aggregation": null,
+        "derived_levels": []
+      },
+      "fato_configurado": {
+        "id": "fact_sidra_10457",
+        "dataset": "ibge-sidra-10457",
+        "grain": "território (UF) x ano x classificação nacional de atividades econômicas (cnae 2.0)",
+        "description": "Unidades locais industriais, pessoal ocupado e salários: tabela SIDRA 10457 (Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)), por classificação nacional de atividades econômicas (cnae 2.0).",
+        "classifications": {
+          "c12762": "c12762_category_key"
+        },
+        "fixed_categories": {},
+        "table_rules": {}
+      },
+      "api_snapshot": {
+        "kpi_id": "industria_uf",
+        "label": "Unidades locais industriais, pessoal ocupado e salários",
+        "theme_id": "industria",
+        "subtheme_id": "estrutura_industrial",
+        "indicator_id": "industria_uf",
+        "name": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
+        "unit": "Unidades",
+        "additivity": "non_additive",
+        "category_shares": true,
+        "periods": [
+          "2024"
+        ],
+        "periods_by_level": {
+          "uf": [
+            "2024"
+          ]
+        },
+        "levels": [
+          "uf"
+        ],
+        "map_levels": [
+          "uf"
+        ],
+        "exclusive_dimensions": false,
+        "crossed": [],
+        "crossed_levels": [],
+        "corrections": [],
+        "time_grains": [
+          {
+            "grain": "ano",
+            "label": "Ano",
+            "periods": [
+              "2024"
+            ],
+            "complete_periods": [
+              "2024"
+            ]
+          }
+        ],
+        "time_aggregation": null
+      },
+      "metadados_gold_snapshot": {
+        "additivity": "non_additive",
+        "available_levels": [
+          "uf"
+        ],
+        "caveats": [
+          "A fonte não publica esta tabela para o Brasil: os dados vêm por UF, como publicados (tabela SIDRA 10457).",
+          "Nota da tabela 10457: 1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+          "Nota da tabela 10457: 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+        ],
+        "classification_ids": [
+          "c12762"
+        ],
+        "concept": "industria_uf",
+        "dataset_id": "ibge-sidra-10457",
+        "description": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas (Pesquisa Industrial Anual - Empresa, tabela SIDRA 10457). Tabela sem classificações. Fonte: IBGE - Pesquisa Industrial Anual - Empresa.",
+        "fact_column": "valor",
+        "fact_table": "fact_sidra_10457",
+        "incompatible_with": [],
+        "indicator_id": "industria_uf",
+        "license_id": "ibge-reuso-com-citacao",
+        "name": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
+        "node_key": "industria/estrutura-e-peso-da-industria/industria_uf",
+        "observation_count": 864,
+        "periods": [
+          "2024"
+        ],
+        "reference_url": "https://sidra.ibge.gov.br/tabela/10457",
+        "scope": "demografia",
+        "source_table_id": "10457",
+        "source_variable_id": "13816",
+        "source_variable_name": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
+        "theme_path": [
+          "Indústria",
+          "Estrutura e peso da indústria"
+        ],
+        "time_aggregation": null,
+        "time_grains": [
+          "ano"
+        ],
+        "unit": "Unidades"
+      },
+      "capacidade_temporal_snapshot": {
+        "kpi": "industria_uf",
+        "temporal": {
+          "isolate": false,
+          "accumulate": false,
+          "seasonal_sum": false,
+          "accumulation_rule": null
+        },
+        "grains": [
+          "ano"
+        ],
+        "levels": [
+          "uf"
+        ],
+        "source_tables": [
+          "10457"
+        ],
+        "variable": "13816"
+      },
+      "parecer_temporal": {
+        "kpi_id": "industria_uf",
+        "label": "Unidades locais industriais, pessoal ocupado e salários",
+        "native_grain": "ano",
+        "current_grains": [
+          "ano"
+        ],
+        "current_rule": null,
+        "verdict": "comparison_only",
+        "reason": "Estoque, razão, taxa, média, distribuição ou pesquisa de referência; comparar valores publicados, sem somar anos nem supor granularidade menor.",
+        "comparison": "published_years",
+        "dimensions": [
+          "c12762"
+        ],
+        "levels": [
+          "uf"
+        ],
+        "crossed_levels": [],
+        "crossed": [],
+        "source_rules": [
+          {
+            "table": "10457",
+            "variable": "13816",
+            "sum_periods": false,
+            "exception": ""
+          }
+        ],
+        "scope": "method_review; each_cell_requires_joint_data_and_comparability",
+        "series_http": 200,
+        "sample_geography": "uf:12",
+        "sample_numeric_points": 1
+      },
+      "ligacoes": [
+        {
+          "dataset": "ibge-sidra-10457",
+          "tabela": "10457",
+          "variavel": "13816",
+          "metodo": "M18"
+        }
+      ],
+      "metodos": [
+        "M18"
+      ],
+      "lacunas": [
+        "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
+        "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
+        "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
+        "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
+        "TEXTO: descrição contém “Tabela sem classificações”, mas há classificações oficiais; escopo do recorte precisa de revisão editorial.",
+        "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      ],
+      "datas": {
+        "consulta_documental": "2026-11-26",
+        "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
+        "publicacao_portal": "não reconferida",
+        "referencia": "por observação/variável; não confundir com consulta ou registro"
+      },
+      "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
+      "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes"
+    }
   },
   {
     "ficha": "industria_uf_v631",
@@ -47151,11 +47362,11 @@
     "nome_portal": "Pessoal ocupado nas unidades locais industriais",
     "definicao_catalogo": "Pessoal ocupado em 31/12",
     "nome_indicador": "Pessoal ocupado em 31/12",
-    "sigla": "não localizada como campo próprio; não inventada",
+    "sigla": "não localizada em campo próprio",
     "unidade_portal": "Pessoas",
     "aditividade_territorial_configurada": "non_additive",
     "regra_temporal_configurada": null,
-    "granularidade": "território x ano",
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
     "semantica_atual": {
       "id": "industria_uf_v631",
       "name": "Pessoal ocupado em 31/12",
@@ -47172,7 +47383,7 @@
         "Estrutura e peso da indústria"
       ],
       "caveats": [
-        "Medida nativa da tabela SIDRA 10457, variável 631, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Medida nativa da tabela SIDRA 10457, variável 631, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
         "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
         "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.",
         "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
@@ -47186,12 +47397,12 @@
     "fato_configurado": {
       "id": "fact_medida_t10457_v631",
       "dataset": "ibge-medida-t10457-v631",
-      "grain": "território x ano",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
       "description": "Pessoal ocupado em 31/12",
-      "classifications": {},
-      "fixed_categories": {
-        "Classificação Nacional de Atividades Econômicas (CNAE 2.0)": "117897"
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
       },
+      "fixed_categories": {},
       "table_rules": {}
     },
     "api_snapshot": null,
@@ -47210,27 +47421,116 @@
       "M18"
     ],
     "lacunas": [
-      "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
-      "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
-      "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
-      "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
-      "DADOS: KPI configurado ausente da navegação N2 no snapshot; candidato não significa publicado.",
-      "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
     ],
     "datas": {
-      "consulta_documental": "2026-11-26",
-      "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
-      "publicacao_portal": "não reconferida",
-      "referencia": "por observação/variável; não confundir com consulta ou registro"
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
     },
-    "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
-    "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes",
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral",
     "candidata_historica": {
       "lote": "N3",
       "release": "4bfc817f-4806-48ab-a93a-2ef0e9075ed6",
       "situacao": "validada, sem ativação no registro de 18/11",
       "evidencia": "diferença entre snapshots N2/N3/N4; demais medidas N5 conforme relatório de precisão",
       "estado_atual": "não reconferido no banco"
+    },
+    "historico_documental_base": {
+      "ficha": "industria_uf_v631",
+      "kpi_id": "industria_uf_v631",
+      "indicator_id": "industria_uf_v631",
+      "status": "indisponivel_snapshot",
+      "nome_portal": "Pessoal ocupado nas unidades locais industriais",
+      "definicao_catalogo": "Pessoal ocupado em 31/12",
+      "nome_indicador": "Pessoal ocupado em 31/12",
+      "sigla": "não localizada como campo próprio; não inventada",
+      "unidade_portal": "Pessoas",
+      "aditividade_territorial_configurada": "non_additive",
+      "regra_temporal_configurada": null,
+      "granularidade": "território x ano",
+      "semantica_atual": {
+        "id": "industria_uf_v631",
+        "name": "Pessoal ocupado em 31/12",
+        "description": "Pessoal ocupado em 31/12",
+        "dataset": "ibge-medida-t10457-v631",
+        "variable": "631",
+        "fact": "fact_medida_t10457_v631",
+        "column": "valor",
+        "unit": "Pessoas",
+        "additivity": "non_additive",
+        "concept": "industria_uf_v631",
+        "path": [
+          "Indústria",
+          "Estrutura e peso da indústria"
+        ],
+        "caveats": [
+          "Medida nativa da tabela SIDRA 10457, variável 631, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+          "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+          "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.",
+          "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+          "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+        ],
+        "incompatible_with": [],
+        "first_period": null,
+        "time_aggregation": null,
+        "derived_levels": []
+      },
+      "fato_configurado": {
+        "id": "fact_medida_t10457_v631",
+        "dataset": "ibge-medida-t10457-v631",
+        "grain": "território x ano",
+        "description": "Pessoal ocupado em 31/12",
+        "classifications": {},
+        "fixed_categories": {
+          "Classificação Nacional de Atividades Econômicas (CNAE 2.0)": "117897"
+        },
+        "table_rules": {}
+      },
+      "api_snapshot": null,
+      "metadados_gold_snapshot": null,
+      "capacidade_temporal_snapshot": null,
+      "parecer_temporal": null,
+      "ligacoes": [
+        {
+          "dataset": "ibge-medida-t10457-v631",
+          "tabela": "10457",
+          "variavel": "631",
+          "metodo": "M18"
+        }
+      ],
+      "metodos": [
+        "M18"
+      ],
+      "lacunas": [
+        "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
+        "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
+        "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
+        "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
+        "DADOS: KPI configurado ausente da navegação N2 no snapshot; candidato não significa publicado.",
+        "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      ],
+      "datas": {
+        "consulta_documental": "2026-11-26",
+        "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
+        "publicacao_portal": "não reconferida",
+        "referencia": "por observação/variável; não confundir com consulta ou registro"
+      },
+      "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
+      "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes",
+      "candidata_historica": {
+        "lote": "N3",
+        "release": "4bfc817f-4806-48ab-a93a-2ef0e9075ed6",
+        "situacao": "validada, sem ativação no registro de 18/11",
+        "evidencia": "diferença entre snapshots N2/N3/N4; demais medidas N5 conforme relatório de precisão",
+        "estado_atual": "não reconferido no banco"
+      }
     }
   },
   {
@@ -47241,11 +47541,11 @@
     "nome_portal": "Remunerações nas unidades locais industriais",
     "definicao_catalogo": "Salários, retiradas e outras remunerações",
     "nome_indicador": "Salários, retiradas e outras remunerações",
-    "sigla": "não localizada como campo próprio; não inventada",
+    "sigla": "não localizada em campo próprio",
     "unidade_portal": "Mil Reais",
     "aditividade_territorial_configurada": "non_additive",
     "regra_temporal_configurada": null,
-    "granularidade": "território x ano",
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
     "semantica_atual": {
       "id": "industria_uf_v673",
       "name": "Salários, retiradas e outras remunerações",
@@ -47262,7 +47562,7 @@
         "Estrutura e peso da indústria"
       ],
       "caveats": [
-        "Medida nativa da tabela SIDRA 10457, variável 673, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Medida nativa da tabela SIDRA 10457, variável 673, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
         "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
         "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.",
         "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
@@ -47276,12 +47576,12 @@
     "fato_configurado": {
       "id": "fact_medida_t10457_v673",
       "dataset": "ibge-medida-t10457-v673",
-      "grain": "território x ano",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
       "description": "Salários, retiradas e outras remunerações",
-      "classifications": {},
-      "fixed_categories": {
-        "Classificação Nacional de Atividades Econômicas (CNAE 2.0)": "117897"
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
       },
+      "fixed_categories": {},
       "table_rules": {}
     },
     "api_snapshot": null,
@@ -47300,27 +47600,116 @@
       "M18"
     ],
     "lacunas": [
-      "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
-      "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
-      "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
-      "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
-      "DADOS: KPI configurado ausente da navegação N2 no snapshot; candidato não significa publicado.",
-      "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
     ],
     "datas": {
-      "consulta_documental": "2026-11-26",
-      "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
-      "publicacao_portal": "não reconferida",
-      "referencia": "por observação/variável; não confundir com consulta ou registro"
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
     },
-    "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
-    "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes",
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral",
     "candidata_historica": {
       "lote": "N3",
       "release": "4bfc817f-4806-48ab-a93a-2ef0e9075ed6",
       "situacao": "validada, sem ativação no registro de 18/11",
       "evidencia": "diferença entre snapshots N2/N3/N4; demais medidas N5 conforme relatório de precisão",
       "estado_atual": "não reconferido no banco"
+    },
+    "historico_documental_base": {
+      "ficha": "industria_uf_v673",
+      "kpi_id": "industria_uf_v673",
+      "indicator_id": "industria_uf_v673",
+      "status": "indisponivel_snapshot",
+      "nome_portal": "Remunerações nas unidades locais industriais",
+      "definicao_catalogo": "Salários, retiradas e outras remunerações",
+      "nome_indicador": "Salários, retiradas e outras remunerações",
+      "sigla": "não localizada como campo próprio; não inventada",
+      "unidade_portal": "Mil Reais",
+      "aditividade_territorial_configurada": "non_additive",
+      "regra_temporal_configurada": null,
+      "granularidade": "território x ano",
+      "semantica_atual": {
+        "id": "industria_uf_v673",
+        "name": "Salários, retiradas e outras remunerações",
+        "description": "Salários, retiradas e outras remunerações",
+        "dataset": "ibge-medida-t10457-v673",
+        "variable": "673",
+        "fact": "fact_medida_t10457_v673",
+        "column": "valor",
+        "unit": "Mil Reais",
+        "additivity": "non_additive",
+        "concept": "industria_uf_v673",
+        "path": [
+          "Indústria",
+          "Estrutura e peso da indústria"
+        ],
+        "caveats": [
+          "Medida nativa da tabela SIDRA 10457, variável 673, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+          "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+          "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.",
+          "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+          "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+        ],
+        "incompatible_with": [],
+        "first_period": null,
+        "time_aggregation": null,
+        "derived_levels": []
+      },
+      "fato_configurado": {
+        "id": "fact_medida_t10457_v673",
+        "dataset": "ibge-medida-t10457-v673",
+        "grain": "território x ano",
+        "description": "Salários, retiradas e outras remunerações",
+        "classifications": {},
+        "fixed_categories": {
+          "Classificação Nacional de Atividades Econômicas (CNAE 2.0)": "117897"
+        },
+        "table_rules": {}
+      },
+      "api_snapshot": null,
+      "metadados_gold_snapshot": null,
+      "capacidade_temporal_snapshot": null,
+      "parecer_temporal": null,
+      "ligacoes": [
+        {
+          "dataset": "ibge-medida-t10457-v673",
+          "tabela": "10457",
+          "variavel": "673",
+          "metodo": "M18"
+        }
+      ],
+      "metodos": [
+        "M18"
+      ],
+      "lacunas": [
+        "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
+        "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
+        "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
+        "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
+        "DADOS: KPI configurado ausente da navegação N2 no snapshot; candidato não significa publicado.",
+        "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      ],
+      "datas": {
+        "consulta_documental": "2026-11-26",
+        "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
+        "publicacao_portal": "não reconferida",
+        "referencia": "por observação/variável; não confundir com consulta ou registro"
+      },
+      "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
+      "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes",
+      "candidata_historica": {
+        "lote": "N3",
+        "release": "4bfc817f-4806-48ab-a93a-2ef0e9075ed6",
+        "situacao": "validada, sem ativação no registro de 18/11",
+        "evidencia": "diferença entre snapshots N2/N3/N4; demais medidas N5 conforme relatório de precisão",
+        "estado_atual": "não reconferido no banco"
+      }
     }
   },
   {
@@ -47331,11 +47720,11 @@
     "nome_portal": "Valor da transformação industrial (UF)",
     "definicao_catalogo": "Valor da transformação industrial",
     "nome_indicador": "Valor da transformação industrial",
-    "sigla": "não localizada como campo próprio; não inventada",
+    "sigla": "não localizada em campo próprio",
     "unidade_portal": "Mil Reais",
     "aditividade_territorial_configurada": "non_additive",
     "regra_temporal_configurada": null,
-    "granularidade": "território x ano",
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
     "semantica_atual": {
       "id": "industria_uf_v811",
       "name": "Valor da transformação industrial",
@@ -47352,7 +47741,7 @@
         "Estrutura e peso da indústria"
       ],
       "caveats": [
-        "Medida nativa da tabela SIDRA 10457, variável 811, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Medida nativa da tabela SIDRA 10457, variável 811, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
         "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
         "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.",
         "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
@@ -47366,12 +47755,12 @@
     "fato_configurado": {
       "id": "fact_medida_t10457_v811",
       "dataset": "ibge-medida-t10457-v811",
-      "grain": "território x ano",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
       "description": "Valor da transformação industrial",
-      "classifications": {},
-      "fixed_categories": {
-        "Classificação Nacional de Atividades Econômicas (CNAE 2.0)": "117897"
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
       },
+      "fixed_categories": {},
       "table_rules": {}
     },
     "api_snapshot": null,
@@ -47390,27 +47779,116 @@
       "M18"
     ],
     "lacunas": [
-      "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
-      "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
-      "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
-      "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
-      "DADOS: KPI configurado ausente da navegação N2 no snapshot; candidato não significa publicado.",
-      "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
     ],
     "datas": {
-      "consulta_documental": "2026-11-26",
-      "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
-      "publicacao_portal": "não reconferida",
-      "referencia": "por observação/variável; não confundir com consulta ou registro"
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
     },
-    "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
-    "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes",
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral",
     "candidata_historica": {
       "lote": "N3",
       "release": "4bfc817f-4806-48ab-a93a-2ef0e9075ed6",
       "situacao": "validada, sem ativação no registro de 18/11",
       "evidencia": "diferença entre snapshots N2/N3/N4; demais medidas N5 conforme relatório de precisão",
       "estado_atual": "não reconferido no banco"
+    },
+    "historico_documental_base": {
+      "ficha": "industria_uf_v811",
+      "kpi_id": "industria_uf_v811",
+      "indicator_id": "industria_uf_v811",
+      "status": "indisponivel_snapshot",
+      "nome_portal": "Valor da transformação industrial (UF)",
+      "definicao_catalogo": "Valor da transformação industrial",
+      "nome_indicador": "Valor da transformação industrial",
+      "sigla": "não localizada como campo próprio; não inventada",
+      "unidade_portal": "Mil Reais",
+      "aditividade_territorial_configurada": "non_additive",
+      "regra_temporal_configurada": null,
+      "granularidade": "território x ano",
+      "semantica_atual": {
+        "id": "industria_uf_v811",
+        "name": "Valor da transformação industrial",
+        "description": "Valor da transformação industrial",
+        "dataset": "ibge-medida-t10457-v811",
+        "variable": "811",
+        "fact": "fact_medida_t10457_v811",
+        "column": "valor",
+        "unit": "Mil Reais",
+        "additivity": "non_additive",
+        "concept": "industria_uf_v811",
+        "path": [
+          "Indústria",
+          "Estrutura e peso da indústria"
+        ],
+        "caveats": [
+          "Medida nativa da tabela SIDRA 10457, variável 811, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+          "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+          "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.",
+          "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+          "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+        ],
+        "incompatible_with": [],
+        "first_period": null,
+        "time_aggregation": null,
+        "derived_levels": []
+      },
+      "fato_configurado": {
+        "id": "fact_medida_t10457_v811",
+        "dataset": "ibge-medida-t10457-v811",
+        "grain": "território x ano",
+        "description": "Valor da transformação industrial",
+        "classifications": {},
+        "fixed_categories": {
+          "Classificação Nacional de Atividades Econômicas (CNAE 2.0)": "117897"
+        },
+        "table_rules": {}
+      },
+      "api_snapshot": null,
+      "metadados_gold_snapshot": null,
+      "capacidade_temporal_snapshot": null,
+      "parecer_temporal": null,
+      "ligacoes": [
+        {
+          "dataset": "ibge-medida-t10457-v811",
+          "tabela": "10457",
+          "variavel": "811",
+          "metodo": "M18"
+        }
+      ],
+      "metodos": [
+        "M18"
+      ],
+      "lacunas": [
+        "LIVE: API, Docker e release ativo não reconferidos nesta execução; disponibilidade é a do snapshot identificado.",
+        "CONCEITO: fechar fórmula, universo, denominador/pesos e revisão de cada variável/edição no manual completo.",
+        "CODIGOS: nome oficial não equivale a definição conceitual; descrições vazias permanecem não localizadas.",
+        "COBERTURA: não homologados todos os territórios/períodos/interseções; não extrapolar categorias do descritor à Gold.",
+        "DADOS: KPI configurado ausente da navegação N2 no snapshot; candidato não significa publicado.",
+        "M18: Compatibilizar o método da edição 2024 da tabela 10457 com a nota consultada de 2021; fórmulas e pesos não foram integralmente recuperados."
+      ],
+      "datas": {
+        "consulta_documental": "2026-11-26",
+        "obtencao_dados": "não reconferida; consultar linhagem/artefato original",
+        "publicacao_portal": "não reconferida",
+        "referencia": "por observação/variável; não confundir com consulta ou registro"
+      },
+      "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
+      "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes",
+      "candidata_historica": {
+        "lote": "N3",
+        "release": "4bfc817f-4806-48ab-a93a-2ef0e9075ed6",
+        "situacao": "validada, sem ativação no registro de 18/11",
+        "evidencia": "diferença entre snapshots N2/N3/N4; demais medidas N5 conforme relatório de precisão",
+        "estado_atual": "não reconferido no banco"
+      }
     }
   },
   {
@@ -137528,5 +138006,707 @@
     },
     "qualidade": "descritores conferidos por hash; não realizada nova reconciliação de valores",
     "texto": "explicação do catálogo não é definição oficial; nomes/notas oficiais identificados em ligacoes"
+  },
+  {
+    "ficha": "industria_uf_v2086",
+    "kpi_id": "industria_uf_v2086",
+    "indicator_id": "industria_uf_v2086",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Número de empresas com 5 ou mais pessoas ocupadas",
+    "definicao_catalogo": "Número de empresas com 5 ou mais pessoas ocupadas",
+    "nome_indicador": "Número de empresas com 5 ou mais pessoas ocupadas",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Unidades",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v2086",
+      "name": "Número de empresas com 5 ou mais pessoas ocupadas",
+      "description": "Número de empresas com 5 ou mais pessoas ocupadas",
+      "dataset": "ibge-medida-t10457-v2086",
+      "variable": "2086",
+      "fact": "fact_medida_t10457_v2086",
+      "column": "valor",
+      "unit": "Unidades",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v2086",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 2086, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v2086",
+      "dataset": "ibge-medida-t10457-v2086",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Número de empresas com 5 ou mais pessoas ocupadas",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v2086",
+        "tabela": "10457",
+        "variavel": "2086",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v810",
+    "kpi_id": "industria_uf_v810",
+    "indicator_id": "industria_uf_v810",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Valor bruto da produção industrial",
+    "definicao_catalogo": "Valor bruto da produção industrial",
+    "nome_indicador": "Valor bruto da produção industrial",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v810",
+      "name": "Valor bruto da produção industrial",
+      "description": "Valor bruto da produção industrial",
+      "dataset": "ibge-medida-t10457-v810",
+      "variable": "810",
+      "fact": "fact_medida_t10457_v810",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v810",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 810, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v810",
+      "dataset": "ibge-medida-t10457-v810",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Valor bruto da produção industrial",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v810",
+        "tabela": "10457",
+        "variavel": "810",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v834",
+    "kpi_id": "industria_uf_v834",
+    "indicator_id": "industria_uf_v834",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Encargos sociais e trabalhistas, indenizações e benefícios",
+    "definicao_catalogo": "Encargos sociais e trabalhistas, indenizações e benefícios",
+    "nome_indicador": "Encargos sociais e trabalhistas, indenizações e benefícios",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v834",
+      "name": "Encargos sociais e trabalhistas, indenizações e benefícios",
+      "description": "Encargos sociais e trabalhistas, indenizações e benefícios",
+      "dataset": "ibge-medida-t10457-v834",
+      "variable": "834",
+      "fact": "fact_medida_t10457_v834",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v834",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 834, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v834",
+      "dataset": "ibge-medida-t10457-v834",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Encargos sociais e trabalhistas, indenizações e benefícios",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v834",
+        "tabela": "10457",
+        "variavel": "834",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v835",
+    "kpi_id": "industria_uf_v835",
+    "indicator_id": "industria_uf_v835",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Total de receitas líquidas de vendas",
+    "definicao_catalogo": "Total de receitas líquidas de vendas",
+    "nome_indicador": "Total de receitas líquidas de vendas",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v835",
+      "name": "Total de receitas líquidas de vendas",
+      "description": "Total de receitas líquidas de vendas",
+      "dataset": "ibge-medida-t10457-v835",
+      "variable": "835",
+      "fact": "fact_medida_t10457_v835",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v835",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 835, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v835",
+      "dataset": "ibge-medida-t10457-v835",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Total de receitas líquidas de vendas",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v835",
+        "tabela": "10457",
+        "variavel": "835",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v836",
+    "kpi_id": "industria_uf_v836",
+    "indicator_id": "industria_uf_v836",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Receita líquida de vendas de atividades industriais",
+    "definicao_catalogo": "Receita líquida de vendas de atividades industriais",
+    "nome_indicador": "Receita líquida de vendas de atividades industriais",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v836",
+      "name": "Receita líquida de vendas de atividades industriais",
+      "description": "Receita líquida de vendas de atividades industriais",
+      "dataset": "ibge-medida-t10457-v836",
+      "variable": "836",
+      "fact": "fact_medida_t10457_v836",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v836",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 836, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v836",
+      "dataset": "ibge-medida-t10457-v836",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Receita líquida de vendas de atividades industriais",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v836",
+        "tabela": "10457",
+        "variavel": "836",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v837",
+    "kpi_id": "industria_uf_v837",
+    "indicator_id": "industria_uf_v837",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Receita líquida de vendas de atividades não industriais",
+    "definicao_catalogo": "Receita líquida de vendas de atividades não industriais",
+    "nome_indicador": "Receita líquida de vendas de atividades não industriais",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v837",
+      "name": "Receita líquida de vendas de atividades não industriais",
+      "description": "Receita líquida de vendas de atividades não industriais",
+      "dataset": "ibge-medida-t10457-v837",
+      "variable": "837",
+      "fact": "fact_medida_t10457_v837",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v837",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 837, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v837",
+      "dataset": "ibge-medida-t10457-v837",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Receita líquida de vendas de atividades não industriais",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v837",
+        "tabela": "10457",
+        "variavel": "837",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v838",
+    "kpi_id": "industria_uf_v838",
+    "indicator_id": "industria_uf_v838",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Total de custos e despesas",
+    "definicao_catalogo": "Total de custos e despesas",
+    "nome_indicador": "Total de custos e despesas",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v838",
+      "name": "Total de custos e despesas",
+      "description": "Total de custos e despesas",
+      "dataset": "ibge-medida-t10457-v838",
+      "variable": "838",
+      "fact": "fact_medida_t10457_v838",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v838",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 838, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v838",
+      "dataset": "ibge-medida-t10457-v838",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Total de custos e despesas",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v838",
+        "tabela": "10457",
+        "variavel": "838",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v839",
+    "kpi_id": "industria_uf_v839",
+    "indicator_id": "industria_uf_v839",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Total de custos das operações industriais",
+    "definicao_catalogo": "Total de custos das operações industriais",
+    "nome_indicador": "Total de custos das operações industriais",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v839",
+      "name": "Total de custos das operações industriais",
+      "description": "Total de custos das operações industriais",
+      "dataset": "ibge-medida-t10457-v839",
+      "variable": "839",
+      "fact": "fact_medida_t10457_v839",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v839",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 839, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v839",
+      "dataset": "ibge-medida-t10457-v839",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Total de custos das operações industriais",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v839",
+        "tabela": "10457",
+        "variavel": "839",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
+  },
+  {
+    "ficha": "industria_uf_v840",
+    "kpi_id": "industria_uf_v840",
+    "indicator_id": "industria_uf_v840",
+    "status": "candidata_sidra_em_validacao",
+    "nome_portal": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+    "definicao_catalogo": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+    "nome_indicador": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+    "sigla": "não localizada em campo próprio",
+    "unidade_portal": "Mil Reais",
+    "aditividade_territorial_configurada": "non_additive",
+    "regra_temporal_configurada": null,
+    "granularidade": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+    "semantica_atual": {
+      "id": "industria_uf_v840",
+      "name": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+      "description": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+      "dataset": "ibge-medida-t10457-v840",
+      "variable": "840",
+      "fact": "fact_medida_t10457_v840",
+      "column": "valor",
+      "unit": "Mil Reais",
+      "additivity": "non_additive",
+      "concept": "industria_uf_v840",
+      "path": [
+        "Indústria",
+        "Estrutura e peso da indústria"
+      ],
+      "caveats": [
+        "Medida nativa da tabela SIDRA 10457, variável 840, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.",
+        "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.",
+        "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.",
+        "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.",
+        "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."
+      ],
+      "incompatible_with": [],
+      "first_period": null,
+      "time_aggregation": null,
+      "derived_levels": []
+    },
+    "fato_configurado": {
+      "id": "fact_medida_t10457_v840",
+      "dataset": "ibge-medida-t10457-v840",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "ligacoes": [
+      {
+        "dataset": "ibge-medida-t10457-v840",
+        "tabela": "10457",
+        "variavel": "840",
+        "metodo": "M18"
+      }
+    ],
+    "metodos": [
+      "M18"
+    ],
+    "lacunas": [
+      "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+      "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+      "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+      "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+    ],
+    "datas": {
+      "consulta_documental": "2026-12-02",
+      "consulta_descritor": "2026-12-02T10:14:45.617129+00:00",
+      "referencia": "2024",
+      "obtencao_dados": "ver linhagem da candidata; distinto da consulta documental",
+      "publicacao_portal": "não promovida por esta atualização"
+    },
+    "qualidade": "descritor/configuração por IDs; candidata requer aceite próprio",
+    "texto": "nome e nota oficiais não equivalem a definição metodológica integral"
   }
 ]

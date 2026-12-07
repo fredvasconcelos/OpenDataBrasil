@@ -46,6 +46,175 @@
       "evidencia": "web35",
       "afirmacao": "O material histórico usa linha de US$ 6,85/dia PPC-2017, corrigida pela inflação, e rendimento domiciliar per capita com exclusões de condições domiciliares.",
       "lacuna": "O descritor preservado 5845/5877 desta revisão cita US$ 8,30/dia PPC-2021 e fator R$ 2,44983620. São versões diferentes. Não transportar limiar, série ou pesos do caderno antigo à série atual; memória independente específica da revisão atual continua pendente."
+    },
+    "industria_uf_v631": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v673": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v811": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v2086": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v834": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v835": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v836": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v837": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v838": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v839": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v840": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf_v810": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
+    },
+    "industria_uf": {
+      "natureza": "atualizacao_documental_sem_ativacao",
+      "tabela": "10457",
+      "categorias": 32,
+      "restricoes": [
+        "PUBLICACAO: ficha e configuração não promovem a candidata ao portal servido.",
+        "CONCEITO: Descricao vazia permanece ausente; manual da edição parcial.",
+        "COBERTURA: manter recortes nativos, sem extrapolar território ou calendário.",
+        "METODO: referência de pesquisa não homologa fórmulas, pesos ou percentuais."
+      ],
+      "metodo_base": "M18",
+      "descricao_oficial": "não localizada no campo Descricao"
     }
   }
 }

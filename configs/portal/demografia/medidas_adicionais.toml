@@ -2,7 +2,7 @@
 
 config_version = "1.0.0"
 scope = "demografia"
-dimension_order = ["c12404ma", "c892ma"]
+dimension_order = ["c12404ma", "c892ma", "c12762ma"]
 
 [[themes]]
 id = "populacao"
@@ -628,16 +628,19 @@ label = "Estrutura e peso da indústria"
 id = "industria_uf_v631"
 label = "Pessoal ocupado nas unidades locais industriais"
 indicator = "industria_uf_v631"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
 
 [[themes.subthemes.kpis]]
 id = "industria_uf_v673"
 label = "Remunerações nas unidades locais industriais"
 indicator = "industria_uf_v673"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
 
 [[themes.subthemes.kpis]]
 id = "industria_uf_v811"
 label = "Valor da transformação industrial (UF)"
 indicator = "industria_uf_v811"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
 
 [[themes]]
 id = "comercio"
@@ -857,3 +860,65 @@ indicator = "ipp_v1395"
 id = "ipp_v10008"
 label = "IPP: número-índice"
 indicator = "ipp_v10008"
+
+[[themes]]
+id = "industria"
+label = "Indústria"
+
+[[themes.subthemes]]
+id = "estrutura_industrial"
+label = "Estrutura e peso da indústria"
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v2086"
+label = "Número de empresas com 5 ou mais pessoas ocupadas"
+indicator = "industria_uf_v2086"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v834"
+label = "Encargos sociais e trabalhistas, indenizações e benefícios"
+indicator = "industria_uf_v834"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v835"
+label = "Total de receitas líquidas de vendas"
+indicator = "industria_uf_v835"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v836"
+label = "Receita líquida de vendas de atividades industriais"
+indicator = "industria_uf_v836"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v837"
+label = "Receita líquida de vendas de atividades não industriais"
+indicator = "industria_uf_v837"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v838"
+label = "Total de custos e despesas"
+indicator = "industria_uf_v838"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v839"
+label = "Total de custos das operações industriais"
+indicator = "industria_uf_v839"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v840"
+label = "Custos com consumo de matérias-primas, materiais auxiliares e componentes"
+indicator = "industria_uf_v840"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]
+
+[[themes.subthemes.kpis]]
+id = "industria_uf_v810"
+label = "Valor bruto da produção industrial"
+indicator = "industria_uf_v810"
+dimensions = [{ "classification" = "c12762ma", "partition" = "p117897", "label" = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)", "native_categories" = true, "sum_categories" = false }]

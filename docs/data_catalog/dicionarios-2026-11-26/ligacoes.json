@@ -21296,288 +21296,6 @@
     "referencia_calendario_territorio": "tabelas.json#9515"
   },
   {
-    "ficha": "industria_uf",
-    "indicador": "industria_uf",
-    "kpi": "industria_uf",
-    "dataset": "ibge-sidra-10457",
-    "tabela": "10457",
-    "variavel": "13816",
-    "variavel_oficial": {
-      "Id": 13816,
-      "Nome": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
-      "CasasDecimaisArmazenamento": 0,
-      "CasasDecimaisApresentacao": 0,
-      "AdmitePercentual": true,
-      "PermiteSomaPeriodos": false,
-      "PermiteSomaUnidadesTerritoriais": false,
-      "PeriodoDisponibilidadeExcecao": "",
-      "UnidadeMedida": "Unidades",
-      "Tipo": "Básica",
-      "Descricao": ""
-    },
-    "pesquisa": "Pesquisa Industrial Anual - Empresa",
-    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
-    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
-    "periodicidade_fonte": "período único",
-    "calendario_fonte": "Ano",
-    "disponibilidade_fonte": "2024",
-    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
-    "atualizacao_descritor": "2026-06-24 10:00:00",
-    "parametros_captura": {
-      "table": "10457",
-      "variables": [
-        "13816"
-      ],
-      "territorial_levels": [
-        "n3"
-      ],
-      "period_discovery_level": "n3",
-      "estimated_values_per_period": 864,
-      "min_rows": 1,
-      "max_rows": 864,
-      "refresh_recent_periods": 1,
-      "classifications": {
-        "c12762": "all"
-      }
-    },
-    "parametros_silver": {
-      "transformer": "sidra_observation",
-      "territorial_reference": "ibge-dtb"
-    },
-    "regras_gold": {},
-    "linhagem_snapshot": [
-      {
-        "dataset_id": "ibge-sidra-10457",
-        "indicator_id": "industria_uf",
-        "levels": [
-          "uf"
-        ],
-        "periods": [
-          "2024"
-        ],
-        "source_table_id": "10457",
-        "source_variable_id": "13816"
-      }
-    ],
-    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
-    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
-    "evidencia_descritor": {
-      "sha256": "aa15ae88902a2b2dcc2344425cb5c17e94f0c6d1e7b9a2de00dcb1a427cf9906",
-      "consulta_em": "2026-11-25T14:30:19.573691+00:00",
-      "tipo": "descritor preservado; sem nova consulta nesta execução"
-    },
-    "metodo_pesquisa": "M18",
-    "licenca": "ibge-reuso-com-citacao",
-    "referencia_calendario_territorio": "tabelas.json#10457"
-  },
-  {
-    "ficha": "industria_uf_v631",
-    "indicador": "industria_uf_v631",
-    "kpi": "industria_uf_v631",
-    "dataset": "ibge-medida-t10457-v631",
-    "tabela": "10457",
-    "variavel": "631",
-    "variavel_oficial": {
-      "Id": 631,
-      "Nome": "Pessoal ocupado em 31/12",
-      "CasasDecimaisArmazenamento": 0,
-      "CasasDecimaisApresentacao": 0,
-      "AdmitePercentual": true,
-      "PermiteSomaPeriodos": false,
-      "PermiteSomaUnidadesTerritoriais": false,
-      "PeriodoDisponibilidadeExcecao": "",
-      "UnidadeMedida": "Pessoas",
-      "Tipo": "Básica",
-      "Descricao": ""
-    },
-    "pesquisa": "Pesquisa Industrial Anual - Empresa",
-    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
-    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
-    "periodicidade_fonte": "anual",
-    "calendario_fonte": "Ano",
-    "disponibilidade_fonte": "2024",
-    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
-    "atualizacao_descritor": "2026-06-24 10:00:00",
-    "parametros_captura": {
-      "table": "10457",
-      "variables": [
-        "631"
-      ],
-      "territorial_levels": [
-        "n3"
-      ],
-      "periods": [
-        "2024"
-      ],
-      "classifications": {
-        "c12762": "117897"
-      },
-      "period_type": "ano",
-      "group_periods_by_year": false,
-      "level_periods": {},
-      "estimated_values_per_period": 67,
-      "min_rows": 1,
-      "max_rows": 67,
-      "refresh_recent_periods": 1,
-      "period_discovery_level": "n3"
-    },
-    "parametros_silver": {
-      "transformer": "sidra_observation",
-      "territorial_reference": "ibge-dtb",
-      "panorama_support": true
-    },
-    "regras_gold": {},
-    "linhagem_snapshot": [],
-    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
-    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
-    "evidencia_descritor": {
-      "sha256": "aa15ae88902a2b2dcc2344425cb5c17e94f0c6d1e7b9a2de00dcb1a427cf9906",
-      "consulta_em": "2026-11-25T14:30:19.573691+00:00",
-      "tipo": "descritor preservado; sem nova consulta nesta execução"
-    },
-    "metodo_pesquisa": "M18",
-    "licenca": "ibge-reuso-com-citacao",
-    "referencia_calendario_territorio": "tabelas.json#10457"
-  },
-  {
-    "ficha": "industria_uf_v673",
-    "indicador": "industria_uf_v673",
-    "kpi": "industria_uf_v673",
-    "dataset": "ibge-medida-t10457-v673",
-    "tabela": "10457",
-    "variavel": "673",
-    "variavel_oficial": {
-      "Id": 673,
-      "Nome": "Salários, retiradas e outras remunerações",
-      "CasasDecimaisArmazenamento": 0,
-      "CasasDecimaisApresentacao": 0,
-      "AdmitePercentual": true,
-      "PermiteSomaPeriodos": false,
-      "PermiteSomaUnidadesTerritoriais": false,
-      "PeriodoDisponibilidadeExcecao": "",
-      "UnidadeMedida": "Mil Reais",
-      "Tipo": "Básica",
-      "Descricao": ""
-    },
-    "pesquisa": "Pesquisa Industrial Anual - Empresa",
-    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
-    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
-    "periodicidade_fonte": "anual",
-    "calendario_fonte": "Ano",
-    "disponibilidade_fonte": "2024",
-    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
-    "atualizacao_descritor": "2026-06-24 10:00:00",
-    "parametros_captura": {
-      "table": "10457",
-      "variables": [
-        "673"
-      ],
-      "territorial_levels": [
-        "n3"
-      ],
-      "periods": [
-        "2024"
-      ],
-      "classifications": {
-        "c12762": "117897"
-      },
-      "period_type": "ano",
-      "group_periods_by_year": false,
-      "level_periods": {},
-      "estimated_values_per_period": 67,
-      "min_rows": 1,
-      "max_rows": 67,
-      "refresh_recent_periods": 1,
-      "period_discovery_level": "n3"
-    },
-    "parametros_silver": {
-      "transformer": "sidra_observation",
-      "territorial_reference": "ibge-dtb",
-      "panorama_support": true
-    },
-    "regras_gold": {},
-    "linhagem_snapshot": [],
-    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
-    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
-    "evidencia_descritor": {
-      "sha256": "aa15ae88902a2b2dcc2344425cb5c17e94f0c6d1e7b9a2de00dcb1a427cf9906",
-      "consulta_em": "2026-11-25T14:30:19.573691+00:00",
-      "tipo": "descritor preservado; sem nova consulta nesta execução"
-    },
-    "metodo_pesquisa": "M18",
-    "licenca": "ibge-reuso-com-citacao",
-    "referencia_calendario_territorio": "tabelas.json#10457"
-  },
-  {
-    "ficha": "industria_uf_v811",
-    "indicador": "industria_uf_v811",
-    "kpi": "industria_uf_v811",
-    "dataset": "ibge-medida-t10457-v811",
-    "tabela": "10457",
-    "variavel": "811",
-    "variavel_oficial": {
-      "Id": 811,
-      "Nome": "Valor da transformação industrial",
-      "CasasDecimaisArmazenamento": 0,
-      "CasasDecimaisApresentacao": 0,
-      "AdmitePercentual": true,
-      "PermiteSomaPeriodos": false,
-      "PermiteSomaUnidadesTerritoriais": false,
-      "PeriodoDisponibilidadeExcecao": "",
-      "UnidadeMedida": "Mil Reais",
-      "Tipo": "Básica",
-      "Descricao": ""
-    },
-    "pesquisa": "Pesquisa Industrial Anual - Empresa",
-    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
-    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
-    "periodicidade_fonte": "anual",
-    "calendario_fonte": "Ano",
-    "disponibilidade_fonte": "2024",
-    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
-    "atualizacao_descritor": "2026-06-24 10:00:00",
-    "parametros_captura": {
-      "table": "10457",
-      "variables": [
-        "811"
-      ],
-      "territorial_levels": [
-        "n3"
-      ],
-      "periods": [
-        "2024"
-      ],
-      "classifications": {
-        "c12762": "117897"
-      },
-      "period_type": "ano",
-      "group_periods_by_year": false,
-      "level_periods": {},
-      "estimated_values_per_period": 67,
-      "min_rows": 1,
-      "max_rows": 67,
-      "refresh_recent_periods": 1,
-      "period_discovery_level": "n3"
-    },
-    "parametros_silver": {
-      "transformer": "sidra_observation",
-      "territorial_reference": "ibge-dtb",
-      "panorama_support": true
-    },
-    "regras_gold": {},
-    "linhagem_snapshot": [],
-    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
-    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
-    "evidencia_descritor": {
-      "sha256": "aa15ae88902a2b2dcc2344425cb5c17e94f0c6d1e7b9a2de00dcb1a427cf9906",
-      "consulta_em": "2026-11-25T14:30:19.573691+00:00",
-      "tipo": "descritor preservado; sem nova consulta nesta execução"
-    },
-    "metodo_pesquisa": "M18",
-    "licenca": "ibge-reuso-com-citacao",
-    "referencia_calendario_territorio": "tabelas.json#10457"
-  },
-  {
     "ficha": "inpc",
     "indicador": "inpc",
     "kpi": "inpc",
@@ -59674,5 +59392,1038 @@
     "metodo_pesquisa": "M23",
     "licenca": "ibge-reuso-com-citacao",
     "referencia_calendario_territorio": "tabelas.json#5906"
+  },
+  {
+    "ficha": "industria_uf_v631",
+    "indicador": "industria_uf_v631",
+    "kpi": "industria_uf_v631",
+    "dataset": "ibge-medida-t10457-v631",
+    "tabela": "10457",
+    "variavel": "631",
+    "variavel_oficial": {
+      "Id": 631,
+      "Nome": "Pessoal ocupado em 31/12",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Pessoas",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "631"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v631",
+      "dataset": "ibge-medida-t10457-v631",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Pessoal ocupado em 31/12",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v673",
+    "indicador": "industria_uf_v673",
+    "kpi": "industria_uf_v673",
+    "dataset": "ibge-medida-t10457-v673",
+    "tabela": "10457",
+    "variavel": "673",
+    "variavel_oficial": {
+      "Id": 673,
+      "Nome": "Salários, retiradas e outras remunerações",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "673"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v673",
+      "dataset": "ibge-medida-t10457-v673",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Salários, retiradas e outras remunerações",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v811",
+    "indicador": "industria_uf_v811",
+    "kpi": "industria_uf_v811",
+    "dataset": "ibge-medida-t10457-v811",
+    "tabela": "10457",
+    "variavel": "811",
+    "variavel_oficial": {
+      "Id": 811,
+      "Nome": "Valor da transformação industrial",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "811"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v811",
+      "dataset": "ibge-medida-t10457-v811",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Valor da transformação industrial",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v2086",
+    "indicador": "industria_uf_v2086",
+    "kpi": "industria_uf_v2086",
+    "dataset": "ibge-medida-t10457-v2086",
+    "tabela": "10457",
+    "variavel": "2086",
+    "variavel_oficial": {
+      "Id": 2086,
+      "Nome": "Número de empresas com 5 ou mais pessoas ocupadas",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Unidades",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "2086"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v2086",
+      "dataset": "ibge-medida-t10457-v2086",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Número de empresas com 5 ou mais pessoas ocupadas",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v834",
+    "indicador": "industria_uf_v834",
+    "kpi": "industria_uf_v834",
+    "dataset": "ibge-medida-t10457-v834",
+    "tabela": "10457",
+    "variavel": "834",
+    "variavel_oficial": {
+      "Id": 834,
+      "Nome": "Encargos sociais e trabalhistas, indenizações e benefícios",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "834"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v834",
+      "dataset": "ibge-medida-t10457-v834",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Encargos sociais e trabalhistas, indenizações e benefícios",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v835",
+    "indicador": "industria_uf_v835",
+    "kpi": "industria_uf_v835",
+    "dataset": "ibge-medida-t10457-v835",
+    "tabela": "10457",
+    "variavel": "835",
+    "variavel_oficial": {
+      "Id": 835,
+      "Nome": "Total de receitas líquidas de vendas",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "835"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v835",
+      "dataset": "ibge-medida-t10457-v835",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Total de receitas líquidas de vendas",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v836",
+    "indicador": "industria_uf_v836",
+    "kpi": "industria_uf_v836",
+    "dataset": "ibge-medida-t10457-v836",
+    "tabela": "10457",
+    "variavel": "836",
+    "variavel_oficial": {
+      "Id": 836,
+      "Nome": "Receita líquida de vendas de atividades industriais",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "836"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v836",
+      "dataset": "ibge-medida-t10457-v836",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Receita líquida de vendas de atividades industriais",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v837",
+    "indicador": "industria_uf_v837",
+    "kpi": "industria_uf_v837",
+    "dataset": "ibge-medida-t10457-v837",
+    "tabela": "10457",
+    "variavel": "837",
+    "variavel_oficial": {
+      "Id": 837,
+      "Nome": "Receita líquida de vendas de atividades não industriais",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "837"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v837",
+      "dataset": "ibge-medida-t10457-v837",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Receita líquida de vendas de atividades não industriais",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v838",
+    "indicador": "industria_uf_v838",
+    "kpi": "industria_uf_v838",
+    "dataset": "ibge-medida-t10457-v838",
+    "tabela": "10457",
+    "variavel": "838",
+    "variavel_oficial": {
+      "Id": 838,
+      "Nome": "Total de custos e despesas",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "838"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v838",
+      "dataset": "ibge-medida-t10457-v838",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Total de custos e despesas",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v839",
+    "indicador": "industria_uf_v839",
+    "kpi": "industria_uf_v839",
+    "dataset": "ibge-medida-t10457-v839",
+    "tabela": "10457",
+    "variavel": "839",
+    "variavel_oficial": {
+      "Id": 839,
+      "Nome": "Total de custos das operações industriais",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "839"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v839",
+      "dataset": "ibge-medida-t10457-v839",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Total de custos das operações industriais",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v840",
+    "indicador": "industria_uf_v840",
+    "kpi": "industria_uf_v840",
+    "dataset": "ibge-medida-t10457-v840",
+    "tabela": "10457",
+    "variavel": "840",
+    "variavel_oficial": {
+      "Id": 840,
+      "Nome": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "840"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v840",
+      "dataset": "ibge-medida-t10457-v840",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Custos com consumo de matérias-primas, materiais auxiliares e componentes",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf_v810",
+    "indicador": "industria_uf_v810",
+    "kpi": "industria_uf_v810",
+    "dataset": "ibge-medida-t10457-v810",
+    "tabela": "10457",
+    "variavel": "810",
+    "variavel_oficial": {
+      "Id": 810,
+      "Nome": "Valor bruto da produção industrial",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Mil Reais",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "anual",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "810"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "periods": [
+        "2024"
+      ],
+      "classifications": {
+        "c12762": "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283"
+      },
+      "period_type": "ano",
+      "group_periods_by_year": false,
+      "level_periods": {},
+      "estimated_values_per_period": 2144,
+      "min_rows": 1,
+      "max_rows": 2144,
+      "refresh_recent_periods": 1,
+      "period_discovery_level": "n3"
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb",
+      "panorama_support": true
+    },
+    "regras_gold": {
+      "id": "fact_medida_t10457_v810",
+      "dataset": "ibge-medida-t10457-v810",
+      "grain": "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)",
+      "description": "Valor bruto da produção industrial",
+      "classifications": {
+        "c12762ma": "c12762ma_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
+  },
+  {
+    "ficha": "industria_uf",
+    "indicador": "industria_uf",
+    "kpi": "industria_uf",
+    "dataset": "ibge-sidra-10457",
+    "tabela": "10457",
+    "variavel": "13816",
+    "variavel_oficial": {
+      "Id": 13816,
+      "Nome": "Número de unidades locais de empresas com 5 ou mais pessoas ocupadas",
+      "CasasDecimaisArmazenamento": 0,
+      "CasasDecimaisApresentacao": 0,
+      "AdmitePercentual": true,
+      "PermiteSomaPeriodos": false,
+      "PermiteSomaUnidadesTerritoriais": false,
+      "PeriodoDisponibilidadeExcecao": "",
+      "UnidadeMedida": "Unidades",
+      "Tipo": "Básica",
+      "Descricao": ""
+    },
+    "pesquisa": "Pesquisa Industrial Anual - Empresa",
+    "titulo_tabela": "Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)",
+    "fonte_produtora": "IBGE - Pesquisa Industrial Anual - Empresa",
+    "periodicidade_fonte": "período único",
+    "calendario_fonte": "Ano",
+    "disponibilidade_fonte": "2024",
+    "notas_fonte": "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais. 2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias.",
+    "atualizacao_descritor": "2026-06-24 10:00:00",
+    "parametros_captura": {
+      "table": "10457",
+      "variables": [
+        "13816"
+      ],
+      "territorial_levels": [
+        "n3"
+      ],
+      "period_discovery_level": "n3",
+      "estimated_values_per_period": 864,
+      "min_rows": 1,
+      "max_rows": 864,
+      "refresh_recent_periods": 1,
+      "classifications": {
+        "c12762": "all"
+      }
+    },
+    "parametros_silver": {
+      "transformer": "sidra_observation",
+      "territorial_reference": "ibge-dtb"
+    },
+    "regras_gold": {
+      "id": "fact_sidra_10457",
+      "dataset": "ibge-sidra-10457",
+      "grain": "território (UF) x ano x classificação nacional de atividades econômicas (cnae 2.0)",
+      "description": "Unidades locais industriais, pessoal ocupado e salários: tabela SIDRA 10457 (Dados gerais das unidades locais industriais de empresas industriais com 5 ou mais pessoas ocupadas, por Unidade da Federação, segundo as divisões de atividades (CNAE 2.0) (série nova)), por classificação nacional de atividades econômicas (cnae 2.0).",
+      "classifications": {
+        "c12762": "c12762_category_key"
+      },
+      "fixed_categories": {},
+      "table_rules": {}
+    },
+    "linhagem_snapshot": [
+      {
+        "dataset_id": "ibge-sidra-10457",
+        "indicator_id": "industria_uf",
+        "levels": [
+          "uf"
+        ],
+        "periods": [
+          "2024"
+        ],
+        "source_table_id": "10457",
+        "source_variable_id": "13816"
+      }
+    ],
+    "referencia_url": "https://sidra.ibge.gov.br/tabela/10457",
+    "descritor_url": "https://apisidra.ibge.gov.br/DescritoresTabela/t/10457",
+    "evidencia_descritor": {
+      "sha256": "001a82e43236cfdc614f7258c1003a1d65952efb2b24cedc92625e777e293751",
+      "consulta_em": "2026-12-02T10:14:45.617129+00:00",
+      "tipo": "resposta oficial preservada"
+    },
+    "metodo_pesquisa": "M18",
+    "licenca": "ibge-reuso-com-citacao",
+    "referencia_calendario_territorio": "tabelas.json#10457"
   }
 ]

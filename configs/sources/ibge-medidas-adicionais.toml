@@ -3249,7 +3249,7 @@ id = "ibge-medida-t10457-v631"
 source = "ibge-sidra"
 official_id = "10457"
 title = "Pessoal ocupado em 31/12"
-description = "Medida nativa da tabela SIDRA 10457, variável 631, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas."
+description = "Medida nativa da tabela SIDRA 10457, variável 631, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
 license = "ibge-reuso-com-citacao"
 access_classification = "public_conditional"
 periodicity = "anual"
@@ -3260,13 +3260,13 @@ table = "10457"
 variables = ["631"]
 territorial_levels = ["n3"]
 periods = ["2024"]
-classifications = { "c12762" = "117897" }
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
 period_type = "ano"
 group_periods_by_year = false
 level_periods = {}
-estimated_values_per_period = 67
+estimated_values_per_period = 2144
 min_rows = 1
-max_rows = 67
+max_rows = 2144
 refresh_recent_periods = 1
 period_discovery_level = "n3"
 
@@ -3280,7 +3280,7 @@ id = "ibge-medida-t10457-v673"
 source = "ibge-sidra"
 official_id = "10457"
 title = "Salários, retiradas e outras remunerações"
-description = "Medida nativa da tabela SIDRA 10457, variável 673, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas."
+description = "Medida nativa da tabela SIDRA 10457, variável 673, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
 license = "ibge-reuso-com-citacao"
 access_classification = "public_conditional"
 periodicity = "anual"
@@ -3291,13 +3291,13 @@ table = "10457"
 variables = ["673"]
 territorial_levels = ["n3"]
 periods = ["2024"]
-classifications = { "c12762" = "117897" }
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
 period_type = "ano"
 group_periods_by_year = false
 level_periods = {}
-estimated_values_per_period = 67
+estimated_values_per_period = 2144
 min_rows = 1
-max_rows = 67
+max_rows = 2144
 refresh_recent_periods = 1
 period_discovery_level = "n3"
 
@@ -3311,7 +3311,7 @@ id = "ibge-medida-t10457-v811"
 source = "ibge-sidra"
 official_id = "10457"
 title = "Valor da transformação industrial"
-description = "Medida nativa da tabela SIDRA 10457, variável 811, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas."
+description = "Medida nativa da tabela SIDRA 10457, variável 811, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
 license = "ibge-reuso-com-citacao"
 access_classification = "public_conditional"
 periodicity = "anual"
@@ -3322,13 +3322,13 @@ table = "10457"
 variables = ["811"]
 territorial_levels = ["n3"]
 periods = ["2024"]
-classifications = { "c12762" = "117897" }
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
 period_type = "ano"
 group_periods_by_year = false
 level_periods = {}
-estimated_values_per_period = 67
+estimated_values_per_period = 2144
 min_rows = 1
-max_rows = 67
+max_rows = 2144
 refresh_recent_periods = 1
 period_discovery_level = "n3"
 
@@ -4261,6 +4261,285 @@ estimated_values_per_period = 492
 min_rows = 1
 max_rows = 492
 refresh_recent_periods = 1
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v2086"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Número de empresas com 5 ou mais pessoas ocupadas"
+description = "Medida nativa da tabela SIDRA 10457, variável 2086, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["2086"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v834"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Encargos sociais e trabalhistas, indenizações e benefícios"
+description = "Medida nativa da tabela SIDRA 10457, variável 834, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["834"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v835"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Total de receitas líquidas de vendas"
+description = "Medida nativa da tabela SIDRA 10457, variável 835, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["835"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v836"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Receita líquida de vendas de atividades industriais"
+description = "Medida nativa da tabela SIDRA 10457, variável 836, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["836"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v837"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Receita líquida de vendas de atividades não industriais"
+description = "Medida nativa da tabela SIDRA 10457, variável 837, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["837"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v838"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Total de custos e despesas"
+description = "Medida nativa da tabela SIDRA 10457, variável 838, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["838"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v839"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Total de custos das operações industriais"
+description = "Medida nativa da tabela SIDRA 10457, variável 839, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["839"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v840"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Custos com consumo de matérias-primas, materiais auxiliares e componentes"
+description = "Medida nativa da tabela SIDRA 10457, variável 840, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["840"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
+
+[datasets.silver]
+transformer = "sidra_observation"
+territorial_reference = "ibge-dtb"
+panorama_support = true
+
+[[datasets]]
+id = "ibge-medida-t10457-v810"
+source = "ibge-sidra"
+official_id = "10457"
+title = "Valor bruto da produção industrial"
+description = "Medida nativa da tabela SIDRA 10457, variável 810, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas."
+license = "ibge-reuso-com-citacao"
+access_classification = "public_conditional"
+periodicity = "anual"
+reference_url = "https://sidra.ibge.gov.br/tabela/10457"
+
+[datasets.params]
+table = "10457"
+variables = ["810"]
+territorial_levels = ["n3"]
+periods = ["2024"]
+classifications = { "c12762" = "117897,116880,116881,116884,116887,116897,116905,116910,116911,116952,116960,116965,116985,116994,117007,117015,117029,117039,117048,117082,117089,117099,117116,117136,117159,117179,117196,117229,117245,117261,117267,117283" }
+period_type = "ano"
+group_periods_by_year = false
+level_periods = {}
+estimated_values_per_period = 2144
+min_rows = 1
+max_rows = 2144
+refresh_recent_periods = 1
+period_discovery_level = "n3"
 
 [datasets.silver]
 transformer = "sidra_observation"

@@ -33,12 +33,13 @@ def test_repository_panorama_is_valid() -> None:
     assert len(panorama.temas) == 20
     assert len(panorama.subthemes()) == 64
     # + POF de 1987 e 1995 (387, 400, 414; ADR-0016) e 3 séries compostas (ADR-0022).
-    assert len(panorama.items()) == 290  # inclui 118 complementos e três medidas agropecuárias
+    assert len(panorama.items()) == 299  # inclui nove medidas industriais adicionadas na 10457
     # + 9514 → 9606; + POF de 1987 e 1995 (387, 400, 414 e 417)
-    assert sum(k.kpi is not None for _, _, k in panorama.items()) == 146  # 24 curados + 122 medidas
+    assert sum(k.kpi is not None for _, _, k in panorama.items()) == 155  # 24 curados + 131 medidas
     # Variáveis fixadas e KPIs cujo Total é só o universo (esperam as categorias).
     by_id = {k.id: k for _, _, k in panorama.items()}
     assert by_id["homicidios"].variavel == "13532"
+    assert by_id["industria_uf_v835"].tabela == "10457"
     assert sum(k.requer_categoria for k in by_id.values()) == 19
     # Filtros se adaptam ao tema: sem cor ou raça na agropecuária.
     agro = next(t for t in panorama.temas if t.id == "agropecuaria")

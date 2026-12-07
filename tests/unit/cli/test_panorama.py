@@ -24,8 +24,8 @@ def test_validar_reports_counts() -> None:
         app, ["panorama", "validar", "--panorama", str(PANORAMA), "--portal-dir", str(PORTAL)]
     )
     assert result.exit_code == 0, result.output
-    # Inclui as 90 medidas complementares; os seis itens planejados continuam distintos.
-    assert "20 temas, 64 subtemas, 290 KPIs (284 publicados, 6 planejados)" in result.output
+    # Inclui nove novas medidas industriais; os seis itens planejados continuam distintos.
+    assert "20 temas, 64 subtemas, 299 KPIs (293 publicados, 6 planejados)" in result.output
 
 
 def test_render_catalog_flags_coverage() -> None:

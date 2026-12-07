@@ -712,7 +712,9 @@ def test_query_endpoint_applies_semantic_rules(stack: dict[str, Any]) -> None:
 
 def test_dicionarios_expoem_fichas_apoios_e_candidatas_sem_ativacao(stack: dict[str, Any]) -> None:
     index = _get(stack, "/api/v1/dictionaries")
-    assert len(index["entries"]) == 335
+    assert len(index["entries"]) == 344
+    industrial = _get(stack, "/api/v1/dictionaries/industria_uf_v835")
+    assert industrial["links"][0]["variavel"] == "835"
     assert len(index["expansions"]) == 50
     assert index["preparation"]["total"] == 50
     entry = _get(stack, "/api/v1/dictionaries/nascidos_vivos")

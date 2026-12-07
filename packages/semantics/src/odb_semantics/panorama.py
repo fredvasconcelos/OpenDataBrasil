@@ -116,6 +116,7 @@ class PanoramaKpi(_Strict):
     categorias: list[str] = Field(default_factory=list)
     # Exposição adicional, optativa, de categorias já observadas na Gold.
     categorias_nativas: tuple[str, ...] = ()
+    soma_categorias: bool = True
     # Detalhes preservados na projeção mensal. Habilitar só em candidata reconciliada.
     mes_detalhes: tuple[str, ...] = ()
     # Total derivado (ADR-0023): a classificação não tem Total, ou o da fonte mistura
