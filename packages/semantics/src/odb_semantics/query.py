@@ -308,13 +308,22 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
     by_time = aggregates_time(query, meta)
     filters = _filters(query, params, "p.ancestor_period" if by_time else "o.period")
     prefixes = {meta[i].native_breakdown_prefix for i in query.indicators}
+    native_breakdowns: str | None = None
     if prefixes and all(p is not None and re.fullmatch(r"t[0-9]+c", p) for p in prefixes):
-        terms = ["b.breakdown_key = 'none'"]
+        # Recortes nativos: a dim_breakdown entra no join já restrita a "none" e à faixa
+        # "t<tabela>c…" de cada indicador, um ramo de UNION ALL por faixa. Com o filtro
+        # "b.breakdown_key = 'none' OR (faixa)" no WHERE, o DuckDB não podava os arquivos
+        # da dim_breakdown (29,6 milhões de chaves) e lia a tabela inteira em toda consulta
+        # do painel nativo: 0,55 s → 0,2 s por consulta em 07/12/2026, com o mesmo resultado.
+        branches = ["SELECT * FROM {{brk}} WHERE breakdown_key = 'none'"]
         for n, prefix in enumerate(sorted(p for p in prefixes if p is not None)):
             low, high = f"native_breakdown_low_{n}", f"native_breakdown_high_{n}"
             params[low], params[high] = prefix, prefix[:-1] + "d"
-            terms.append(f"(b.breakdown_key >= ${low} AND b.breakdown_key < ${high})")
-        filters.append("(" + " OR ".join(terms) + ")")
+            branches.append(
+                f"SELECT * FROM {{{{brk}}}} WHERE breakdown_key >= ${low} "
+                f"AND breakdown_key < ${high}"
+            )
+        native_breakdowns = "(" + " UNION ALL ".join(branches) + ")"
     elif all(
         not re.match(r"t[0-9]", c) for i in query.indicators for c in meta[i].classification_ids
     ):
@@ -389,6 +398,12 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
         aliases = {a: TABLE_ALIASES[a] for a in ("obs", "geo", "brk", "anc")}
     if query.within is not None:
         aliases["anc"] = ANCESTOR_TABLE
+    if native_breakdowns is not None:
+        joined = "JOIN {{brk}} AS b ON"
+        if sql.count(joined) != 1:  # pragma: no cover - todos os modelos acima têm um join
+            msg = "plano nativo sem o join da dim_breakdown"
+            raise SemanticError(msg)
+        sql = sql.replace(joined, f"JOIN {native_breakdowns} AS b ON")
     return QueryPlan(
         sql_template=sql,
         params=params,

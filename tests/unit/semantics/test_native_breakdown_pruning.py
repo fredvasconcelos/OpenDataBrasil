@@ -131,3 +131,55 @@ def test_kpi_curado_nao_le_o_espaco_de_recortes_nativos() -> None:
             assert len(rows) == (2 if ident == "pop" else 1)
     finally:
         connection.close()
+
+
+def test_plano_nativo_restringe_a_dim_breakdown_no_join_sem_or() -> None:
+    """A faixa de cada tabela entra num ramo próprio: o DuckDB poda os arquivos de cada um.
+
+    Com "breakdown_key = 'none' OR (faixa)" no WHERE, a dim_breakdown era lida inteira
+    (0,55 s por consulta do painel nativo; 0,2 s com os ramos em 07/12/2026).
+    """
+    metas = {
+        f"sidra_t{t}_v1": IndicatorMeta(
+            f"sidra_t{t}_v1",
+            "Pessoas",
+            "Pessoas",
+            "additive",
+            "people",
+            ("brasil",),
+            ("2025",),
+            (f"t{t}c1",),
+            native_breakdown_prefix=f"t{t}c",
+        )
+        for t in (10, 100)
+    }
+    plan = plan_query(IndicatorQuery(tuple(metas), "brasil"), metas)
+    sql = plan.sql_template
+    assert sql.count("UNION ALL") == 2  # "none" e uma faixa por tabela
+    assert "b.breakdown_key = 'none' OR" not in sql
+    assert plan.params["native_breakdown_low_0"] == "t100c"
+    assert plan.params["native_breakdown_high_1"] == "t10d"
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            "CREATE TABLE obs AS SELECT * FROM (VALUES "
+            "('sidra_t10_v1','brasil:1','brasil','2025','t10c1:0',1.0,'valid','P','10'),"
+            "('sidra_t100_v1','brasil:1','brasil','2025','t100c1:0',2.0,'valid','P','100')"
+            ") AS t(indicator_id, geography_key, level_id, period, breakdown_key, value, "
+            "value_status, unit, source_table_id)"
+        )
+        connection.execute(
+            "CREATE TABLE geo AS SELECT 'brasil:1' AS geography_key, 'Brasil' AS name"
+        )
+        connection.execute(
+            "CREATE TABLE brk AS SELECT * FROM (VALUES "
+            "('none','Sem desagregação',[]::VARCHAR[]),('t10c1:0','Total',[]::VARCHAR[]),"
+            "('t100c1:0','Total',[]::VARCHAR[]),('t11c1:0','Outra',[]::VARCHAR[])"
+            ") AS t(breakdown_key, label, non_total_classifications)"
+        )
+        for alias in plan.aliases:
+            sql = sql.replace("{{" + alias + "}}", alias)
+        rows = connection.execute(sql, plan.params).fetchall()
+    finally:
+        connection.close()
+    assert [r[0] for r in rows] == ["sidra_t100_v1", "sidra_t10_v1"]
