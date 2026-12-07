@@ -370,12 +370,15 @@ def integer_annual_plan(
     defer_value_budget: bool = False,
     allowed_levels: tuple[int, ...] = (1, 2, 3),
     category_calendar: bool = False,
+    variable_calendar: bool = False,
 ) -> list[SidraPartition]:
     """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica.
 
     Com ``category_calendar`` (contrato revisado, ADR-0052), uma categoria com período de
     disponibilidade próprio só é pedida nos períodos que o descritor publica para ela.
     Nenhuma categoria é descartada: calendário ilegível ou sem período no recorte recusa.
+    Com ``variable_calendar`` (ADR-0053, D-R4), o mesmo vale para a variável: cada uma só
+    é pedida nos períodos que o descritor publica para ela.
     """
     if descriptor.get("TipoPeriodo") not in (
         ("Ano", "Mês", "Trimestre") if native_calendars else ("Ano",)
@@ -387,7 +390,7 @@ def integer_annual_plan(
     variables = [v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"]
     if not variables or any(
         (v.get("CasasDecimaisArmazenamento", 0) > (6 if allow_decimals else 0))
-        or v.get("PeriodoDisponibilidadeExcecao")
+        or (v.get("PeriodoDisponibilidadeExcecao") and not variable_calendar)
         for v in variables
     ):
         raise ValueError("Precisão ou disponibilidade exige contrato específico")
@@ -405,6 +408,13 @@ def integer_annual_plan(
     if calendar and not category_calendar:
         raise ValueError("Calendário de categoria exige contrato específico")
     kind = str(descriptor.get("TipoPeriodo"))
+    for var in variables:
+        if var.get("PeriodoDisponibilidadeExcecao") and not any(
+            availability_covers(var["PeriodoDisponibilidadeExcecao"], kind, [p]) for p in periods
+        ):
+            raise ValueError(
+                f"Variável {var['Id']} sem período publicado no recorte ou calendário ilegível"
+            )
     for cat in calendar:
         if not any(
             availability_covers(cat["PeriodoDisponibilidadeExcecao"], kind, [p]) for p in periods
@@ -429,7 +439,12 @@ def integer_annual_plan(
             str(descriptor["Id"]),
             p,
             tuple((str(n["Id"]), n["QuantidadeUnidadesAtivas"]) for n in levels),
-            tuple((str(v["Id"]), v["UnidadeMedida"]) for v in variables),
+            tuple(
+                (str(v["Id"]), v["UnidadeMedida"])
+                for v in variables
+                if not v.get("PeriodoDisponibilidadeExcecao")
+                or availability_covers(v["PeriodoDisponibilidadeExcecao"], kind, [p])
+            ),
             tuple((str(cl["Id"]), cl["Nome"], published(cl, p)) for cl in classes),
             checksum,
         )

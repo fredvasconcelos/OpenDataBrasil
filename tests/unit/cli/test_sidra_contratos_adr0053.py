@@ -1,0 +1,174 @@
+"""Contratos da ADR-0053: Total declarado pelo id (D-R2, caso 1) e calendário por variável.
+
+Os dois ficam desligados por padrão; ligados, não descartam, não somam e não preenchem.
+"""
+
+from __future__ import annotations
+
+import runpy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from odb_ingestion.sidra_batch import integer_annual_plan
+
+SCRIPT = Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py"
+CAPTURA = runpy.run_path(str(SCRIPT))
+
+
+def pmc(variacao: str = "fevereiro 2000 a setembro 2026") -> dict[str, Any]:
+    """Descritor mínimo no formato da 8880: índice desde janeiro, variação desde fevereiro."""
+    return {
+        "Id": 8880,
+        "Nome": "Índice e variação do volume de vendas",
+        "Pesquisa": "Pesquisa Mensal de Comércio",
+        "TipoPeriodo": "Mês",
+        "Periodos": [{"Codigo": 200001}, {"Codigo": 200002}, {"Codigo": 200003}],
+        "Variaveis": [
+            {
+                "Id": 7169,
+                "Nome": "Número-índice",
+                "Tipo": "Básica",
+                "UnidadeMedida": "Número-índice",
+            },
+            {
+                "Id": 11708,
+                "Nome": "Variação mês/mês",
+                "Tipo": "Básica",
+                "UnidadeMedida": "%",
+                "CasasDecimaisArmazenamento": 1,
+                "PeriodoDisponibilidadeExcecao": variacao,
+            },
+        ],
+        "NiveisTerritoriais": [{"Id": 1, "QuantidadeUnidadesAtivas": 1}],
+        "Classificacoes": [],
+    }
+
+
+def variaveis_por_mes(plano: list[Any]) -> dict[str, tuple[str, ...]]:
+    return {p.period: tuple(v for v, _ in p.variables) for p in plano}
+
+
+def plano(desc: dict[str, Any], **kw: Any) -> list[Any]:
+    return integer_annual_plan(
+        desc, "abc", native_calendars=True, allow_decimals=True, max_periods=400, **kw
+    )
+
+
+def test_sem_contrato_o_calendario_de_variavel_continua_bloqueando() -> None:
+    with pytest.raises(ValueError, match="disponibilidade exige contrato"):
+        plano(pmc())
+
+
+def test_calendario_pede_cada_variavel_so_nos_meses_publicados() -> None:
+    meses = variaveis_por_mes(plano(pmc(), variable_calendar=True))
+    assert meses["200001"] == ("7169",)
+    assert meses["200002"] == ("7169", "11708")
+    assert meses["200003"] == ("7169", "11708")
+    # Cada coordenada pedida é uma célula esperada: nenhuma variável some do contrato.
+    assert sum(p.expected_rows for p in plano(pmc(), variable_calendar=True)) == 1 + 2 + 2
+
+
+def test_tabela_sem_calendario_de_variavel_nao_muda_com_o_contrato_ligado() -> None:
+    desc = pmc()
+    desc["Variaveis"][1]["PeriodoDisponibilidadeExcecao"] = ""
+    assert plano(desc) == plano(desc, variable_calendar=True)
+
+
+@pytest.mark.parametrize("excecao", ["janeiro 2030 a março 2030", "a partir de 2001", "2000"])
+def test_calendario_de_variavel_ilegivel_ou_fora_do_recorte_recusa(excecao: str) -> None:
+    with pytest.raises(ValueError, match="Variável 11708 sem período publicado"):
+        plano(pmc(excecao), variable_calendar=True)
+
+
+def test_recorte_nacional_guarda_o_calendario_da_variavel() -> None:
+    escopo = {
+        "scope_kind": "brazil_native",
+        "period_type": "Mês",
+        "levels": ["1"],
+        "periods": ["200001", "200002", "200003"],
+        "geography_reference": "native-descriptor",
+    }
+    with pytest.raises(ValueError, match="Disponibilidade não cobre"):
+        CAPTURA["current_geography_scope"](pmc(), escopo)
+    recorte, niveis = CAPTURA["current_geography_scope"](pmc(), escopo, variable_calendar=True)
+    assert niveis == (1,)
+    assert (
+        recorte["Variaveis"][1]["PeriodoDisponibilidadeExcecao"] == "fevereiro 2000 a setembro 2026"
+    )
+    assert variaveis_por_mes(plano(recorte, variable_calendar=True))["200001"] == ("7169",)
+
+
+def industria(nomes: list[tuple[int, str, int]] | None = None) -> dict[str, Any]:
+    """Descritor mínimo no formato da c7: "Indústria geral" no mesmo nível das partes."""
+    nomes = nomes or [
+        (1, "Indústria geral", 0),
+        (2, "Indústrias extrativas", 0),
+        (3, "Indústrias de transformação", 0),
+        (4, "Fabricação de produtos alimentícios", 1),
+    ]
+    return {
+        "Id": 8888,
+        "Nome": "Produção Física Industrial",
+        "Pesquisa": "Pesquisa Industrial Mensal - Produção Física",
+        "TipoPeriodo": "Mês",
+        "Variaveis": [
+            {
+                "Id": 12606,
+                "Nome": "Número-índice",
+                "Tipo": "Básica",
+                "UnidadeMedida": "Número-índice",
+            }
+        ],
+        "Classificacoes": [
+            {
+                "Id": 544,
+                "Nome": "Seções e atividades industriais",
+                "Categorias": [
+                    {"Id": i, "Nome": nome, "NivelIdentacao": nivel} for i, nome, nivel in nomes
+                ],
+            }
+        ],
+    }
+
+
+def test_sem_contrato_o_agregado_com_outro_nome_continua_bloqueando() -> None:
+    with pytest.raises(ValueError, match="sem categoria Total"):
+        CAPTURA["native_catalog"](industria())
+
+
+def test_total_declarado_pelo_id_segue_a_indentacao_sem_somar() -> None:
+    catalogo = CAPTURA["native_catalog"](industria(), None, {"544": "1"})
+    (classificacao,) = catalogo.classifications
+    assert classificacao.total == "1"
+    arestas = {p.parent: list(p.categories) for p in classificacao.partitions}
+    assert arestas == {"1": ["2", "3"], "3": ["4"]}
+    assert all(not p.summable and not p.exhaustive for p in classificacao.partitions)
+
+
+def test_total_declarado_em_lista_plana_liga_as_irmas() -> None:
+    plana = [(1, "1. Total", 0), (2, "2. Comércio de veículos", 0), (3, "3. Atacado", 0)]
+    catalogo = CAPTURA["native_catalog"](industria(plana), None, {"544": "1"})
+    (classificacao,) = catalogo.classifications
+    assert {p.parent: list(p.categories) for p in classificacao.partitions} == {"1": ["2", "3"]}
+
+
+@pytest.mark.parametrize(
+    ("nomes", "total", "motivo"),
+    [
+        (None, "9", "não publicado"),
+        (None, "4", "fora do nível superior"),
+        ([(1, "Total", 0), (2, "Indústria geral", 0)], "2", "já há categoria Total"),
+    ],
+)
+def test_total_declarado_recusa_contrato_inconsistente(
+    nomes: list[tuple[int, str, int]] | None, total: str, motivo: str
+) -> None:
+    with pytest.raises(ValueError, match=motivo):
+        CAPTURA["native_catalog"](industria(nomes), None, {"544": total})
+
+
+def test_total_por_codigo_e_por_id_ao_mesmo_tempo_recusa() -> None:
+    with pytest.raises(ValueError, match="ao mesmo tempo"):
+        CAPTURA["native_catalog"](industria(), {"544": {"total": "1"}}, {"544": "1"})

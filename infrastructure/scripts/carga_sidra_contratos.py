@@ -118,7 +118,11 @@ def resolve_native_period_units(
 
 
 def brazil_native_scope(
-    descriptor: dict[str, Any], scope: dict[str, Any], *, category_calendar: bool = False
+    descriptor: dict[str, Any],
+    scope: dict[str, Any],
+    *,
+    category_calendar: bool = False,
+    variable_calendar: bool = False,
 ) -> tuple[dict[str, Any], tuple[int, ...]]:
     """Recorte nacional em períodos declarados, sem projetar territórios históricos.
 
@@ -165,7 +169,14 @@ def brazil_native_scope(
         "NiveisTerritoriais": [admitted(levels[0])],
         "Periodos": [p for p in descriptor["Periodos"] if str(p["Codigo"]) in codes],
         "Variaveis": [
-            admitted(v) if v["Tipo"] == "Básica" else dict(v) for v in descriptor["Variaveis"]
+            dict(v)
+            if v["Tipo"] != "Básica"
+            or (
+                variable_calendar
+                and not availability_covers(v.get("PeriodoDisponibilidadeExcecao"), kind, codes)
+            )
+            else admitted(v)
+            for v in descriptor["Variaveis"]
         ],
         "Classificacoes": [
             {
@@ -186,13 +197,22 @@ def brazil_native_scope(
 
 
 def current_geography_scope(
-    descriptor: dict[str, Any], scope: dict[str, Any], *, category_calendar: bool = False
+    descriptor: dict[str, Any],
+    scope: dict[str, Any],
+    *,
+    category_calendar: bool = False,
+    variable_calendar: bool = False,
 ) -> tuple[dict[str, Any], tuple[int, ...]]:
     """Recorte explícito de 2025, sem transformar geografia ou inventar período."""
     if not scope:
         return descriptor, (1, 2, 3)
     if scope.get("scope_kind") == "brazil_native":
-        return brazil_native_scope(descriptor, scope, category_calendar=category_calendar)
+        return brazil_native_scope(
+            descriptor,
+            scope,
+            category_calendar=category_calendar,
+            variable_calendar=variable_calendar,
+        )
     required = {"year", "levels", "geography_reference"}
     period_type = scope.get("period_type", "Ano")
     scope_kind = scope.get("scope_kind", "municipal")
@@ -295,8 +315,36 @@ def code_hierarchy(cl: dict[str, Any], total: str) -> dict[str, list[str]]:
     return edges
 
 
+def declared_total(cl: dict[str, Any], total: str) -> Detail:
+    """Total com outro nome (ADR-0053, D-R2 caso 1): a categoria agregada oficial, pelo id.
+
+    Contrato revisado para classificações cujo agregado não se chama "Total" ("Indústria
+    geral", "1. Total"). A categoria precisa estar publicada no nível superior, e a árvore
+    segue a indentação do descritor, como no Total nomeado. Nada é somado.
+    """
+    cats = cl["Categorias"]
+    if any(str(c.get("Nome")) == "Total" for c in cats):
+        raise ValueError(f"c{cl['Id']}: já há categoria Total; não declarar outra")
+    chosen = [c for c in cats if str(c["Id"]) == total]
+    if not chosen:
+        raise ValueError(f"c{cl['Id']}: Total declarado {total} não publicado")
+    level0 = min(int(c.get("NivelIdentacao") or 0) for c in cats)
+    if int(chosen[0].get("NivelIdentacao") or 0) != level0:
+        raise ValueError(f"c{cl['Id']}: Total declarado {total} fora do nível superior")
+    probe = {
+        **cl,
+        "Categorias": [{**c, "Nome": "Total"} if str(c["Id"]) == total else c for c in cats],
+    }
+    detail, reason = _detail_of(probe, {})
+    if detail is None:
+        raise ValueError("Hierarquia exige contrato próprio: " + reason)
+    return detail
+
+
 def native_catalog(
-    descriptor: dict[str, Any], hierarchy_by_code: dict[str, dict[str, str]] | None = None
+    descriptor: dict[str, Any],
+    hierarchy_by_code: dict[str, dict[str, str]] | None = None,
+    total_by_id: dict[str, str] | None = None,
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método."""
     table = str(descriptor["Id"])
@@ -304,7 +352,12 @@ def native_catalog(
     classes = []
     for cl in descriptor["Classificacoes"]:
         override = (hierarchy_by_code or {}).get(str(cl["Id"]))
-        if override is not None:
+        declared = (total_by_id or {}).get(str(cl["Id"]))
+        if override is not None and declared is not None:
+            raise ValueError(f"c{cl['Id']}: Total por código e por id ao mesmo tempo")
+        if declared is not None:
+            detail = declared_total(cl, str(declared))
+        elif override is not None:
             edges = code_hierarchy(cl, str(override["total"]))
             detail = Detail(
                 cid=f"c{cl['Id']}",
@@ -678,8 +731,12 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 selected_descriptor, native_scope, period_units
             )
             category_calendar = bool(reviewed.get(tid, {}).get("category_calendar", False))
+            variable_calendar = bool(reviewed.get(tid, {}).get("variable_calendar", False))
             planning, allowed_levels = current_geography_scope(
-                selected_descriptor, native_scope, category_calendar=category_calendar
+                selected_descriptor,
+                native_scope,
+                category_calendar=category_calendar,
+                variable_calendar=variable_calendar,
             )
             plan = integer_annual_plan(
                 planning,
@@ -692,9 +749,12 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 defer_value_budget=True,
                 allowed_levels=allowed_levels,
                 category_calendar=category_calendar,
+                variable_calendar=variable_calendar,
             )
             catalog = native_catalog(
-                selected_descriptor, reviewed.get(tid, {}).get("hierarchy_by_code")
+                selected_descriptor,
+                reviewed.get(tid, {}).get("hierarchy_by_code"),
+                reviewed.get(tid, {}).get("total_by_id"),
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
