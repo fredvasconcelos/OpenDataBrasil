@@ -452,6 +452,11 @@ def integer_annual_plan(
         )
         for p in periods
     ]
+    # Calendário por variável: período sem nenhuma variável publicada não tem o que
+    # pedir (a fonte não publica nada ali); não vira partição vazia.
+    plan = [p for p in plan if p.variables]
+    if not plan:
+        raise ValueError("Nenhuma variável publicada nos períodos do recorte")
     if not defer_value_budget and (
         any(p.expected_rows > MAX_PARTITION_VALUES for p in plan)
         or sum(p.expected_rows for p in plan) > max_table_values

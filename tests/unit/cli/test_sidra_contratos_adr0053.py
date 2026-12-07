@@ -293,3 +293,48 @@ def test_subconjunto_de_categorias_so_restringe_a_classificacao_escolhida() -> N
 def test_subconjunto_de_categorias_recusa_selecao_invalida(selecao: dict[str, list[str]]) -> None:
     with pytest.raises(ValueError, match="categorias"):
         CAPTURA["select_categories"](com_tipos_de_indice(pmc()), selecao)
+
+
+def test_periodo_sem_nenhuma_variavel_publicada_nao_vira_particao() -> None:
+    desc = pmc()
+    desc["Variaveis"] = desc["Variaveis"][1:]  # só a variação, publicada desde fevereiro
+    meses = variaveis_por_mes(plano(desc, variable_calendar=True))
+    assert list(meses) == ["200002", "200003"]
+
+
+def unidade_por_categoria(unidades: tuple[str, str]) -> dict[str, Any]:
+    desc = com_tipos_de_indice(pmc())
+    desc["Variaveis"] = [
+        {
+            "Id": 8676,
+            "Nome": "Índice de receita nominal de serviços",
+            "Tipo": "Básica",
+            "UnidadeMedida": "Vide categorias da classificação 'Tipos de índice'",
+        }
+    ]
+    for cat, unidade in zip(desc["Classificacoes"][0]["Categorias"], unidades, strict=True):
+        cat["UnidadeMedida"] = unidade
+    return desc
+
+
+def test_unidade_da_variavel_vem_das_categorias_de_medida() -> None:
+    desc = CAPTURA["resolve_category_units"](unidade_por_categoria(("%", "%")), ["11046"])
+    assert desc["Variaveis"][0]["UnidadeMedida"] == "%"
+    catalogo = CAPTURA["native_catalog"](desc, None, None, ["11046"])
+    assert {i.unit for i in catalogo.indicators} == {"%"}
+    # Sem contrato de medida, a variável fica como a fonte escreve (e o planejador recusa).
+    intacta = CAPTURA["resolve_category_units"](unidade_por_categoria(("%", "%")), None)
+    assert intacta["Variaveis"][0]["UnidadeMedida"].startswith("Vide categorias")
+
+
+def test_categorias_de_medida_com_unidades_diferentes_recusam() -> None:
+    with pytest.raises(ValueError, match="unidades diferentes"):
+        CAPTURA["resolve_category_units"](unidade_por_categoria(("Número-índice", "%")), ["11046"])
+    # Restringir às categorias de mesma unidade resolve.
+    restrito = CAPTURA["select_categories"](
+        unidade_por_categoria(("Número-índice", "%")), {"11046": ["56726"]}
+    )
+    assert (
+        CAPTURA["resolve_category_units"](restrito, ["11046"])["Variaveis"][0]["UnidadeMedida"]
+        == "%"
+    )

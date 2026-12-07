@@ -99,6 +99,39 @@ def select_categories(
     return {**descriptor, "Classificacoes": out}
 
 
+UNIT_BY_CATEGORY = re.compile(r"Vide categorias da classificação '(.+)'")
+
+
+def resolve_category_units(
+    descriptor: dict[str, Any], measures: list[str] | None
+) -> dict[str, Any]:
+    """Unidade da variável que remete à classificação de medida (ADR-0053, D-R2 caso 2).
+
+    Em "Tipos de índice", a unidade está em cada categoria ("Vide categorias da
+    classificação ..."). Com as categorias contratadas todas na mesma unidade, ela vale
+    para a variável; unidades diferentes recusam (restringir as categorias). Nada é
+    convertido.
+    """
+    if not measures:
+        return descriptor
+    by_name = {
+        str(cl["Nome"]): cl for cl in descriptor["Classificacoes"] if str(cl["Id"]) in measures
+    }
+    variables = []
+    for v in descriptor["Variaveis"]:
+        match = UNIT_BY_CATEGORY.fullmatch(str(v.get("UnidadeMedida", "")))
+        if v["Tipo"] != "Básica" or match is None or match[1] not in by_name:
+            variables.append(v)
+            continue
+        units = {str(c.get("UnidadeMedida") or "") for c in by_name[match[1]]["Categorias"]}
+        if len(units) != 1 or "" in units:
+            raise ValueError(
+                f"Variável {v['Id']}: categorias de medida com unidades diferentes {sorted(units)}"
+            )
+        variables.append({**v, "UnidadeMedida": units.pop()})
+    return {**descriptor, "Variaveis": variables}
+
+
 def resolve_native_period_units(
     descriptor: dict[str, Any], scope: dict[str, Any], units: dict[str, str] | None
 ) -> dict[str, Any]:
@@ -878,6 +911,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             selected_descriptor = select_basic_variables(descriptor, basic_variables)
             selected_descriptor = select_categories(
                 selected_descriptor, reviewed.get(tid, {}).get("categories_only")
+            )
+            selected_descriptor = resolve_category_units(
+                selected_descriptor, reviewed.get(tid, {}).get("measure_classifications")
             )
             discontinued = reviewed.get(tid, {}).get("discontinued")
             period_units = reviewed.get(tid, {}).get("period_units")
