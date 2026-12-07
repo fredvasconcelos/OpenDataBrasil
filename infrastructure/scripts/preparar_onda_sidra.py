@@ -69,6 +69,58 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+def source_variable(variable: str) -> str:
+    """Variável de origem no SIDRA: sem o sufixo da categoria de medida (``28_m2538`` → ``28``).
+
+    Na classificação de medida (ADR-0053, D-R2 caso 2), a variável do indicador junta a
+    categoria; o descritor e o registro da fonte usam a de origem.
+    """
+    return re.sub(r"_m\d+$", "", variable)
+
+
+MEASURE = re.compile(r"_m(\d+)$")
+
+
+def measure_dimension(descriptor: dict[str, Any], catalog: SemanticCatalog) -> str | None:
+    """Nome da classificação de medida da candidata (ADR-0053, D-R2 caso 2), ou ``None``.
+
+    É a classificação do descritor que saiu do catálogo e cujas categorias são os sufixos
+    das variáveis dos indicadores.
+    """
+    suffixes = {m[1] for i in catalog.indicators if (m := MEASURE.search(i.variable))}
+    if not suffixes:
+        return None
+    present = {c.id for c in catalog.classifications}
+    found = [
+        cl
+        for cl in descriptor["Classificacoes"]
+        if f"t{descriptor['Id']}c{cl['Id']}" not in present
+        and suffixes <= {str(c["Id"]) for c in cl["Categorias"]}
+    ]
+    require(len(found) == 1, "Classificação de medida não identificada no descritor")
+    return str(found[0]["Nome"])
+
+
+def measure_view(silver: pl.DataFrame, dimension: str | None) -> pl.DataFrame:
+    """A Silver como a modelagem a lê: a categoria de medida entra na variável.
+
+    O mesmo tratamento do capturador; a Silver gravada não muda.
+    """
+    if dimension is None:
+        return silver
+    element = pl.element().struct.field("dimension")
+    return silver.with_columns(
+        (
+            pl.col("variable_id")
+            + pl.lit("_m")
+            + pl.col("classifications")
+            .list.eval(pl.element().filter(element == dimension).struct.field("category_id"))
+            .list.first()
+        ).alias("variable_id"),
+        pl.col("classifications").list.eval(pl.element().filter(element != dimension)),
+    )
+
+
 def discover_candidates(out: Path, additional: Path | None = None) -> list[dict[str, Any]]:
     """Reutiliza Gold separada por caminhos explícitos, sem sobrescrever candidatas."""
     found = [
@@ -157,6 +209,10 @@ def restore_native_roots(
     evidence: list[dict[str, Any]] = []
     table = str(descriptor["Id"])
     for current, payload in zip(catalog.classifications, data["classifications"], strict=True):
+        if not current.total_published:
+            # Sem Total publicado (ADR-0053): o contrato fixou as categorias do topo; as
+            # que ele deixou de fora (descontinuadas, D-R4) não têm observação nem raiz.
+            continue
         source = next(
             c for c in descriptor["Classificacoes"] if current.id == f"t{table}c{c['Id']}"
         )
@@ -659,7 +715,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
         for indicator in data["indicators"]:
             indicator["additivity"] = (
                 "additive"
-                if variables[indicator["variable"]].get("PermiteSomaUnidadesTerritoriais")
+                if variables[source_variable(indicator["variable"])].get(
+                    "PermiteSomaUnidadesTerritoriais"
+                )
                 else "non_additive"
             )
         corrected, restored = restore_native_roots(SemanticCatalog.model_validate(data), desc)
@@ -730,7 +788,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
     selected_rows = 0
     for candidate, local_catalog in zip(candidates, catalogs, strict=True):
         silver_ref = candidate["versions"]["sidra_observation"]
-        local_silver = reader.scan(silver_ref["uri"], silver_ref["delta_version"]).collect()
+        local_silver = measure_view(
+            reader.scan(silver_ref["uri"], silver_ref["delta_version"]).collect(),
+            measure_dimension(descriptors_by_table[candidate["table"]], local_catalog),
+        )
         selected = model.select_silver(
             local_silver, model.indicator_map(local_catalog, datasets), local_catalog
         )
@@ -927,7 +988,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
         first = plans[0]
         parameters = {
             "table": candidate["table"],
-            "variables": [i.variable for i in cat.indicators],
+            "variables": list(dict.fromkeys(source_variable(i.variable) for i in cat.indicators)),
             "territorial_levels": ["n" + n[0] for n in first["levels"]],
             "period_discovery_level": "n" + first["levels"][0][0],
             "classifications": {
