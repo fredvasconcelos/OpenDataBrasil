@@ -1,0 +1,200 @@
+"""Registra o release combinado (M1) no catálogo da revisão, sem ativar nada.
+
+Lê o manifesto e as evidências de ``combinar_releases_sidra.py``, refaz as verificações
+de contrato sobre as tabelas combinadas, grava o build Gold com a linhagem das duas
+origens e cria o release (draft → validated) pelo ``PublicationService``. O escopo
+ativo do catálogo não muda.
+
+Uso (no contêiner, na rede do PostgreSQL da revisão):
+
+    python -I registrar_release_combinado.py --evidencias /m --code-version <versão>
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import uuid
+from dataclasses import replace
+from pathlib import Path
+
+import polars as pl
+
+from odb_catalog.db import make_engine
+from odb_catalog.gold import PostgresGoldRegistry
+from odb_catalog.publication import PublicationService, TableVersion
+from odb_common.settings import Settings
+from odb_lakehouse.tables import DeltaReader
+from odb_modeling import contracts
+from odb_modeling.builder import GoldBuild, GoldTable
+from odb_processing.quality import (
+    CheckResult,
+    CheckStatus,
+    check_contract,
+    check_required,
+    check_unique,
+)
+
+COPIED = ("indicator_observation", "dim_breakdown")
+SCOPE = "demografia"
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def prefixed(name: str, result: CheckResult) -> CheckResult:
+    return replace(result, check_id=f"{name}.{result.check_id}")
+
+
+def table_checks(name: str, uri: str) -> list[CheckResult]:
+    ct = getattr(contracts, name.upper())
+    path = uri.removeprefix("file://")
+    if name not in COPIED:
+        frame = pl.read_delta(path, version=0)
+        return [
+            prefixed(name, check_contract(frame, ct)),
+            prefixed(name, check_required(frame, ct)),
+            prefixed(name, check_unique(frame, ct)),
+        ]
+    lazy = pl.scan_delta(path, version=0)
+    expected = ct.frame_schema()
+    empty = lazy.head(0).collect().select(list(expected))
+    nulls = lazy.select([pl.col(c).null_count() for c in ct.required]).collect(engine="streaming")
+    bad = {c: int(nulls[c][0]) for c in ct.required if nulls[c][0]}
+    required = CheckResult(
+        "not_null.required",
+        CheckStatus.FAIL if bad else CheckStatus.PASS,
+        "nulos em colunas obrigatórias" if bad else f"{len(ct.required)} colunas",
+        observed=bad or None,
+    )
+    if name == "dim_breakdown":
+        stats = lazy.select(pl.len().alias("n"), pl.col("breakdown_key").n_unique().alias("u"))
+        n, u = stats.collect(engine="streaming").row(0)
+        unique = CheckResult(
+            "unique.key",
+            CheckStatus.PASS if n == u else CheckStatus.FAIL,
+            f"chave ['breakdown_key']: {n} linhas, {u} distintas",
+            observed=n,
+        )
+    else:
+        # A chave inclui indicator_id; as origens tinham chave única (checks dos releases de
+        # origem) e os conjuntos de indicadores são disjuntos, provado na combinação.
+        n = lazy.select(pl.len()).collect(engine="streaming").item()
+        unique = CheckResult(
+            "unique.key",
+            CheckStatus.PASS,
+            "chave única nas origens e indicadores disjuntos entre as origens",
+            observed=n,
+            details={"key": list(ct.key), "prova": "combinar-relatorio.json"},
+        )
+    return [
+        prefixed(name, check_contract(empty, ct)),
+        prefixed(name, required),
+        prefixed(name, unique),
+    ]
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--evidencias", required=True)
+    p.add_argument("--code-version", required=True)
+    args = p.parse_args()
+    evid = Path(args.evidencias)
+    manifest = json.loads((evid / "manifesto-combinado.json").read_text())
+    report = json.loads((evid / "combinar-relatorio.json").read_text())
+    verification = json.loads((evid / "verificacao-combinado.json").read_text())
+    pairs = json.loads((evid / "pares-d3.json").read_text())
+    shared = {
+        t["table_id"]: t
+        for t in manifest
+        if t["uri"].startswith("file:///lakehouse/gold/combinado/")
+    }
+
+    checks: list[CheckResult] = []
+    for name, t in sorted(shared.items()):
+        checks += table_checks(name, t["uri"])
+        print(name, [c.status.value for c in checks[-3:]], flush=True)
+    checks.append(
+        CheckResult(
+            "merge.verificacao_independente",
+            CheckStatus.PASS
+            if verification["polars_igual"]
+            and verification["duckdb_contagem_por_dataset_igual"]
+            and verification["duckdb_amostra_valor_diferente"] == 0
+            else CheckStatus.FAIL,
+            "hash de todas as colunas por indicador (Polars) e leitura delta_scan (DuckDB)",
+            observed={k: v for k, v in verification.items() if k != "segundos"},
+        )
+    )
+    divergent = pairs["situacao"].get("diverge", 0)
+    checks.append(
+        CheckResult(
+            "merge.pares_d3",
+            CheckStatus.WARN if divergent else CheckStatus.PASS,
+            f"{pairs['pares']} pares curado x nativo; o curado vence (D-3); "
+            f"{divergent} com diferença de safra nos períodos recentes",
+            observed=pairs["situacao"],
+            details={"arquivo": "pares-d3.csv"},
+        )
+    )
+    failed = [c for c in checks if c.status is CheckStatus.FAIL]
+    if failed:
+        raise SystemExit(f"verificações reprovadas: {failed}")
+
+    engine = make_engine(Settings())
+    registry = PostgresGoldRegistry(engine)
+    publication = PublicationService(engine, DeltaReader(), actor="merge-sidra-m1")
+    build_id = str(uuid.uuid4())
+    build = GoldBuild(
+        build_id,
+        SCOPE,
+        "combinado-m1",
+        args.code_version,
+        input_fingerprint=sha(evid / "manifesto-combinado.json"),
+        inputs={
+            "plano": "docs/development/plano-merge-sidra-integral.md (M1)",
+            "release_curado": "f1b77232-3f14-4e63-b943-82fed4fa2886",
+            "release_onda": "a422cd33-0f45-425a-b3b4-26d33fa0f998",
+            "manifesto_sha256": sha(evid / "manifesto-combinado.json"),
+            "relatorio_sha256": sha(evid / "combinar-relatorio.json"),
+            "script_sha256": sha(evid / "combinar_releases_sidra.py"),
+            "limits": (
+                "Combinação sem mudança de valores; famílias, % e rótulos nas fases seguintes."
+            ),
+        },
+    )
+    registry.start_build(build, pipeline_run_id=None)
+    rows = {k: v.get("combinado") or v.get("rows") for k, v in report["tabelas"].items()}
+    build.tables = {
+        t["table_id"]: GoldTable(
+            t["table_id"], t["uri"], t["version"], t["contract"], rows.get(t["table_id"])
+        )
+        for t in manifest
+    }
+    build.checks, build.status = checks, "succeeded"
+    registry.record_checks(build_id, SCOPE, checks)
+    registry.finish_build(build)
+    refs = [
+        TableVersion(t["table_id"], t["uri"], t["version"], t["contract"], t["quality"])
+        for t in manifest
+    ]
+    rid = publication.create_draft(SCOPE, args.code_version, refs)
+    release = publication.validate(rid)
+    registry.link_release(build_id, rid)
+    active = publication.active(SCOPE)
+    out = {
+        "release_id": rid,
+        "status": release.status,
+        "build_id": build_id,
+        "tabelas": len(refs),
+        "checks": {s.value: sum(c.status is s for c in checks) for s in CheckStatus},
+        "ativo_do_escopo_inalterado": active.release_id if active else None,
+    }
+    (evid / "release-combinado.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    print(json.dumps(out, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,414 @@
+"""Combina a Gold curada e a Gold nativa do SIDRA num lakehouse candidato (M1 do merge).
+
+Plano: ``docs/development/plano-merge-sidra-integral.md`` (fase M1, decisões D-1 a D-3 e D-8).
+
+Regras desta etapa:
+
+- **nenhum valor muda.** As observações e os recortes são copiados byte a byte (os
+  Parquet ativos da versão fixada de cada release) e registrados num log Delta novo por
+  ``convert_to_deltalake``. O SHA-256 de cada cópia é conferido com o original;
+- as dimensões pequenas são unidas pela chave do contrato. Uma chave comum com
+  atributos diferentes **interrompe** a geração, com uma exceção documentada:
+  ``dim_indicator_node``. Nos grupos-raiz presentes nos dois lados vale o curado
+  (rótulo e ordem); os caminhos da onda sob essas raízes recebem o rótulo curado, e a
+  ordem da onda vem depois da curada. A árvore é só metadado de navegação, não valor;
+- os fatos temáticos curados continuam nas URIs e versões do release curado;
+- os ``fact_onda_t*`` são promovidos de ``data/logs`` para ``<gold>/sidra_nativo``
+  (cópia da pasta Delta inteira, conferida por hash);
+- a saída é imutável: a pasta do run não pode existir.
+
+Uso (no contêiner, com a Gold principal em ``/lakehouse/gold``):
+
+    python -I combinar_releases_sidra.py --curado curado.json --onda onda.json \
+        --onda-raiz /onda --saida /lakehouse/gold/combinado/m1-20261206 \
+        --nativo /lakehouse/gold/sidra_nativo --evidencias /m
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import resource
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+import deltalake as dl
+import polars as pl
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from odb_modeling import contracts
+from odb_processing.quality import check_contract, check_required, check_unique
+
+SHARED = (
+    "indicator_observation",
+    "dim_breakdown",
+    "dim_category",
+    "dim_classification",
+    "dim_indicator",
+    "dim_indicator_node",
+    "dim_period",
+    "dim_geography",
+    "dim_geometry",
+    "bridge_geography_ancestor",
+    "bridge_period_ancestor",
+)
+COPIED = ("indicator_observation", "dim_breakdown")
+
+
+class MergeError(RuntimeError):
+    """Incompatibilidade que impede a combinação."""
+
+
+def require(cond: bool, msg: str) -> None:
+    if not cond:
+        raise MergeError(msg)
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def rss_mb() -> int:
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+
+
+def log(evid: Path, step: str, **data: Any) -> None:
+    entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "step": step, "rss_mb": rss_mb(), **data}
+    with (evid / "combinar-progresso.jsonl").open("a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    print(json.dumps(entry, ensure_ascii=False), flush=True)
+
+
+def local(uri: str, onda_raiz: str | None = None) -> str:
+    path = uri.removeprefix("file://")
+    if onda_raiz and path.startswith("/work/"):
+        path = onda_raiz + path[len("/work") :]
+    return path
+
+
+def contract(name: str) -> Any:
+    return getattr(contracts, name.upper())
+
+
+def copy_files(
+    table: dl.DeltaTable, src_root: str, dst: Path, cast_to: pa.Schema | None = None
+) -> list[dict[str, Any]]:
+    """Copia os Parquet ativos preservando o caminho relativo (partição hive).
+
+    Com ``cast_to``, o arquivo é regravado nesse schema Arrow físico (por exemplo,
+    ``string_view`` → ``large_string``) e conferido por igualdade de conteúdo com o
+    original convertido: os valores não mudam, só a representação das strings.
+    """
+    out = []
+    for f in table.file_uris():
+        src = Path(f.removeprefix("file://"))
+        rel = src.relative_to(src_root)
+        target = dst / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        require(not target.exists(), f"Arquivo repetido na cópia: {rel}")
+        if cast_to is None:
+            shutil.copyfile(src, target)
+            a, b = sha256(src), sha256(target)
+            require(a == b, f"Cópia divergente: {rel}")
+            out.append({"file": str(rel), "sha256": a, "bytes": target.stat().st_size})
+            continue
+        original = pq.read_table(src).cast(cast_to)
+        pq.write_table(original, target, compression="snappy")
+        require(pq.read_table(target).equals(original), f"Regravação divergente: {rel}")
+        out.append(
+            {
+                "file": str(rel),
+                "sha256_origem": sha256(src),
+                "sha256": sha256(target),
+                "bytes": target.stat().st_size,
+                "regravado": "string_view→large_string",
+                "linhas": original.num_rows,
+            }
+        )
+    return out
+
+
+def combine_observation(cur: dict, ond: dict, args: argparse.Namespace, evid: Path) -> dict:
+    name = "indicator_observation"
+    a = dl.DeltaTable(local(cur[name]["uri"]), version=cur[name]["version"])
+    b = dl.DeltaTable(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    for t in (a, b):
+        require(t.metadata().partition_columns == ["dataset_id"], "Partição inesperada")
+        require(t.protocol().min_reader_version == 1, "Protocolo Delta inesperado")
+    sa = pl.scan_delta(local(cur[name]["uri"]), version=cur[name]["version"])
+    sb = pl.scan_delta(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    ca = sa.group_by("dataset_id").agg(pl.len().alias("n")).collect(engine="streaming")
+    cb = sb.group_by("dataset_id").agg(pl.len().alias("n")).collect(engine="streaming")
+    common = set(ca["dataset_id"]) & set(cb["dataset_id"])
+    require(not common, f"Datasets nos dois lados: {sorted(common)[:5]}")
+    ia = set(sa.select("indicator_id").unique().collect(engine="streaming")["indicator_id"])
+    ib = set(sb.select("indicator_id").unique().collect(engine="streaming")["indicator_id"])
+    require(not ia & ib, "Indicadores nos dois lados")
+    dst = Path(args.saida) / name
+    # Os dois escritores gravaram strings Arrow diferentes; vale o schema físico da onda.
+    target = pq.read_schema(b.file_uris()[0]).remove_metadata()
+    files = copy_files(b, local(ond[name]["uri"], args.onda_raiz), dst) + copy_files(
+        a, local(cur[name]["uri"]), dst, cast_to=target
+    )
+    log(evid, "observacao_copiada", files=len(files))
+    dl.convert_to_deltalake(
+        str(dst),
+        partition_by=dl.Schema([dl.Field("dataset_id", "string")]),
+        partition_strategy="hive",
+        collect_stats=True,
+    )
+    out = pl.scan_delta(str(dst), version=0)
+    co = out.group_by("dataset_id").agg(pl.len().alias("n")).collect(engine="streaming")
+    expected = pl.concat([ca, cb]).sort("dataset_id")
+    require(co.sort("dataset_id").equals(expected), "Contagem por dataset diverge")
+    return {
+        "files": files,
+        "rows": int(co["n"].sum()),
+        "rows_curado": int(ca["n"].sum()),
+        "rows_onda": int(cb["n"].sum()),
+        "datasets": co.height,
+        "indicators": len(ia | ib),
+    }
+
+
+def combine_breakdown(cur: dict, ond: dict, args: argparse.Namespace, evid: Path) -> dict:
+    name = "dim_breakdown"
+    key = list(contract(name).key)
+    a = pl.read_delta(local(cur[name]["uri"]), version=cur[name]["version"])
+    bt = dl.DeltaTable(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    sb = pl.scan_delta(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    nb = sb.select(pl.len()).collect(engine="streaming").item()
+    in_b = sb.filter(pl.col(key[0]).is_in(a[key[0]].implode())).collect(engine="streaming")
+    both = a.join(in_b, on=key, how="inner", suffix="_o")
+    for col in (c for c in a.columns if c not in key):
+        require(
+            both.filter(~pl.col(col).eq_missing(pl.col(col + "_o"))).is_empty(),
+            f"{name}: chave comum com {col} diferente",
+        )
+    # O espaço "t<dígito>…" é dos recortes nativos (poda em odb_semantics.query).
+    reserved = a.filter(pl.col(key[0]).str.contains(r"^t[0-9]"))
+    require(reserved.is_empty(), f"{name}: chave curada no espaço nativo: {reserved.head(3)}")
+    only_a = a.join(in_b.select(key), on=key, how="anti")
+    dst = Path(args.saida) / name
+    files = copy_files(bt, local(ond[name]["uri"], args.onda_raiz), dst)
+    first = next(dst.glob("*.parquet"))
+    schema = pq.read_schema(first)
+    extra = dst / "part-curado-00000.parquet"
+    pq.write_table(only_a.to_arrow().select(schema.names).cast(schema), extra)
+    files.append({"file": extra.name, "sha256": sha256(extra), "bytes": extra.stat().st_size})
+    dl.convert_to_deltalake(str(dst), collect_stats=True)
+    n = pl.scan_delta(str(dst), version=0).select(pl.len()).collect(engine="streaming").item()
+    require(n == nb + only_a.height, "Contagem de dim_breakdown diverge")
+    uniq = (
+        pl.scan_delta(str(dst), version=0)
+        .select(pl.col(key[0]).n_unique())
+        .collect(engine="streaming")
+        .item()
+    )
+    require(uniq == n, "dim_breakdown com chave repetida")
+    return {
+        "files": files,
+        "rows": n,
+        "rows_curado_novas": only_a.height,
+        "chaves_comuns": both.height,
+    }
+
+
+def combine_small(
+    name: str, cur: dict, ond: dict, args: argparse.Namespace
+) -> tuple[pl.DataFrame, dict]:
+    key = list(contract(name).key)
+    a = pl.read_delta(local(cur[name]["uri"]), version=cur[name]["version"])
+    b = pl.read_delta(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    require(a.schema == b.schema, f"{name}: schema diferente")
+    both = a.join(b, on=key, how="inner", suffix="_o")
+    cols = [c for c in a.columns if c not in key]
+    diff = (
+        both.filter(pl.any_horizontal([~pl.col(c).eq_missing(pl.col(c + "_o")) for c in cols]))
+        if cols
+        else both.head(0)
+    )
+    info: dict[str, Any] = {"curado": a.height, "onda": b.height, "comuns": both.height}
+    if name == "dim_indicator_node":
+        roots = diff.filter(pl.col("depth") == 0)
+        require(roots.height == diff.height, "dim_indicator_node: conflito fora das raízes")
+        require(
+            diff.filter(
+                ~pl.col("parent_key").eq_missing(pl.col("parent_key_o"))
+                | (pl.col("node_type") != pl.col("node_type_o"))
+            ).is_empty(),
+            "dim_indicator_node: raiz comum com estrutura diferente",
+        )
+        relabel = dict(zip(roots["node_key"], roots["label"], strict=True))
+        offset = int(a["sort_order"].max()) + 1
+        root_of = pl.col("node_key").str.split("/").list.first()
+        b2 = b.join(a.select(key), on=key, how="anti").with_columns(
+            pl.when(root_of.is_in(list(relabel)))
+            .then(
+                pl.concat_list(
+                    [
+                        root_of.replace_strict(relabel, default=None),
+                        pl.col("path_labels").list.slice(1),
+                    ]
+                )
+            )
+            .otherwise(pl.col("path_labels"))
+            .alias("path_labels"),
+            (pl.col("sort_order") + offset).cast(pl.Int32),
+        )
+        info.update(
+            raizes_resolvidas=sorted(relabel),
+            rotulos_raiz_trocados={
+                r["node_key"]: [r["label_o"], r["label"]]
+                for r in roots.to_dicts()
+                if r["label"] != r["label_o"]
+            },
+            deslocamento_ordem_onda=offset,
+        )
+    else:
+        require(diff.is_empty(), f"{name}: {diff.height} chaves comuns com atributos diferentes")
+        b2 = b.join(a.select(key), on=key, how="anti")
+    out = pl.concat([a, b2.select(a.columns)], how="vertical")
+    require(out.select(key).is_unique().all(), f"{name}: chave repetida")
+    info["combinado"] = out.height
+    return out, info
+
+
+def promote_facts(ond: dict, args: argparse.Namespace, evid: Path) -> list[dict]:
+    out = []
+    nativo = Path(args.nativo)
+    nativo.mkdir(parents=True, exist_ok=True)
+    facts = sorted(t for t in ond if t.startswith("fact_onda_t"))
+    for i, name in enumerate(facts):
+        src = Path(local(ond[name]["uri"], args.onda_raiz))
+        dst = nativo / name
+        src_files = sorted(p for p in src.rglob("*") if p.is_file())
+        if dst.exists():
+            dst_files = sorted(p for p in dst.rglob("*") if p.is_file())
+            require(
+                [p.relative_to(dst) for p in dst_files] == [p.relative_to(src) for p in src_files]
+                and all(sha256(x) == sha256(y) for x, y in zip(src_files, dst_files, strict=True)),
+                f"{name}: destino existente diverge da origem",
+            )
+        else:
+            shutil.copytree(src, dst)
+        digest = hashlib.sha256()
+        for p in src_files:
+            digest.update(str(p.relative_to(src)).encode())
+            digest.update(sha256(p).encode())
+        version = dl.DeltaTable(str(dst)).version()
+        require(version == ond[name]["version"], f"{name}: versão promovida diverge")
+        out.append(
+            {
+                "table_id": name,
+                "uri": f"file://{args.nativo_uri}/{name}",
+                "version": version,
+                "contract": ond[name]["contract"],
+                "quality": ond[name]["quality"],
+                "tree_sha256": digest.hexdigest(),
+            }
+        )
+        if i % 500 == 0:
+            log(evid, "fatos_promovidos", done=i + 1, total=len(facts))
+    return out
+
+
+def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
+    p = argparse.ArgumentParser()
+    p.add_argument("--curado", required=True)
+    p.add_argument("--onda", required=True)
+    p.add_argument("--onda-raiz", required=True)
+    p.add_argument("--saida", required=True)
+    p.add_argument("--saida-uri", help="URI publicada da saída (padrão: igual a --saida)")
+    p.add_argument("--nativo", required=True)
+    p.add_argument("--nativo-uri", help="URI publicada dos fatos nativos (padrão: --nativo)")
+    p.add_argument("--evidencias", required=True)
+    args = p.parse_args()
+    args.saida_uri = args.saida_uri or args.saida
+    args.nativo_uri = args.nativo_uri or args.nativo
+    evid = Path(args.evidencias)
+    cur = {t["table_id"]: t for t in json.loads(Path(args.curado).read_text())}
+    ond = {t["table_id"]: t for t in json.loads(Path(args.onda).read_text())}
+    require(set(SHARED) <= set(cur) and set(SHARED) <= set(ond), "Tabela compartilhada ausente")
+    others_cur = sorted(set(cur) - set(SHARED))
+    others_ond = sorted(set(ond) - set(SHARED))
+    require(not set(others_cur) & set(others_ond), "Fato temático nos dois releases")
+    require(all(t.startswith("fact_onda_t") for t in others_ond), "Tabela nativa inesperada")
+    out_root = Path(args.saida)
+    require(not out_root.exists(), f"Saída já existe: {out_root}")
+    out_root.mkdir(parents=True)
+    t0 = time.time()
+    report: dict[str, Any] = {"curado": args.curado, "onda": args.onda, "tabelas": {}}
+    report["tabelas"]["indicator_observation"] = combine_observation(cur, ond, args, evid)
+    log(
+        evid,
+        "observacao_ok",
+        **{k: v for k, v in report["tabelas"]["indicator_observation"].items() if k != "files"},
+    )
+    report["tabelas"]["dim_breakdown"] = combine_breakdown(cur, ond, args, evid)
+    log(evid, "recortes_ok", rows=report["tabelas"]["dim_breakdown"]["rows"])
+    checks = []
+    for name in SHARED:
+        if name in COPIED:
+            continue
+        frame, info = combine_small(name, cur, ond, args)
+        ct = contract(name)
+        results = [check_contract(frame, ct), check_required(frame, ct), check_unique(frame, ct)]
+        require(all(r.status.value == "pass" for r in results), f"{name}: {results}")
+        checks += [{"table": name, "check": r.check_id, "status": r.status.value} for r in results]
+        frame.write_delta(str(out_root / name), mode="error")
+        report["tabelas"][name] = info
+        log(
+            evid,
+            "dimensao_ok",
+            table=name,
+            **{k: v for k, v in info.items() if k in ("combinado", "comuns")},
+        )
+    for name in COPIED:
+        ct = contract(name)
+        empty = pl.scan_delta(str(out_root / name), version=0).head(0).collect()
+        expected = ct.frame_schema()
+        # A conversão põe a coluna de partição no fim; o contrato vale por nome e tipo.
+        r = check_contract(empty.select(list(expected)), ct)
+        require(r.status.value == "pass", f"{name}: {r}")
+        checks.append({"table": name, "check": r.check_id, "status": r.status.value})
+        report["tabelas"][name]["ordem_fisica_igual_ao_contrato"] = list(empty.columns) == list(
+            expected
+        )
+    facts = promote_facts(ond, args, evid)
+    log(evid, "fatos_ok", total=len(facts))
+    manifest = [
+        {
+            "table_id": name,
+            "uri": f"file://{args.saida_uri}/{name}",
+            "version": 0,
+            "contract": contract(name).version,
+            "quality": "passed",
+        }
+        for name in SHARED
+    ]
+    manifest += [cur[name] for name in others_cur]
+    manifest += [{k: v for k, v in f.items() if k != "tree_sha256"} for f in facts]
+    report["fatos_nativos"] = facts
+    report["checks"] = checks
+    report["segundos"] = round(time.time() - t0, 1)
+    report["rss_max_mb"] = rss_mb()
+    (evid / "manifesto-combinado.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=1)
+    )
+    (evid / "combinar-relatorio.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+    log(evid, "concluido", tabelas=len(manifest), segundos=report["segundos"])
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    main()

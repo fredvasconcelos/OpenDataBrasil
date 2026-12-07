@@ -315,6 +315,15 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
             params[low], params[high] = prefix, prefix[:-1] + "d"
             terms.append(f"(b.breakdown_key >= ${low} AND b.breakdown_key < ${high})")
         filters.append("(" + " OR ".join(terms) + ")")
+    elif all(
+        not re.match(r"t[0-9]", c) for i in query.indicators for c in meta[i].classification_ids
+    ):
+        # Nenhuma classificação no espaço "t<dígito>", reservado aos recortes nativos
+        # ("t<tabela>c…", 29,6 milhões no release combinado). Como toda chave de recorte
+        # começa por uma classificação do indicador, nenhuma linha dele cai nessa faixa, e
+        # o DuckDB poda os arquivos dela pelas estatísticas (mapa: 1,4 s → 0,2 s em
+        # 06/12/2026). A combinação da Gold recusa chave curada nesse espaço.
+        filters.append("(b.breakdown_key < 't0' OR b.breakdown_key >= 't:')")
     where = " AND ".join(filters)
     order = "ORDER BY indicator_id, period, geography_key, breakdown_key"
     # O SQL é composto só de fragmentos fixos deste módulo; valores entram como $parâmetros.

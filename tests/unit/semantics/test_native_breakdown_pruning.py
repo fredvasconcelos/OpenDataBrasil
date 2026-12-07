@@ -1,0 +1,133 @@
+"""Poda de namespaces nativos mantém células e deixa catálogos curados no fluxo anterior."""
+
+from dataclasses import replace
+
+import duckdb
+
+from odb_semantics import IndicatorMeta, IndicatorQuery, meta_from_rows, plan_query
+
+
+def test_namespace_poda_apenas_metadados_da_fabrica_nativa() -> None:
+    row = {
+        "indicator_id": "sidra_t10_v1",
+        "name": "Pessoas",
+        "unit": "Pessoas",
+        "additivity": "additive",
+        "concept": "people",
+        "available_levels": ["brasil"],
+        "periods": ["2025"],
+        "classification_ids": ["t10c1"],
+        "caveats": [],
+        "incompatible_with": [],
+        "source_table_id": "10",
+        "dataset_id": "ibge-onda-t10",
+        "fact_table": "fact_onda_t10",
+    }
+    assert meta_from_rows([row])["sidra_t10_v1"].native_breakdown_prefix == "t10c"
+    for key, value in [
+        ("dataset_id", "curated"),
+        ("fact_table", "fact_curated"),
+        ("classification_ids", ["c1"]),
+        ("indicator_id", "population"),
+    ]:
+        altered = {**row, key: value}
+        assert next(iter(meta_from_rows([altered]).values())).native_breakdown_prefix is None
+
+
+def test_poda_e_consulta_anterior_retornam_todas_colunas_iguais_incluindo_none() -> None:
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            "CREATE TABLE obs(indicator_id VARCHAR,geography_key VARCHAR,level_id "
+            "VARCHAR,period VARCHAR,breakdown_key VARCHAR,value "
+            "DECIMAL(38,6),value_status VARCHAR,unit VARCHAR,source_table_id VARCHAR)"
+        )
+        connection.execute(
+            "INSERT INTO obs VALUES ('sidra_t10_v1','brasil:1','brasil','2025','t10c1:0',"
+            "100,'observed','Pessoas','10'),('sidra_t10_v1','brasil:1','brasil','2025','t"
+            "10c1:1',0,'zero','Pessoas','10'),('sidra_t10_v1','brasil:1','brasil','2025',"
+            "'none',NULL,'suppressed','Pessoas','10')"
+        )
+        connection.execute("CREATE TABLE geo(geography_key VARCHAR,name VARCHAR)")
+        connection.execute("INSERT INTO geo VALUES ('brasil:1','Brasil')")
+        connection.execute(
+            "CREATE TABLE brk(breakdown_key VARCHAR,label "
+            "VARCHAR,non_total_classifications VARCHAR[],category_keys VARCHAR[])"
+        )
+        connection.execute(
+            "INSERT INTO brk VALUES ('none','Sem desagregação',[],[]),('t10c1:0','Total',"
+            "[],['t10c1:0']),('t10c1:1','Grupo',['t10c1'],['t10c1:1']),('t100c1:1','Outra"
+            " tabela',['t100c1'],['t100c1:1'])"
+        )
+        ident = "sidra_t10_v1"
+        native = IndicatorMeta(
+            ident,
+            "Pessoas",
+            "Pessoas",
+            "additive",
+            "people",
+            ("brasil",),
+            ("2025",),
+            ("t10c1",),
+            native_breakdown_prefix="t10c",
+        )
+        query = IndicatorQuery((ident,), "brasil", breakdown={"t10c1": None})
+        results = []
+        for meta in [replace(native, native_breakdown_prefix=None), native]:
+            plan = plan_query(query, {ident: meta})
+            sql = plan.sql_template
+            for alias in plan.aliases:
+                sql = sql.replace("{{" + alias + "}}", alias)
+            results.append(connection.execute(sql, plan.params).fetchall())
+        assert results[0] == results[1] and len(results[1]) == 3
+        assert not any(
+            "native_breakdown" in key
+            for key in plan_query(
+                query, {ident: replace(native, native_breakdown_prefix=None)}
+            ).params
+        )
+    finally:
+        connection.close()
+
+
+def test_kpi_curado_nao_le_o_espaco_de_recortes_nativos() -> None:
+    """Sem classificação "t<dígito>", o dim_breakdown é lido fora do espaço nativo."""
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            "CREATE TABLE obs(indicator_id VARCHAR,geography_key VARCHAR,level_id VARCHAR,"
+            "period VARCHAR,breakdown_key VARCHAR,value DOUBLE,value_status VARCHAR,"
+            "unit VARCHAR,source_table_id VARCHAR)"
+        )
+        connection.execute(
+            "INSERT INTO obs VALUES ('pop','brasil:1','brasil','2022','none',10,'valid','P','1'),"
+            "('pop','brasil:1','brasil','2022','c2:4',6,'valid','P','1'),"
+            "('nat','brasil:1','brasil','2022','t9c2:4',6,'valid','P','9')"
+        )
+        connection.execute("CREATE TABLE geo(geography_key VARCHAR,name VARCHAR)")
+        connection.execute("INSERT INTO geo VALUES ('brasil:1','Brasil')")
+        connection.execute(
+            "CREATE TABLE brk(breakdown_key VARCHAR,label VARCHAR,"
+            "non_total_classifications VARCHAR[],category_keys VARCHAR[])"
+        )
+        connection.execute(
+            "INSERT INTO brk VALUES ('none','Sem desagregação',[],[]),"
+            "('c2:4','Homens',['c2'],['c2:4']),('t9c2:4','Homens',['t9c2'],['t9c2:4'])"
+        )
+        curated = IndicatorMeta(
+            "pop", "Pop", "P", "additive", "people", ("brasil",), ("2022",), ("c2",)
+        )
+        native = replace(curated, indicator_id="nat", classification_ids=("t9c2",))
+        for ident, meta, dims in [("pop", curated, {"c2": None}), ("nat", native, {"t9c2": None})]:
+            plan = plan_query(IndicatorQuery((ident,), "brasil", breakdown=dims), {ident: meta})
+            sql = plan.sql_template
+            for alias in plan.aliases:
+                sql = sql.replace("{{" + alias + "}}", alias)
+            rows = connection.execute(sql, plan.params).fetchall()
+            excluded = "breakdown_key >= 't:'" in plan.sql_template
+            # Curado: poda o espaço nativo e mantém as próprias linhas. Nativo sem prefixo:
+            # nunca é podado, senão perderia as linhas.
+            assert excluded is (ident == "pop")
+            assert len(rows) == (2 if ident == "pop" else 1)
+    finally:
+        connection.close()
