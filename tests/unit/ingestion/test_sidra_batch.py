@@ -18,6 +18,7 @@ import pytest
 from odb_ingestion.config import HttpPolicy
 from odb_ingestion.http import HttpClient, HttpError
 from odb_ingestion.sidra_batch import (
+    MAX_DECIMALS,
     SidraPartition,
     apply_classification_availability,
     availability_covers,
@@ -30,6 +31,7 @@ from odb_ingestion.sidra_batch import (
     split_partition,
     validate_partition,
 )
+from odb_processing.values import VALUE_DTYPE
 
 
 def part() -> SidraPartition:
@@ -1023,3 +1025,32 @@ def test_onda_quantitativa_preserva_captura_textual_e_reentrega_sem_nova_consult
     main()
     assert json.loads((out / "queue.json").read_text())["1"]["state"] == "impedido_execucao"
     assert len(called) == 1
+
+
+def test_ate_13_casas_cabem_com_allow_decimals_e_14_recusam() -> None:
+    """O limite acompanha o tipo do valor (ADR-0053): 13 casas sem truncar."""
+    assert VALUE_DTYPE.scale == MAX_DECIMALS
+    base = {
+        "Id": 5615,
+        "TipoPeriodo": "Ano",
+        "Periodos": [{"Codigo": 2015}],
+        "NiveisTerritoriais": [{"Id": 1, "QuantidadeUnidadesAtivas": 1}],
+        "Classificacoes": [],
+    }
+    for casas, aceita in [(8, True), (13, True), (14, False)]:
+        desc = {
+            **base,
+            "Variaveis": [
+                {
+                    "Id": 1,
+                    "Tipo": "Básica",
+                    "UnidadeMedida": "%",
+                    "CasasDecimaisArmazenamento": casas,
+                }
+            ],
+        }
+        if aceita:
+            assert integer_annual_plan(desc, "abc", allow_decimals=True)
+        else:
+            with pytest.raises(ValueError, match="Precisão"):
+                integer_annual_plan(desc, "abc", allow_decimals=True)

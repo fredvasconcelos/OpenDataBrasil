@@ -18,6 +18,8 @@ from odb_ingestion.http import HttpClient, HttpError
 MAX_PERIODS = 10
 MAX_PARTITION_VALUES = 40_000
 MAX_TABLE_VALUES = 100_000
+# Casas decimais que o valor guarda sem truncar (VALUE_DTYPE, ADR-0053): 13.
+MAX_DECIMALS = 13
 HTTP_OK = 200
 MIN_PAYLOAD_ITEMS = 2
 
@@ -389,7 +391,7 @@ def integer_annual_plan(
         raise ValueError("Série exige orçamento ou calendário específico")
     variables = [v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"]
     if not variables or any(
-        (v.get("CasasDecimaisArmazenamento", 0) > (6 if allow_decimals else 0))
+        (v.get("CasasDecimaisArmazenamento", 0) > (MAX_DECIMALS if allow_decimals else 0))
         or (v.get("PeriodoDisponibilidadeExcecao") and not variable_calendar)
         for v in variables
     ):
