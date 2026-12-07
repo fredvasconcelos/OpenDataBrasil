@@ -39,14 +39,18 @@ def entrada(tabela: str, sucessora: str, **extra: str) -> str:
 
 def test_lista_aprovada_em_07_12() -> None:
     lista = MODULE.load_superseded(str(APROVADAS))
-    # 4 aprovadas na M2 e 44 da revisão das cobertas (revisao-cobertas/revisao.csv).
-    assert len(lista) == 48
+    # 4 aprovadas na M2, 44 da revisão das cobertas (revisao-cobertas/revisao.csv) e 7
+    # antigas da PIM-PF e da PMS cujo conteúdo exclusivo entra como descontinuado pela
+    # versão mais longa da mesma série (ADR-0053, D-R4).
+    assert len(lista) == 55
+    assert {"3650", "3653", "6663", "3839", "3840", "3841", "3842"} <= set(lista)
     assert {"9395": "1094", "915": "7524", "3652": "8886", "7980": "8886"}.items() <= (
         lista.items()
     )
     assert lista["5800"] == "6904"
-    # 73 e 1762 não são cobertas (conteúdo exclusivo) e não podem estar na lista.
-    assert not {"73", "1762", "3323", "3839", "2720"} & set(lista)
+    # 73 e 1762 não são cobertas (conteúdo exclusivo) e não podem estar na lista; as
+    # versões descontinuadas que levam o conteúdo exclusivo também não.
+    assert not {"73", "1762", "3323", "2720", "7511", "8159", "6442", "1264"} & set(lista)
     dados = tomllib.loads(APROVADAS.read_text(encoding="utf-8"))
     for linha in dados["tabelas"]:
         assert linha["evidencia"]

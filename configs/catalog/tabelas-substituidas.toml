@@ -8,7 +8,7 @@
 # docs/data_catalog/series-encadeadas-2026-12-07/ (decisao-por-tabela.csv).
 # A chave é o número da tabela de origem (identificador oficial do SIDRA, §15.3).
 
-config_version = "1.1.0"
+config_version = "1.2.0"
 
 [[tabelas]]
 tabela = "9395"
@@ -396,4 +396,60 @@ sucessora = "8884"
 motivo = "base_nova_retropolada"
 evidencia = "Pesquisa Mensal de Comércio. Revisão de 07/12: sucessora com todos os períodos, medidas, categorias e níveis da antiga."
 link_oficial = "https://sidra.ibge.gov.br/tabela/8189"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3650"
+sucessora = "8885"
+motivo = "base_nova_retropolada"
+evidencia = "Grupos e classes da PIM-PF base 2012, de 2002/01 a 2022/01. A 8885 (base 2022) cobre os períodos; os 6 grupos que ela não publica entram pela 7511 (até 2022/12), como descontinuados (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3650"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3653"
+sucessora = "8888"
+motivo = "base_nova_retropolada"
+evidencia = "Seções e atividades da PIM-PF base 2012, de 2002/01 a 2022/01. A 8888 (base 2022) cobre os períodos; 3.20B e 3.20C, que ela não publica, entram pela 8159 (até 2022/12), como descontinuadas (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3653"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "6663"
+sucessora = "8888"
+motivo = "base_nova_retropolada"
+evidencia = "Seções e atividades com ajuste sazonal da PIM-PF base 2012, de 2002/01 a 2018/01. A 8888 cobre os períodos; 3.20B e 3.20C entram pela 8159, que traz a variação com ajuste (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/6663"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3839"
+sucessora = "5906"
+motivo = "base_nova_retropolada"
+evidencia = "PMS 2011=100, de 2012/01 a 2016/12. A 5906 (2022=100) cobre os períodos; a variação trimestral móvel entra pela 6442 (2011/01 a 2022/01), como descontinuada (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3839"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3840"
+sucessora = "8688"
+motivo = "base_nova_retropolada"
+evidencia = "PMS por atividades, 2011=100, de 2012/01 a 2016/12. A 8688 cobre os períodos; a variação trimestral móvel entra pela 6443 (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3840"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3841"
+sucessora = "8693"
+motivo = "base_nova_retropolada"
+evidencia = "PMS por atividades e UF, 2011=100, de 2012/01 a 2016/12. A 8693 cobre os períodos; a variação trimestral móvel entra pela 6444 (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3841"
+aprovada_em = 2026-12-07
+
+[[tabelas]]
+tabela = "3842"
+sucessora = "8694"
+motivo = "base_nova_retropolada"
+evidencia = "Atividades turísticas da PMS, 2011=100, de 2012/01 a 2016/12. A 8694 cobre os períodos; a variação trimestral móvel entra pela 6445 (ADR-0053, D-R4)."
+link_oficial = "https://sidra.ibge.gov.br/tabela/3842"
 aprovada_em = 2026-12-07

@@ -276,3 +276,20 @@ def test_particao_sem_total_recusa_contrato_desnecessario(
 ) -> None:
     with pytest.raises(ValueError, match=motivo):
         CAPTURA["native_catalog"](sexo(nomes), None, None, None, ["2"])
+
+
+def test_subconjunto_de_categorias_so_restringe_a_classificacao_escolhida() -> None:
+    desc = com_tipos_de_indice(pmc())
+    restrito = CAPTURA["select_categories"](desc, {"11046": ["56726"]})
+    assert [c["Id"] for c in restrito["Classificacoes"][0]["Categorias"]] == [56726]
+    assert desc["Classificacoes"][0]["Categorias"][0]["Id"] == 56725  # origem intacta
+    assert CAPTURA["select_categories"](desc, None) is desc
+
+
+@pytest.mark.parametrize(
+    "selecao",
+    [{"11046": []}, {"11046": ["1"]}, {"11046": ["56726", "56726"]}, {"999": ["1"]}],
+)
+def test_subconjunto_de_categorias_recusa_selecao_invalida(selecao: dict[str, list[str]]) -> None:
+    with pytest.raises(ValueError, match="categorias"):
+        CAPTURA["select_categories"](com_tipos_de_indice(pmc()), selecao)

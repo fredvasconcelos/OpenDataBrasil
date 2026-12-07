@@ -73,6 +73,32 @@ def select_basic_variables(
     }
 
 
+def select_categories(
+    descriptor: dict[str, Any], selection: dict[str, list[str]] | None
+) -> dict[str, Any]:
+    """Restringe classificações a categorias publicadas (ADR-0053, D-R4: descontinuadas).
+
+    Para tabelas antigas cuja sucessora já publica o resto: só entram as categorias que
+    existem apenas na antiga. Ids não publicados ou repetidos recusam; nada é renomeado.
+    """
+    if not selection:
+        return descriptor
+    by_id = {str(cl["Id"]): cl for cl in descriptor["Classificacoes"]}
+    out = []
+    for cid, cl in by_id.items():
+        chosen = selection.get(cid)
+        if chosen is None:
+            out.append(cl)
+            continue
+        published = {str(c["Id"]) for c in cl["Categorias"]}
+        if not chosen or len(chosen) != len(set(chosen)) or not set(chosen) <= published:
+            raise ValueError(f"c{cid}: seleção de categorias vazia, repetida ou não publicada")
+        out.append({**cl, "Categorias": [c for c in cl["Categorias"] if str(c["Id"]) in chosen]})
+    if set(selection) - set(by_id):
+        raise ValueError("Seleção de categorias em classificação não publicada")
+    return {**descriptor, "Classificacoes": out}
+
+
 def resolve_native_period_units(
     descriptor: dict[str, Any], scope: dict[str, Any], units: dict[str, str] | None
 ) -> dict[str, Any]:
@@ -347,7 +373,7 @@ VIRTUAL_TOTAL = "semtotal"
 VIRTUAL_TOTAL_NAME = "Total não publicado pela fonte"
 
 
-def detail_only(cl: dict[str, Any]) -> Detail:
+def detail_only(cl: dict[str, Any], *, restricted: bool = False) -> Detail:
     """Classificação sem Total publicado (ADR-0053, D-R2 caso 3): sempre detalhada.
 
     Contrato revisado para partições como Sexo só com Masculino e Feminino, Evitou e Não
@@ -361,7 +387,9 @@ def detail_only(cl: dict[str, Any]) -> Detail:
         raise ValueError(f"c{cl['Id']}: código {VIRTUAL_TOTAL} já usado pela fonte")
     level0 = min(int(c.get("NivelIdentacao") or 0) for c in cats)
     roots = [str(c["Id"]) for c in cats if int(c.get("NivelIdentacao") or 0) == level0]
-    if len(roots) < 2:  # noqa: PLR2004 - uma raiz só já é o agregado da tabela
+    # Uma raiz só já é o agregado da tabela, salvo quando o contrato restringiu as
+    # categorias (descontinuadas, D-R4): aí a única categoria é a escolhida.
+    if len(roots) < 2 and not restricted:  # noqa: PLR2004
         raise ValueError(f"c{cl['Id']}: uma categoria no topo já é o agregado; não usar")
     return Detail(
         cid=f"c{cl['Id']}",
@@ -397,6 +425,8 @@ def native_catalog(
     total_by_id: dict[str, str] | None = None,
     measure_classifications: list[str] | None = None,
     detail_only_classifications: list[str] | None = None,
+    *,
+    restricted: frozenset[str] = frozenset(),
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -416,7 +446,7 @@ def native_catalog(
         if sum([override is not None, declared is not None, only]) > 1:
             raise ValueError(f"c{cl['Id']}: mais de um contrato de Total ao mesmo tempo")
         if only:
-            detail = detail_only(cl)
+            detail = detail_only(cl, restricted=str(cl["Id"]) in restricted)
         elif declared is not None:
             detail = declared_total(cl, str(declared))
         elif override is not None:
@@ -846,6 +876,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             native_scope = reviewed.get(tid, {}).get("native_scope", {})
             basic_variables = reviewed.get(tid, {}).get("basic_variables")
             selected_descriptor = select_basic_variables(descriptor, basic_variables)
+            selected_descriptor = select_categories(
+                selected_descriptor, reviewed.get(tid, {}).get("categories_only")
+            )
+            discontinued = reviewed.get(tid, {}).get("discontinued")
             period_units = reviewed.get(tid, {}).get("period_units")
             selected_descriptor = resolve_native_period_units(
                 selected_descriptor, native_scope, period_units
@@ -877,6 +911,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 reviewed.get(tid, {}).get("total_by_id"),
                 reviewed.get(tid, {}).get("measure_classifications"),
                 reviewed.get(tid, {}).get("detail_only"),
+                restricted=frozenset(reviewed.get(tid, {}).get("categories_only") or {}),
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
@@ -892,7 +927,16 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                             "monetária ou deflator. Intervalos oficiais: " + original
                         )
                 catalog = SemanticCatalog.model_validate(payload)
-            if basic_variables is not None:
+            if discontinued:
+                payload = catalog.model_dump(mode="json")
+                for indicator in payload["indicators"]:
+                    indicator["caveats"].append(
+                        "Série descontinuada (ADR-0053, D-R4): só as medidas e categorias que "
+                        f"a sucessora {discontinued['successor']} não publica. "
+                        + str(discontinued["reason"])
+                    )
+                catalog = SemanticCatalog.model_validate(payload)
+            elif basic_variables is not None:
                 payload = catalog.model_dump(mode="json")
                 for indicator in payload["indicators"]:
                     indicator["caveats"].append(
