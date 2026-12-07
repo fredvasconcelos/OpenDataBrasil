@@ -4,7 +4,7 @@
 # Só a exibição usa esta tabela: dados, API e exportações ficam como a fonte (D1).
 versao = 1
 regra = "exibicao-valores/1"
-origem_sha256 = "748a50a2282532e81f4485a57142adcee3a782cbee1b12456e3305ab556e0ddd"
+origem_sha256 = "43e5c86a196fc610c14ba8a9835a6aec9008136b7afa35ec5004c5df7193a537"
 
 [[unidades]]
 publicada = "%"
@@ -669,3 +669,15 @@ singular = "vítima"
 plural = "vítimas"
 abreviar = true
 observacao = "Sinesp (MJSP); revisão de 06/12/2026 para o release beta f1b77232"
+
+[[unidades]]
+publicada = "Dólares/dia"
+tipo = "razão entre grandezas"
+abreviar = false
+observacao = "linha de pobreza em dólares por dia (ODS); acrescentada em 08/12 (ADR-0053)"
+
+[[unidades]]
+publicada = "Litros por Real"
+tipo = "razão entre grandezas"
+abreviar = false
+observacao = "intensidade de uso (Contas Ambientais); acrescentada em 08/12 (ADR-0053)"
