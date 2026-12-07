@@ -170,7 +170,7 @@ def test_total_declarado_recusa_contrato_inconsistente(
 
 
 def test_total_por_codigo_e_por_id_ao_mesmo_tempo_recusa() -> None:
-    with pytest.raises(ValueError, match="ao mesmo tempo"):
+    with pytest.raises(ValueError, match="mais de um contrato"):
         CAPTURA["native_catalog"](industria(), {"544": {"total": "1"}}, {"544": "1"})
 
 
@@ -215,3 +215,59 @@ def test_cada_variavel_e_categoria_de_medida_vira_um_indicador() -> None:
 def test_classificacao_de_medida_exige_exatamente_uma_publicada(medidas: list[str]) -> None:
     with pytest.raises(ValueError, match="exatamente uma"):
         CAPTURA["native_catalog"](com_tipos_de_indice(pmc()), None, None, medidas)
+
+
+def sexo(nomes: list[tuple[int, str, int]] | None = None) -> dict[str, Any]:
+    """Descritor mínimo com Sexo só em Homens e Mulheres, como na 9651 (ODS)."""
+    desc = pmc()
+    desc["Variaveis"] = desc["Variaveis"][:1]
+    desc["Classificacoes"] = [
+        {
+            "Id": 2,
+            "Nome": "Sexo",
+            "Categorias": [
+                {"Id": i, "Nome": nome, "NivelIdentacao": nivel}
+                for i, nome, nivel in (nomes or [(4, "Homens", 0), (5, "Mulheres", 0)])
+            ],
+        }
+    ]
+    return desc
+
+
+def test_sem_contrato_a_particao_sem_total_continua_bloqueando() -> None:
+    with pytest.raises(ValueError, match="sem categoria Total"):
+        CAPTURA["native_catalog"](sexo())
+
+
+def test_particao_sem_total_vira_raizes_com_total_virtual_sem_soma() -> None:
+    catalogo = CAPTURA["native_catalog"](sexo(), None, None, None, ["2"])
+    (classificacao,) = catalogo.classifications
+    assert classificacao.total == "semtotal"
+    assert classificacao.total_published is False
+    assert classificacao.roots == ("4", "5")
+    assert classificacao.partitions == ()
+    assert [i.id for i in catalogo.indicators] == ["sidra_t8880_v7169"]
+
+
+def test_particao_sem_total_preserva_a_arvore_abaixo_das_raizes() -> None:
+    nomes = [(1, "Agropecuária - total", 0), (2, "Indústria - total", 0), (3, "Construção", 1)]
+    catalogo = CAPTURA["native_catalog"](sexo(nomes), None, None, None, ["2"])
+    (classificacao,) = catalogo.classifications
+    assert classificacao.roots == ("1", "2")
+    assert {p.parent: list(p.categories) for p in classificacao.partitions} == {"2": ["3"]}
+    assert all(not p.summable for p in classificacao.partitions)
+    assert classificacao.depth("3") == 1
+
+
+@pytest.mark.parametrize(
+    ("nomes", "motivo"),
+    [
+        ([(1, "Total", 0), (2, "Homens", 1)], "a fonte publica Total"),
+        ([(1, "Indústria geral", 0), (2, "Extrativa", 1)], "uma categoria no topo"),
+    ],
+)
+def test_particao_sem_total_recusa_contrato_desnecessario(
+    nomes: list[tuple[int, str, int]], motivo: str
+) -> None:
+    with pytest.raises(ValueError, match=motivo):
+        CAPTURA["native_catalog"](sexo(nomes), None, None, None, ["2"])

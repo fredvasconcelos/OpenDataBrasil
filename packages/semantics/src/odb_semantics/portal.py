@@ -85,9 +85,16 @@ class DimensionConfig(_Strict):
     native_categories: bool = False
     # Restringe a soma de categorias selecionadas; não altera células publicadas.
     sum_categories: bool = True
+    # False quando a fonte não publica Total (ADR-0053, D-R2 caso 3): o KPI é sempre
+    # detalhado por esta dimensão, sem soma nem participação no Total.
+    total_published: bool = True
 
     @model_validator(mode="after")
     def _share_base(self) -> DimensionConfig:
+        if not self.total_published and (
+            self.sum_categories or self.share_basis not in (None, "none")
+        ):
+            raise ValueError("dimensão sem Total publicado não soma nem calcula participação")
         if (self.share_basis == "published_group") != (self.share_base_category is not None):
             raise ValueError("published_group exige share_base_category, e só essa base o aceita")
         if self.share_base_category and not self.share_base_category.startswith(

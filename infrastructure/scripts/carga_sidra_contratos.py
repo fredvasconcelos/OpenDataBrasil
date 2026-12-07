@@ -23,7 +23,7 @@ from uuid import NAMESPACE_URL, uuid5
 import polars as pl
 from polars.testing import assert_frame_equal
 
-from odb_cli.panorama_gen import Detail, _detail_of, official_notes
+from odb_cli.panorama_gen import Detail, _detail_of, _tree, official_notes
 from odb_common.storage import LakehouseLayout, Layer
 from odb_ingestion.config import HttpPolicy
 from odb_ingestion.http import HttpClient, HttpError
@@ -342,6 +342,36 @@ def declared_total(cl: dict[str, Any], total: str) -> Detail:
 
 
 MEASURE_SUFFIX = "_m"
+# Código do Total virtual de uma classificação sem Total publicado (D-R2, caso 3).
+VIRTUAL_TOTAL = "semtotal"
+VIRTUAL_TOTAL_NAME = "Total não publicado pela fonte"
+
+
+def detail_only(cl: dict[str, Any]) -> tuple[Detail, list[str]]:
+    """Classificação sem Total publicado (ADR-0053, D-R2 caso 3): sempre detalhada.
+
+    Contrato revisado para partições como Sexo só com Masculino e Feminino, Evitou e Não
+    evitou ou meses do ano. O Total é um código virtual, sem observação; as categorias do
+    topo viram raízes, e a árvore abaixo delas segue a indentação. Nada é somado.
+    """
+    cats = cl["Categorias"]
+    if any(str(c.get("Nome")) == "Total" for c in cats):
+        raise ValueError(f"c{cl['Id']}: a fonte publica Total; usar a árvore oficial")
+    if any(str(c["Id"]) == VIRTUAL_TOTAL for c in cats):
+        raise ValueError(f"c{cl['Id']}: código {VIRTUAL_TOTAL} já usado pela fonte")
+    level0 = min(int(c.get("NivelIdentacao") or 0) for c in cats)
+    roots = [str(c["Id"]) for c in cats if int(c.get("NivelIdentacao") or 0) == level0]
+    if len(roots) < 2:  # noqa: PLR2004 - uma raiz só já é o agregado da tabela
+        raise ValueError(f"c{cl['Id']}: uma categoria no topo já é o agregado; não usar")
+    detail = Detail(
+        cid=f"c{cl['Id']}",
+        name=str(cl["Nome"]),
+        total=VIRTUAL_TOTAL,
+        categories=[str(c["Id"]) for c in cats],
+        edges=_tree(cats),
+        summable=False,
+    )
+    return detail, roots
 
 
 def measure_split(descriptor: dict[str, Any], measures: list[str] | None) -> dict[str, Any] | None:
@@ -367,6 +397,7 @@ def native_catalog(
     hierarchy_by_code: dict[str, dict[str, str]] | None = None,
     total_by_id: dict[str, str] | None = None,
     measure_classifications: list[str] | None = None,
+    detail_only_classifications: list[str] | None = None,
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -382,9 +413,13 @@ def native_catalog(
             continue
         override = (hierarchy_by_code or {}).get(str(cl["Id"]))
         declared = (total_by_id or {}).get(str(cl["Id"]))
-        if override is not None and declared is not None:
-            raise ValueError(f"c{cl['Id']}: Total por código e por id ao mesmo tempo")
-        if declared is not None:
+        only = str(cl["Id"]) in (detail_only_classifications or [])
+        if sum([override is not None, declared is not None, only]) > 1:
+            raise ValueError(f"c{cl['Id']}: mais de um contrato de Total ao mesmo tempo")
+        roots: list[str] = []
+        if only:
+            detail, roots = detail_only(cl)
+        elif declared is not None:
             detail = declared_total(cl, str(declared))
         elif override is not None:
             edges = code_hierarchy(cl, str(override["total"]))
@@ -406,6 +441,8 @@ def native_catalog(
                 "name": cl["Nome"],
                 "silver_dimension": cl["Nome"],
                 "total": detail.total,
+                "roots": roots,
+                "total_published": not only,
                 "datasets": [dataset],
                 "partitions": [
                     {
@@ -700,7 +737,12 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
             assert_frame_equal(published.sort(ctcols), target.sort(ctcols))
         persist(Layer.GOLD, fact.id, frame, ct)
     cids = [c.id for c in catalog.classifications]
-    categories = model.build_dim_category(catalog, cids, model.category_names(selected, catalog))
+    names = model.category_names(selected, catalog) | {
+        f"{c.id}:{c.total}": VIRTUAL_TOTAL_NAME
+        for c in catalog.classifications
+        if not c.total_published
+    }
+    categories = model.build_dim_category(catalog, cids, names)
     dimensions = {
         "dim_classification": model.build_dim_classification(catalog, cids),
         "dim_category": categories,
@@ -837,6 +879,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 reviewed.get(tid, {}).get("hierarchy_by_code"),
                 reviewed.get(tid, {}).get("total_by_id"),
                 reviewed.get(tid, {}).get("measure_classifications"),
+                reviewed.get(tid, {}).get("detail_only"),
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
