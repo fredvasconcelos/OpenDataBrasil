@@ -1,0 +1,293 @@
+"""Gera as famílias de tabelas irmãs do SIDRA sobre um release (ADR-0046, E3).
+
+Só lê a Gold do release e os descritores oficiais, e grava o registro proposto e o
+relatório de revisão; nada é ativado nem copiado. Regras:
+
+- **D1, chave:** mesma pesquisa, mesma variável (com a medida, no caso 2 da ADR-0053),
+  mesma unidade, mesmo tipo de período e mesmo assunto (D2);
+- **D3, Total igual até a precisão publicada:** em cada ponto comum (nível, território
+  e período) do Total, os valores arredondados às casas da tabela menos precisa do par
+  coincidem. Um ponto divergente separa o par; a relação é transitiva (união);
+- **D4:** pares sem ponto comum não se juntam. Os que têm as mesmas classificações e o
+  mesmo título sem anos são listados como candidatos a série de edições, para
+  conferência dos conceitos;
+- **D5, base:** a tabela de menos classificações; no empate, a de mais níveis e
+  períodos, e depois o menor código.
+
+Uso (no contêiner, com a Gold em ``/lakehouse/gold``):
+
+    python -I gerar_familias_sidra.py --manifesto manifesto.json \
+        --descritores indice-entradas-dimensionamento.json --raiz <raiz do ops> --saida <pasta>
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import itertools
+import json
+import re
+import time
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from decimal import ROUND_HALF_EVEN, Decimal
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+LEVELS = ("brasil", "regiao", "uf", "municipio")
+NATIVE = re.compile(r"^sidra_t(\d+)_(v\d+(?:_m\d+)?)$")
+YEARS = re.compile(r"\(?\b(?:19|20)\d{2}\b(?:\s*[-\u2013a]\s*(?:19|20)?\d{2,4})?\)?")
+
+
+def same_at_precision(a: Decimal, b: Decimal, decimals: int) -> bool:
+    """D3: iguais quando coincidem arredondados às casas da tabela menos precisa."""
+    q = Decimal(1).scaleb(-max(decimals, 0))
+    return a.quantize(q, ROUND_HALF_EVEN) == b.quantize(q, ROUND_HALF_EVEN)
+
+
+def compare(
+    a: dict[tuple[str, str, str], tuple[Decimal, int]],
+    b: dict[tuple[str, str, str], tuple[Decimal, int]],
+) -> tuple[str, int, str]:
+    """Situação do par: igual_exato, igual_arredondado, diferente ou sem_ponto_comum."""
+    common = sorted(set(a) & set(b))
+    if not common:
+        return "sem_ponto_comum", 0, ""
+    rounded = False
+    for k in common:
+        (va, da), (vb, db) = a[k], b[k]
+        if va == vb:
+            continue
+        if not same_at_precision(va, vb, min(da, db)):
+            return "diferente", len(common), f"{'/'.join(k)}: {va} e {vb}"
+        rounded = True
+    return ("igual_arredondado" if rounded else "igual_exato"), len(common), ""
+
+
+class Union:
+    """União de conjuntos para a transitividade da D1."""
+
+    def __init__(self, items: Iterable[str]) -> None:
+        self.parent = {i: i for i in items}
+
+    def find(self, x: str) -> str:
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def join(self, a: str, b: str) -> None:
+        self.parent[self.find(a)] = self.find(b)
+
+    def groups(self) -> list[list[str]]:
+        out: dict[str, list[str]] = defaultdict(list)
+        for i in self.parent:
+            out[self.find(i)].append(i)
+        return [sorted(g, key=int) for g in out.values()]
+
+
+def base_table(tables: list[str], info: dict[str, dict[str, Any]]) -> str:
+    """D5: menos classificações; depois mais níveis e períodos; depois o menor código."""
+    return min(
+        tables,
+        key=lambda t: (
+            len(info[t]["classes"]),
+            -len(info[t]["levels"]),
+            -len(info[t]["periods"]),
+            int(t),
+        ),
+    )
+
+
+def title_key(title: str) -> str:
+    """Título sem anos, para reconhecer séries de edições (D4)."""
+    return " ".join(YEARS.sub("", title).casefold().split()).strip(" ,;-")
+
+
+def family_id(key: tuple[str, ...], base: str) -> str:
+    raw = "|".join([*key, base]).encode()
+    return "F" + hashlib.sha256(raw).hexdigest()[:10]
+
+
+def load_descriptors(index: Path, root: Path, tables: set[str]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for relative in json.loads(index.read_text(encoding="utf-8")):
+        found = re.search(r"/t(\d+)/", relative)
+        if not found or found.group(1) not in tables:
+            continue
+        d = json.loads((root / relative).read_text(encoding="utf-8"))
+        out[found.group(1)] = {
+            "pesquisa": d.get("Pesquisa") or "",
+            "assunto": d.get("Assunto") or "",
+            "tipo_periodo": d.get("TipoPeriodo") or "",
+            "titulo": d.get("Nome") or "",
+            "classes": [c.get("Nome", "") for c in d.get("Classificacoes") or []],
+            "decimais": {
+                str(v["Id"]): int(v.get("CasasDecimaisApresentacao") or 0)
+                for v in d.get("Variaveis") or []
+            },
+        }
+    return out
+
+
+def read_totals(manifest: dict[str, dict[str, Any]]) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Indicadores nativos e o Total deles no nível mais alto publicado (D11)."""
+
+    def scan(name: str) -> pl.LazyFrame:
+        t = manifest[name]
+        return pl.scan_delta(t["uri"].removeprefix("file://"), version=t["version"])
+
+    ind = (
+        scan("dim_indicator")
+        .filter(pl.col("dataset_id").str.starts_with("ibge-onda-"))
+        .select("indicator_id", "source_table_id", "source_variable_id", "unit", "name")
+        .collect()
+    )
+    totals = (
+        scan("indicator_observation")
+        .filter(pl.col("indicator_id").is_in(ind["indicator_id"].implode()))
+        .filter(pl.col("value").is_not_null())
+        .join(
+            scan("dim_breakdown").filter(pl.col("non_total_count") == 0).select("breakdown_key"),
+            on="breakdown_key",
+            how="semi",
+        )
+        .select("indicator_id", "level_id", "geography_key", "period", "value", "value_decimals")
+        .collect(engine="streaming")
+    )
+    return ind, totals
+
+
+def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatório
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument("--manifesto", type=Path, required=True, help="tabelas do release (JSON)")
+    p.add_argument("--descritores", type=Path, required=True)
+    p.add_argument("--raiz", type=Path, required=True)
+    p.add_argument("--saida", type=Path, required=True)
+    a = p.parse_args()
+    t0 = time.time()
+    manifest = {t["table_id"]: t for t in json.loads(a.manifesto.read_text())}
+    ind, totals = read_totals(manifest)
+    tables = set(ind["source_table_id"])
+    desc = load_descriptors(a.descritores, a.raiz, tables)
+
+    # Total por indicador, no nível mais alto que ele publica.
+    best: dict[str, str] = {}
+    for iid, level in totals.select("indicator_id", "level_id").unique().iter_rows():
+        if iid not in best or LEVELS.index(level) < LEVELS.index(best[iid]):
+            best[iid] = level
+    points: dict[str, dict[tuple[str, str, str], tuple[Decimal, int]]] = defaultdict(dict)
+    for iid, level, geo, period, value, dec in totals.iter_rows():
+        if best.get(iid) == level:
+            points[iid][(level, geo, period)] = (value, int(dec if dec is not None else 0))
+
+    names = dict(zip(ind["indicator_id"], ind["name"], strict=True))
+    info: dict[str, dict[str, Any]] = {}
+    members: dict[tuple[str, ...], list[tuple[str, str]]] = defaultdict(list)  # D1
+    for iid, table, _var, unit, _name in ind.iter_rows():
+        m = NATIVE.match(iid)
+        if not m or table not in desc:
+            continue
+        d = desc[table]
+        info.setdefault(table, {**d, "levels": set(), "periods": set()})
+        info[table]["levels"].update(k[0] for k in points.get(iid, {}))
+        info[table]["periods"].update(k[2] for k in points.get(iid, {}))
+        key: tuple[str, ...] = (
+            d["pesquisa"],
+            m.group(2),
+            unit or "",
+            d["tipo_periodo"],
+            d["assunto"],
+        )
+        members[key].append((table, iid))
+
+    pairs: list[dict[str, Any]] = []
+    families: list[dict[str, Any]] = []
+    editions: list[dict[str, Any]] = []
+    for key, mem in members.items():
+        by_table = {t: iid for t, iid in mem}
+        union = Union(by_table)
+        for x, y in itertools.combinations(sorted(by_table, key=int), 2):
+            status, n, detail = compare(points.get(by_table[x], {}), points.get(by_table[y], {}))
+            if status.startswith("igual"):
+                union.join(x, y)
+            pairs.append(
+                {
+                    "pesquisa": key[0],
+                    "variavel": key[1],
+                    "unidade": key[2],
+                    "tabela_a": x,
+                    "tabela_b": y,
+                    "situacao": status,
+                    "pontos_comuns": n,
+                    "divergencia": detail,
+                }
+            )
+            same_classes = sorted(info[x]["classes"]) == sorted(info[y]["classes"])
+            if (
+                status == "sem_ponto_comum"
+                and same_classes
+                and (title_key(info[x]["titulo"]) == title_key(info[y]["titulo"]))
+            ):
+                editions.append(
+                    {
+                        "pesquisa": key[0],
+                        "variavel": key[1],
+                        "tabela_a": x,
+                        "tabela_b": y,
+                        "titulo": info[y]["titulo"],
+                    }
+                )
+        for group in union.groups():
+            base = base_table(group, info)
+            classes = Counter(c for t in group for c in info[t]["classes"])
+            families.append(
+                {
+                    "familia": family_id(key, base),
+                    "pesquisa": key[0],
+                    "assunto": key[4],
+                    "variavel": key[1],
+                    "unidade": key[2],
+                    "tipo_periodo": key[3],
+                    "rotulo": names[by_table[base]],
+                    "n_tabelas": len(group),
+                    "tabela_base": base,
+                    "tabelas": ";".join(group),
+                    "classificacoes_uniao": ";".join(sorted(classes)),
+                    "sem_total": ";".join(t for t in group if not points.get(by_table[t])),
+                    "kpis": ";".join(by_table[t] for t in group),
+                }
+            )
+
+    a.saida.mkdir(parents=True, exist_ok=True)
+    for name, rows in (("familias", families), ("pares", pairs), ("edicoes-candidatas", editions)):
+        if not rows:
+            continue
+        with (a.saida / f"{name}.csv").open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+    multi = [f for f in families if f["n_tabelas"] > 1]
+    report = {
+        "release_manifesto": str(a.manifesto),
+        "indicadores_nativos": ind.height,
+        "kpis_considerados": sum(len(v) for v in members.values()),
+        "familias": len(families),
+        "familias_com_mais_de_uma_tabela": len(multi),
+        "kpis_absorvidos": sum(f["n_tabelas"] for f in multi),
+        "pares": dict(Counter(p["situacao"] for p in pairs)),
+        "edicoes_candidatas": len(editions),
+        "tabelas_sem_total": len({t for f in families for t in f["sem_total"].split(";") if t}),
+        "segundos": round(time.time() - t0, 1),
+    }
+    (a.saida / "relatorio.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+    print(json.dumps(report, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
