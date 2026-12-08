@@ -137,6 +137,20 @@ export function dimensionCategories(d: Dimension): Dimension["categories"] {
   return result;
 }
 
+/** Família de tabelas irmãs (ADR-0046, D6.2): alguma tabela publica juntas essas opções? */
+export function familyCrosses(kpi: Pick<Kpi, "family"> | null, dims: readonly string[]): boolean {
+  const members = kpi?.family?.members;
+  if (!members?.length) return true;
+  return members.some((m) => dims.every((d) => m.options.includes(d)));
+}
+
+/** Opções escolhidas que uma mesma tabela da família publica (a primeira manda). */
+export function familyDims(kpi: Pick<Kpi, "family"> | null, dims: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const d of dims) if (familyCrosses(kpi, [...out, d])) out.push(d);
+  return out;
+}
+
 /** Dimensões sem Total publicado (ADR-0053): o KPI é sempre detalhado por elas. */
 export function requiredDimensions(kpi: Kpi | null): string[] {
   return kpi?.dimensions.filter((d) => d.total_published === false).map((d) => d.classification_id) ?? [];
@@ -228,7 +242,8 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
         ...nav.dimension_order.filter((d) => wanted.includes(d)),
         ...required.filter((d) => !nav.dimension_order.includes(d)),
       ];
-      return kpi?.exclusive_dimensions && !canCross(kpi, asked, chosen) ? asked.slice(0, 1) : asked;
+      if (kpi?.exclusive_dimensions && !canCross(kpi, asked, chosen)) return asked.slice(0, 1);
+      return familyDims(kpi, asked); // tabelas irmãs: só o que uma tabela publica junto
     })(),
     categories: [],
     // Território de um nível que o KPI não publica (ex.: o Brasil nas POF antigas) volta ao inicial.

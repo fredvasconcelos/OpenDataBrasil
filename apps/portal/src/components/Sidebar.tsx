@@ -8,7 +8,7 @@ import { formatPeriod } from "@/lib/format";
 import { flatten, flattenPlanned, highlight, matchKpi, matchPlanned, snippet, sourceTable } from "@/lib/catalog";
 import type { Geography, Kpi, KpiIndex, Navigation, PortalIndex } from "@/lib/types";
 import { PeriodFilter } from "@/components/PeriodFilter";
-import { dimensionCategories, canAccumulate, canIsolate, canCross, grainPeriods, timeGrains, yearsOf } from "@/lib/state";
+import { dimensionCategories, canAccumulate, canIsolate, canCross, familyCrosses, grainPeriods, timeGrains, yearsOf } from "@/lib/state";
 
 interface Props {
   nav: Navigation | PortalIndex;
@@ -302,11 +302,22 @@ export function Sidebar({
                     : t("dashboard.dimensionsExclusive")}
                 </p>
               ) : null}
+              {kpi.family ? (
+                <p className="hint">{t("dashboard.dimensionsFamily", { count: kpi.family.members.length })}</p>
+              ) : null}
               {kpi.dimensions.map((d) => (
                 <DimensionFilter
                   key={d.classification_id}
                   dimension={d}
                   level={level}
+                  family={Boolean(kpi.family)}
+                  // Tabelas irmãs (ADR-0046): o recorte que nenhuma tabela publica junto
+                  // com os já escolhidos fica desabilitado e diz com quais não se cruza.
+                  blockedBy={
+                    kpi.family && !dimensions.includes(d.classification_id) && !familyCrosses(kpi, [...dimensions, d.classification_id])
+                      ? dimensions.map((x) => kpi.dimensions.find((o) => o.classification_id === x)?.label ?? x)
+                      : null
+                  }
                   active={dimensions.includes(d.classification_id)}
                   chosen={categories.filter((k) => dimensionCategories(d).some((c) => c.category_key === k))}
                   onChange={(on, keys) => {
@@ -523,12 +534,16 @@ interface DimensionFilterProps {
   chosen: string[];
   /** on: dimensão ligada; keys: categorias marcadas (vazio: todas). */
   onChange: (on: boolean, keys: string[]) => void;
+  /** Indicador de tabelas irmãs: o título da opção nomeia as tabelas que a publicam. */
+  family?: boolean;
+  /** Recortes escolhidos com que esta opção não é publicada junto (ADR-0046, D6.2). */
+  blockedBy?: string[] | null;
 }
 
 // "Detalhar por" como filtro hierárquico (DS 2.4): a dimensão marca todas as categorias;
 // cada categoria pode ser marcada livremente. Mapa, tooltip, gráfico, tabela e
 // exportação seguem a seleção (a API recalcula o Total quando o indicador é somável).
-function DimensionFilter({ dimension: d, level, active, chosen, onChange }: DimensionFilterProps) {
+function DimensionFilter({ dimension: d, level, active, chosen, onChange, family, blockedBy }: DimensionFilterProps) {
   const t = useTranslations();
   // Recolhida por padrão (DS 2.9): "2 de 4" ao lado do nome; o botão abre e fecha.
   const [open, setOpen] = useState(false);
@@ -546,6 +561,7 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
   // Sem Total publicado (ADR-0053): sempre detalhada, a caixa fica marcada e travada.
   const required = d.total_published === false;
   const where = only ? only.map((l) => t(`levels.${l}`)).join(", ") : "";
+  const tables = family && d.source_table_ids?.length ? t("dashboard.dimensionTables", { tables: d.source_table_ids.join(", ") }) : null;
   const narrow = items.every((c) => c.name.length <= 14);
   const toggle = (key: string, on: boolean) => {
     const next = on ? [...marked, key] : marked.filter((k) => k !== key);
@@ -561,15 +577,14 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
           title={
             only
               ? t("dashboard.dimensionOnlyAt", { levels: where })
-              : d.full_label && d.full_label !== d.label
-                ? d.full_label
-                : undefined
+              : tables ??
+                (d.full_label && d.full_label !== d.label ? d.full_label : undefined)
           }
         >
           <input
             ref={parent}
             type="checkbox"
-            disabled={(Boolean(only) && !active) || required}
+            disabled={(Boolean(only) && !active) || required || Boolean(blockedBy?.length)}
             checked={active}
             aria-controls={listId}
             onChange={(e) => onChange(e.target.checked, d.explorable_categories?.length ? all : [])}
@@ -577,6 +592,9 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
           {d.label}
           {only ? <span className="check-note">{t("dashboard.dimensionOnly", { levels: where })}</span> : null}
           {required ? <span className="check-note">{t("dashboard.dimensionNoTotal")}</span> : null}
+          {blockedBy?.length ? (
+            <span className="check-note">{t("dashboard.dimensionNotTogether", { dims: blockedBy.join(", ") })}</span>
+          ) : null}
         </label>
         {!only && active ? (
           <span className="check-note dim-count">{t("dashboard.categoriesCount", { marked: marked.length, total: all.length })}</span>
