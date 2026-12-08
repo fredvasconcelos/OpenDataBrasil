@@ -100,6 +100,10 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--evidencias", required=True)
     p.add_argument("--code-version", required=True)
+    p.add_argument("--release-curado", default="f1b77232-3f14-4e63-b943-82fed4fa2886")
+    p.add_argument("--release-onda", default="a422cd33-0f45-425a-b3b4-26d33fa0f998")
+    p.add_argument("--rotulo", default="combinado-m1", help="nome do build e do ator")
+    p.add_argument("--plano", default="docs/development/plano-merge-sidra-integral.md (M1)")
     args = p.parse_args()
     evid = Path(args.evidencias)
     manifest = json.loads((evid / "manifesto-combinado.json").read_text())
@@ -145,18 +149,18 @@ def main() -> None:
 
     engine = make_engine(Settings())
     registry = PostgresGoldRegistry(engine)
-    publication = PublicationService(engine, DeltaReader(), actor="merge-sidra-m1")
+    publication = PublicationService(engine, DeltaReader(), actor=f"merge-sidra-{args.rotulo}")
     build_id = str(uuid.uuid4())
     build = GoldBuild(
         build_id,
         SCOPE,
-        "combinado-m1",
+        args.rotulo,
         args.code_version,
         input_fingerprint=sha(evid / "manifesto-combinado.json"),
         inputs={
-            "plano": "docs/development/plano-merge-sidra-integral.md (M1)",
-            "release_curado": "f1b77232-3f14-4e63-b943-82fed4fa2886",
-            "release_onda": "a422cd33-0f45-425a-b3b4-26d33fa0f998",
+            "plano": args.plano,
+            "release_curado": args.release_curado,
+            "release_onda": args.release_onda,
             "manifesto_sha256": sha(evid / "manifesto-combinado.json"),
             "relatorio_sha256": sha(evid / "combinar-relatorio.json"),
             "script_sha256": sha(evid / "combinar_releases_sidra.py"),

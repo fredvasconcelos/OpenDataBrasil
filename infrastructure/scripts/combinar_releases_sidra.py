@@ -17,6 +17,9 @@ Regras desta etapa:
   (cópia da pasta Delta inteira, conferida por hash);
 - a saída é imutável: a pasta do run não pode existir.
 
+Para acrescentar outra onda a um release já combinado, a base entra como ``--curado`` com
+``--curado-combinado``: os recortes nativos dela ficam aceitos no espaço ``t<dígito>``.
+
 Uso (no contêiner, com a Gold principal em ``/lakehouse/gold``):
 
     python -I combinar_releases_sidra.py --curado curado.json --onda onda.json \
@@ -194,9 +197,14 @@ def combine_breakdown(cur: dict, ond: dict, args: argparse.Namespace, evid: Path
             both.filter(~pl.col(col).eq_missing(pl.col(col + "_o"))).is_empty(),
             f"{name}: chave comum com {col} diferente",
         )
-    # O espaço "t<dígito>…" é dos recortes nativos (poda em odb_semantics.query).
+    # O espaço "t<dígito>…" é dos recortes nativos (poda em odb_semantics.query). Uma base
+    # já combinada (--curado-combinado) traz os recortes nativos da onda anterior, conferidos
+    # na combinação dela; a chave comum com atributos diferentes continua interrompendo.
     reserved = a.filter(pl.col(key[0]).str.contains(r"^t[0-9]"))
-    require(reserved.is_empty(), f"{name}: chave curada no espaço nativo: {reserved.head(3)}")
+    require(
+        reserved.is_empty() or getattr(args, "curado_combinado", False),
+        f"{name}: chave curada no espaço nativo: {reserved.head(3)}",
+    )
     only_a = a.join(in_b.select(key), on=key, how="anti")
     dst = Path(args.saida) / name
     files = copy_files(bt, local(ond[name]["uri"], args.onda_raiz), dst)
@@ -332,6 +340,11 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     p.add_argument("--nativo", required=True)
     p.add_argument("--nativo-uri", help="URI publicada dos fatos nativos (padrão: --nativo)")
     p.add_argument("--evidencias", required=True)
+    p.add_argument(
+        "--curado-combinado",
+        action="store_true",
+        help="o lado curado já é um release combinado (traz recortes nativos de outra onda)",
+    )
     args = p.parse_args()
     args.saida_uri = args.saida_uri or args.saida
     args.nativo_uri = args.nativo_uri or args.nativo
