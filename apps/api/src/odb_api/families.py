@@ -105,8 +105,14 @@ def translate(value: Any, mapping: dict[str, str]) -> Any:
     return value
 
 
-def _back[T: BaseModel](result: T, mapping: dict[str, str], ids: dict[str, str]) -> T:
-    data = translate(result.model_dump(mode="python"), {**mapping, **ids})
+def _back[T: BaseModel](result: T, mapping: dict[str, str], family_id: str) -> T:
+    """Ids do membro de volta às opções; só o ``kpi_id`` vira o da família.
+
+    O ``indicator_id`` continua o da Gold: é ele que aponta a tabela que publica o valor.
+    """
+    data = translate(result.model_dump(mode="python"), mapping)
+    if isinstance(data, dict) and "kpi_id" in data:
+        data["kpi_id"] = family_id
     return type(result).model_validate(data)
 
 
@@ -150,9 +156,9 @@ class FamilyKpiService:
             }
             result = method(ctx, member["kpi_id"], *args, **routed)
             if isinstance(result, BaseModel):
-                return _back(result, to_option, {member["kpi_id"]: kpi_id})
+                return _back(result, to_option, kpi_id)
             if isinstance(result, list) and all(isinstance(r, BaseModel) for r in result):
-                return [_back(r, to_option, {member["kpi_id"]: kpi_id}) for r in result]
+                return [_back(r, to_option, kpi_id) for r in result]
             return result  # exportação: fica no membro, coerente com a tabela de origem
 
         return call

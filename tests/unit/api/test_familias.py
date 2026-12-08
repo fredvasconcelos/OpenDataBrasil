@@ -54,6 +54,7 @@ CTX = SimpleNamespace(release_id="r1")
 
 class Out(BaseModel):
     kpi_id: str
+    indicator_id: str = ""
     dimensions: list[str]
     values: dict[str, float]
 
@@ -67,7 +68,12 @@ class Inner:
     def series(self, _ctx: Any, kpi_id: str, **kw: Any) -> Out:
         self.calls.append((kpi_id, kw))
         dims = list(kw["dimensions"])
-        return Out(kpi_id=kpi_id, dimensions=dims, values={f"{d}:1": 1.0 for d in dims})
+        return Out(
+            kpi_id=kpi_id,
+            indicator_id=kpi_id,
+            dimensions=dims,
+            values={f"{d}:1": 1.0 for d in dims},
+        )
 
     def kpi(self, _ctx: Any, kpi_id: str) -> str:
         return kpi_id
@@ -162,6 +168,7 @@ def test_consulta_vai_ao_membro_que_publica_o_cruzamento() -> None:
     assert kid == "sidra_t4314_v4319"
     assert kw["dimensions"] == ["t4314c1568", "t4314c1"]  # ids do membro
     assert out.kpi_id == "fam_abc"
+    assert out.indicator_id == "sidra_t4314_v4319"  # o indicador da Gold não muda
     assert out.dimensions == ["t4314c1568", "t4311c1"]  # de volta às opções
     assert set(out.values) == {"t4314c1568:1", "t4311c1:1"}
 
