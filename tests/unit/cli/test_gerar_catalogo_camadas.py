@@ -470,6 +470,7 @@ def test_recortes_comecam_no_por_depois_da_virgula() -> None:
         "Municípios com serviço de abastecimento de água por rede geral de distribuição em "
         "funcionamento com ETAs e volume de água tratada por dia, por tipo de tratamento"
     )
+    assert MODULE._title_parts("Pessoas que avaliaram como bom ou muito bom,por sexo")[1] == "sexo"
     rede = "Municípios com serviço de abastecimento de água por rede geral de distribuição"
     assert MODULE._title_parts(agua, rede)[1] == "tipo de tratamento"
 
@@ -511,6 +512,44 @@ def test_enumeracao_de_variaveis_nao_e_universo() -> None:
     assert MODULE.qualifiers(safras, "Quantidade produzida") == [
         "milho, 1ª e 2ª",
         "batata-inglesa, 1ª, 2ª e 3ª",
+    ]
+
+
+def test_recortes_bastam_e_nivel_da_classificacao_pelo_titulo() -> None:
+    """v3 (08/12): 3394 sem "idade" solto; 7245 com o nível da CNAE do título."""
+    rotulo = "Pessoas de 10 anos ou mais de idade, ocupadas na semana de referência"
+    ocupadas = [
+        {
+            **_membro(f"{rotulo}, por classes de rendimento", "3336"),
+            "dims": ["Classes de rendimento"],
+        },
+        {
+            **_membro(
+                "Pessoas de 10 anos ou mais de idade por idade, ocupadas na semana de referência,"
+                " por posição na ocupação",
+                "3394",
+            ),
+            "dims": ["Posição na ocupação"],
+        },
+    ]
+    assert MODULE.qualifiers(ocupadas, rotulo) == [
+        "por classes de rendimento",
+        "por posição na ocupação",
+    ]
+    cnae = ["Classificação Nacional de Atividades Econômicas (CNAE 2.0)"]
+    pia = [
+        {
+            **_membro(f"Dados gerais das empresas industriais, segundo {nivel}", t),
+            "dims": cnae,
+        }
+        for nivel, t in (
+            ("as divisões e os grupos de atividades", "10474"),
+            ("as divisões, os grupos e as classes de atividades", "10473"),
+        )
+    ]
+    assert MODULE.qualifiers(pia, "Aluguéis de imóveis") == [
+        "pelas divisões e os grupos de atividades",
+        "pelas divisões, os grupos e as classes de atividades",
     ]
 
 

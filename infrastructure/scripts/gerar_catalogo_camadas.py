@@ -196,7 +196,7 @@ _RATE = {
     "domicílio",
     "trabalhador",
 }
-_CUT = re.compile(r"(,?)\s+(?:por|segundo)\s+")
+_CUT = re.compile(r"(,?)(?:\s+|(?<=,))(?:por|segundo)\s+")  # ",por" sem espaço (5001)
 
 
 def _cut_at(head: str, label: str = "") -> int | None:
@@ -351,7 +351,27 @@ def _cut_by_dims(head: str, dims: list[str]) -> int | None:
 def _cuts(text: str) -> str:
     """Recortes completos ("por X, Y e Z"), sem o ano entre parênteses no fim."""
     text = _YEAR_TAIL.sub("", text).strip(" ,;")
-    return ("por " + text) if text else ""
+    if not text:
+        return ""
+    contracted = re.match(r"(as|os|a|o)\s+(.*)", text, re.S)
+    if contracted:  # "por as divisões" → "pelas divisões"
+        return f"pel{contracted.group(1)} {contracted.group(2)}"
+    return "por " + text
+
+
+def _universe(heads: list[str], raw_heads: list[str], label: str) -> list[str]:
+    """Trecho do título que difere entre irmãs, quando é universo (e não variável)."""
+    uni = _middles(heads)
+    if any(_variable_list(v, label) for v in uni) or len(set(uni)) <= 1:
+        return ["" for _ in heads]
+    return [
+        ""
+        if _lists_the_label(raw, label)
+        and v.count(",") >= 2  # noqa: PLR2004
+        and len(v.split()) >= _MIN_ENUM_WORDS
+        else v
+        for raw, v in zip(raw_heads, uni, strict=True)
+    ]
 
 
 def qualifiers(
@@ -400,19 +420,15 @@ def qualifiers(
 
     def universe_and_cuts(ix: list[int]) -> list[str]:
         """Universo e recortes completos, cada um só quando varia entre os membros."""
-        uni = _middles([heads[i] for i in ix])
-        enum = [
-            _lists_the_label(split[i][0], label)
-            and v.count(",") >= 2  # noqa: PLR2004
-            and len(v.split()) >= _MIN_ENUM_WORDS
-            for i, v in zip(ix, uni, strict=True)
-        ]
-        if any(_variable_list(v, label) for v in uni) or len(set(uni)) <= 1:
-            uni = ["" for _ in ix]
-        uni = ["" if e else v for v, e in zip(uni, enum, strict=True)]
+        uni = _universe([heads[i] for i in ix], [split[i][0] for i in ix], label)
         cuts = [cuts_of(i) for i in ix]
+        titled = [_cuts(split[i][1]) for i in ix]
+        if len(set(titled)) > len(set(cuts)):
+            cuts = titled  # mesma classificação, outro nível: o título distingue mais
         if len(set(cuts)) <= 1:
             cuts = ["" for _ in ix]
+        elif len(set(cuts)) == len(ix):
+            uni = ["" if len(v.split()) == 1 else v for v in uni]  # "idade" solto (3394)
         return [" · ".join(x for x in pair if x) for pair in zip(uni, cuts, strict=True)]
 
     criteria: list[Callable[[list[int]], list[str]]] = [
