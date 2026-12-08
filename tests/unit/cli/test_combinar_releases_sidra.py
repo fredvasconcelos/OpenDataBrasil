@@ -48,3 +48,47 @@ def test_base_combinada_aceita_recortes_nativos(tmp_path: Path, lados: tuple[dic
     assert out["files"][-1]["file"] == "part-onda-00000.parquet"
     saida = pl.read_delta(str(tmp_path / "saida/dim_breakdown")).sort("breakdown_key")
     assert saida["breakdown_key"].to_list() == ["t19c2:4", "t27c1:1", "total"]
+
+
+def nos(path: Path, linhas: list[tuple[str, str | None, str, int, int]]) -> dict:
+    frame = pl.DataFrame(
+        {
+            "node_key": [k for k, *_ in linhas],
+            "parent_key": [p for _, p, *_ in linhas],
+            "node_type": ["group"] * len(linhas),
+            "label": [r for _, _, r, *_ in linhas],
+            "depth": pl.Series([d for *_, d, _ in linhas], dtype=pl.Int16),
+            "path_labels": [["Óbitos"] if d == 0 else ["Óbitos", r] for _, _, r, d, _ in linhas],
+            "sort_order": pl.Series([o for *_, o in linhas], dtype=pl.Int32),
+        }
+    )
+    frame.write_delta(str(path))
+    return {"dim_indicator_node": {"uri": f"file://{path}", "version": 0}}
+
+
+@pytest.mark.parametrize(("rotulo", "aceita"), [("Registro Civil", True), ("Outro", False)])
+def test_no_interno_comum_so_pode_mudar_a_ordem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rotulo: str, aceita: bool
+) -> None:
+    contrato = argparse.Namespace(key=("node_key",))
+    monkeypatch.setitem(MOD["combine_small"].__globals__, "contract", lambda _n: contrato)
+    cur = nos(
+        tmp_path / "cur",
+        [("obitos", None, "Óbitos", 0, 9), ("obitos/rc", "obitos", "Registro Civil", 1, 10)],
+    )
+    ond = nos(
+        tmp_path / "ond",
+        [
+            ("obitos", None, "Óbitos", 0, 1),
+            ("obitos/rc", "obitos", rotulo, 1, 2),
+            ("obitos/rc/t1", "obitos/rc", "Tabela 1", 1, 3),
+        ],
+    )
+    a = args(tmp_path, True)
+    if not aceita:
+        with pytest.raises(MOD["MergeError"], match="nó interno"):
+            MOD["combine_small"]("dim_indicator_node", cur, ond, a)
+        return
+    out, info = MOD["combine_small"]("dim_indicator_node", cur, ond, a)
+    assert info["nos_internos_comuns"] == 1
+    assert out.sort("node_key")["sort_order"].to_list() == [9, 10, 14]

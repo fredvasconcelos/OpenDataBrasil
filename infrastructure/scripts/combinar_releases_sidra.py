@@ -291,7 +291,22 @@ def combine_small(
     info: dict[str, Any] = {"curado": a.height, "onda": b.height, "comuns": both.height}
     if name == "dim_indicator_node":
         roots = diff.filter(pl.col("depth") == 0)
-        require(roots.height == diff.height, "dim_indicator_node: conflito fora das raízes")
+        inner = diff.filter(pl.col("depth") > 0)
+        if getattr(args, "curado_combinado", False):
+            # Base já combinada: um nó interno comum às duas ondas (a pesquisa sob um
+            # assunto) só pode diferir na ordem e no caminho herdado do rótulo da raiz;
+            # vale o da base, como nas raízes.
+            fixed = [c for c in cols if c not in ("sort_order", "path_labels")]
+            require(
+                inner.filter(
+                    pl.any_horizontal([~pl.col(c).eq_missing(pl.col(c + "_o")) for c in fixed])
+                    | (pl.col("path_labels").list.slice(1) != pl.col("path_labels_o").list.slice(1))
+                ).is_empty(),
+                "dim_indicator_node: nó interno comum com conteúdo diferente",
+            )
+            info["nos_internos_comuns"] = inner.height
+        else:
+            require(inner.is_empty(), "dim_indicator_node: conflito fora das raízes")
         require(
             diff.filter(
                 ~pl.col("parent_key").eq_missing(pl.col("parent_key_o"))
