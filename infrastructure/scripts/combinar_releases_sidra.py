@@ -124,7 +124,7 @@ def copy_files(
             require(a == b, f"Cópia divergente: {rel}")
             out.append({"file": str(rel), "sha256": a, "bytes": target.stat().st_size})
             continue
-        original = pq.read_table(src).cast(cast_to)
+        original = pq.read_table(src).select(cast_to.names).cast(cast_to)
         pq.write_table(original, target, compression="snappy")
         require(pq.read_table(target).equals(original), f"Regravação divergente: {rel}")
         out.append(
@@ -183,8 +183,55 @@ def combine_observation(cur: dict, ond: dict, args: argparse.Namespace, evid: Pa
     }
 
 
+def combine_breakdown_on_base(cur: dict, ond: dict, args: argparse.Namespace) -> dict:
+    """Recortes sobre uma base já combinada (dezenas de milhões de linhas).
+
+    Inverte os papéis da M1: os arquivos da base são copiados (regravados no schema
+    físico da onda, conferidos por igualdade) e só as chaves novas da onda, pequena, são
+    gravadas à parte. A base nunca é lida inteira em memória.
+    """
+    name = "dim_breakdown"
+    key = list(contract(name).key)
+    b = pl.read_delta(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    at = dl.DeltaTable(local(cur[name]["uri"]), version=cur[name]["version"])
+    sa = pl.scan_delta(local(cur[name]["uri"]), version=cur[name]["version"])
+    na = sa.select(pl.len()).collect(engine="streaming").item()
+    in_a = sa.filter(pl.col(key[0]).is_in(b[key[0]].implode())).collect(engine="streaming")
+    both = b.join(in_a, on=key, how="inner", suffix="_c")
+    for col in (c for c in b.columns if c not in key):
+        require(
+            both.filter(~pl.col(col).eq_missing(pl.col(col + "_c"))).is_empty(),
+            f"{name}: chave comum com {col} diferente",
+        )
+    only_b = b.join(in_a.select(key), on=key, how="anti")
+    bt = dl.DeltaTable(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
+    schema = pq.read_schema(bt.file_uris()[0].removeprefix("file://")).remove_metadata()
+    dst = Path(args.saida) / name
+    files = copy_files(at, local(cur[name]["uri"]), dst, cast_to=schema)
+    extra = dst / "part-onda-00000.parquet"
+    pq.write_table(only_b.to_arrow().select(schema.names).cast(schema), extra)
+    files.append({"file": extra.name, "sha256": sha256(extra), "bytes": extra.stat().st_size})
+    dl.convert_to_deltalake(str(dst), collect_stats=True)
+    out = pl.scan_delta(str(dst), version=0)
+    n, uniq = (
+        out.select(pl.len(), pl.col(key[0]).n_unique().alias("u"))
+        .collect(engine="streaming")
+        .row(0)
+    )
+    require(n == na + only_b.height, "Contagem de dim_breakdown diverge")
+    require(uniq == n, "dim_breakdown com chave repetida")
+    return {
+        "files": files,
+        "rows": n,
+        "rows_onda_novas": only_b.height,
+        "chaves_comuns": both.height,
+    }
+
+
 def combine_breakdown(cur: dict, ond: dict, args: argparse.Namespace, evid: Path) -> dict:
     name = "dim_breakdown"
+    if getattr(args, "curado_combinado", False):
+        return combine_breakdown_on_base(cur, ond, args)
     key = list(contract(name).key)
     a = pl.read_delta(local(cur[name]["uri"]), version=cur[name]["version"])
     bt = dl.DeltaTable(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
@@ -198,13 +245,9 @@ def combine_breakdown(cur: dict, ond: dict, args: argparse.Namespace, evid: Path
             f"{name}: chave comum com {col} diferente",
         )
     # O espaço "t<dígito>…" é dos recortes nativos (poda em odb_semantics.query). Uma base
-    # já combinada (--curado-combinado) traz os recortes nativos da onda anterior, conferidos
-    # na combinação dela; a chave comum com atributos diferentes continua interrompendo.
+    # já combinada (--curado-combinado) segue por combine_breakdown_on_base.
     reserved = a.filter(pl.col(key[0]).str.contains(r"^t[0-9]"))
-    require(
-        reserved.is_empty() or getattr(args, "curado_combinado", False),
-        f"{name}: chave curada no espaço nativo: {reserved.head(3)}",
-    )
+    require(reserved.is_empty(), f"{name}: chave curada no espaço nativo: {reserved.head(3)}")
     only_a = a.join(in_b.select(key), on=key, how="anti")
     dst = Path(args.saida) / name
     files = copy_files(bt, local(ond[name]["uri"], args.onda_raiz), dst)

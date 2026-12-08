@@ -44,6 +44,7 @@ def test_curado_com_chave_nativa_e_recusado(tmp_path: Path, lados: tuple[dict, d
 
 def test_base_combinada_aceita_recortes_nativos(tmp_path: Path, lados: tuple[dict, dict]) -> None:
     out = MOD["combine_breakdown"](*lados, args(tmp_path, True), tmp_path)
-    assert (out["rows"], out["rows_curado_novas"], out["chaves_comuns"]) == (3, 1, 1)
+    assert (out["rows"], out["rows_onda_novas"], out["chaves_comuns"]) == (3, 1, 1)
+    assert out["files"][-1]["file"] == "part-onda-00000.parquet"
     saida = pl.read_delta(str(tmp_path / "saida/dim_breakdown")).sort("breakdown_key")
     assert saida["breakdown_key"].to_list() == ["t19c2:4", "t27c1:1", "total"]
