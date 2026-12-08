@@ -441,6 +441,79 @@ def test_revisao_de_08_12_recortes_completos_sem_unidade_nem_ano_sozinho() -> No
     assert flags == ["serie_candidata", "serie_candidata"]
 
 
+def test_recortes_comecam_no_por_depois_da_virgula() -> None:
+    """Revisão de 08/12, 5888: "por médico no último parto" é parte da variável."""
+    rotulo = "Percentual de mulheres atendidas por médico no último parto"
+    pns = "Pesquisa Nacional de Saúde"
+    irmas = [
+        _membro(
+            "Mulheres atendidas por médico no último parto, por cor ou raça e situação do "
+            "domicílio (2013)",
+            "5888",
+            pns,
+        ),
+        _membro(
+            "Mulheres atendidas por médico no último parto, por faixas de rendimento mensal "
+            "domiciliar per capita",
+            "8308",
+            pns,
+        ),
+    ]
+    assert MODULE.qualifiers(irmas, rotulo) == [
+        "por cor ou raça e situação do domicílio",
+        "por faixas de rendimento mensal domiciliar per capita",
+    ]
+    assert MODULE._title_parts("Quantidade de bovinos abatidos por tipo de inspeção")[1] == (
+        "tipo de inspeção"
+    )
+    agua = (
+        "Municípios com serviço de abastecimento de água por rede geral de distribuição em "
+        "funcionamento com ETAs e volume de água tratada por dia, por tipo de tratamento"
+    )
+    rede = "Municípios com serviço de abastecimento de água por rede geral de distribuição"
+    assert MODULE._title_parts(agua, rede)[1] == "tipo de tratamento"
+
+
+def test_enumeracao_de_variaveis_nao_e_universo() -> None:
+    """Revisão de 08/12, 6817 e 9917: a lista do que a tabela mede não é qualificador."""
+    medidas = (
+        "pessoal ocupado total, pessoal ocupado assalariado, pessoal assalariado médio, "
+        "salários e outras remunerações, média de idade das empresas gazelas, salário médio "
+        "mensal, por sexo e nível de escolaridade, e demais variáveis de empresas com 10 ou "
+        "mais pessoal ocupado assalariado e até 5 anos de idade, segundo as seções e "
+        "divisões da classificação de atividades"
+    )
+    pesquisa = "Demografia das Empresas e Estatísticas de Empreendedorismo"
+    irmas = [
+        {
+            **_membro(f"Número de empresas de gazelas, {medidas}", "6817", pesquisa),
+            "periods": ["2008", "2021"],
+        },
+        {
+            **_membro(f"Número de empresas gazelas, {medidas}", "9917", pesquisa),
+            "periods": ["2017", "2022"],
+        },
+    ]
+    rotulo = "Salário médio mensal de empresas com 10 ou mais pessoas ocupadas assalariadas"
+    flags = ["", ""]
+    assert MODULE.qualifiers(irmas, rotulo, flags) == [
+        "tabela 6817, 2008\u20132021",
+        "tabela 9917, 2017\u20132022",
+    ]
+    assert flags == ["serie_candidata", "serie_candidata"]
+    safras = [
+        _membro(f"Área plantada, área colhida, quantidade produzida e rendimento médio de {c}", t)
+        for c, t in (
+            ("milho, 1ª e 2ª safras", "839"),
+            ("batata-inglesa, 1ª, 2ª e 3ª safras", "1001"),
+        )
+    ]
+    assert MODULE.qualifiers(safras, "Quantidade produzida") == [
+        "milho, 1ª e 2ª",
+        "batata-inglesa, 1ª, 2ª e 3ª",
+    ]
+
+
 def test_rotulos_agrupam_so_os_temas_nativos() -> None:
     """R1 e R5: o título sai da navegação; o nome oficial e o título vão para a busca."""
     nav = {

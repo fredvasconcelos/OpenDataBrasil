@@ -176,7 +176,51 @@ _MAX_QUALIFIER = 400  # sem corte no dado; a interface abrevia
 _ODS_HEAD = re.compile(r"Indicador\s+(\d+(?:\.[0-9A-Za-z]+)+)")
 
 
-def _title_parts(title: str) -> tuple[str, str, str]:
+_RATE = {
+    "dia",
+    "mês",
+    "ano",
+    "hora",
+    "semana",
+    "habitante",
+    "habitantes",
+    "mil",
+    "cem",
+    "100",
+    "1000",
+    "1.000",
+    "100.000",
+    "hectare",
+    "km²",
+    "pessoa",
+    "domicílio",
+    "trabalhador",
+}
+_CUT = re.compile(r"(,?)\s+(?:por|segundo)\s+")
+
+
+def _cut_at(head: str, label: str = "") -> int | None:
+    """Onde começam os recortes: no primeiro "por"/"segundo" que não é da variável.
+
+    Revisão de 08/12: em "Mulheres atendidas por médico no último parto, por cor ou
+    raça" o "por médico" pertence ao rótulo (a variável oficial), e os recortes começam
+    no ", por" seguinte.
+    """
+    low = " ".join(label.casefold().split())
+    for m in _CUT.finditer(head):
+        nxt = head[m.end() :].split(" ", 1)[0]
+        if nxt.casefold().strip(",;") in _RATE:
+            continue  # "volume de água tratada por dia": taxa, não recorte (7466)
+        before = head[: m.start()].split()[-2:]
+        piece = " ".join([*before, head[m.start() : m.end()].strip(", "), nxt]).casefold()
+        if not low or piece not in low:
+            return m.start()
+    return None
+
+
+def _title_parts(
+    title: str, label: str = "", dims: list[str] | None = None
+) -> tuple[str, str, str]:
     """Título SIDRA → (cabeça, recortes "por …", sufixo " - …").
 
     Nos indicadores ODS ("Indicador 2.3.1 - Volume de produção …") a cabeça é só o
@@ -185,10 +229,14 @@ def _title_parts(title: str) -> tuple[str, str, str]:
     head, _, suffix = title.partition(" - ")
     ods = _ODS_HEAD.fullmatch(head.strip())
     if ods and suffix.strip():
-        name, cuts, _ = _title_parts(suffix.strip())
+        name, cuts, _ = _title_parts(suffix.strip(), label, dims)
         return name, cuts, f"ODS {ods.group(1)}"
-    match = re.split(r",?\s+(?:por|segundo)\s+", head, maxsplit=1)
-    return match[0].strip(), (match[1].strip() if len(match) > 1 else ""), suffix.strip()
+    at = _cut_by_dims(head, dims) if dims else None
+    at = _cut_at(head, label) if at is None else at
+    if at is None:
+        return head.strip(), "", suffix.strip()
+    rest = _CUT.sub("", head[at:], count=1)
+    return head[:at].strip(), rest.strip(), suffix.strip()
 
 
 def _middles(texts: list[str]) -> list[str]:
@@ -243,6 +291,18 @@ def _strip_label(head: str, label: str) -> str:
     return " ".join(words[n:]) if n == len(lab) else head
 
 
+def _lists_the_label(head: str, label: str) -> bool:
+    """A cabeça enumera variáveis e uma delas é a do rótulo (revisão de 08/12, 6817).
+
+    "Número de empresas gazelas, pessoal ocupado total, …, salário médio mensal" com o
+    rótulo "Salário médio mensal …": o trecho que difere entre irmãs é a lista do que a
+    tabela mede, e não universo.
+    """
+    start = " ".join(label.casefold().split()[:3])
+    items = [i.strip() for i in re.split(r",\s+|\s+e\s+", head.casefold())]
+    return head.count(",") >= 2 and any(i.startswith(start) for i in items if i)  # noqa: PLR2004
+
+
 def _variable_list(text: str, label: str) -> bool:
     """O trecho que difere entre irmãs é nome de variável, e não universo.
 
@@ -258,7 +318,34 @@ def _variable_list(text: str, label: str) -> bool:
     return bool(re.search(r"(?:,|\se)\s+(?:o\s+|a\s+)?[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]", text))
 
 
+_MIN_ENUM_WORDS = 8
 _YEAR_TAIL = re.compile(r"\s*\(\d{4}(?:\s*[-\u2013]\s*\d{4})?\)\s*$")
+
+
+def _lower_first(text: str) -> str:
+    """Minúscula inicial, menos em sigla ("CNAE", "UF")."""
+    return text[:1].lower() + text[1:] if text[1:2].islower() else text
+
+
+def _cuts_from_dims(dims: list[str]) -> str:
+    """Recortes pelas classificações do descritor: "por cor ou raça e situação do domicílio"."""
+    names = [_lower_first(d.strip()) for d in dims if d.strip()]
+    if not names:
+        return ""
+    return "por " + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " e " + names[-1])
+
+
+_ARTICLE = re.compile(r"^(?:as|os|a|o)\s+", re.I)
+
+
+def _cut_by_dims(head: str, dims: list[str]) -> int | None:
+    """Posição do "por"/"segundo" que introduz a primeira classificação da tabela."""
+    starts = [" ".join(_ARTICLE.sub("", d.casefold()).split()[:2]) for d in dims if d.strip()]
+    for m in _CUT.finditer(head):
+        after = " ".join(_ARTICLE.sub("", head[m.end() :].casefold()).split()[:2])
+        if any(after.startswith(x) or x.startswith(after) for x in starts if x):
+            return m.start()
+    return None
 
 
 def _cuts(text: str) -> str:
@@ -283,7 +370,28 @@ def qualifiers(
     idênticas (famílias da ADR-0046). Cada critério é calculado só entre os membros ainda
     iguais.
     """
-    split = [_title_parts(m["title"]) for m in members]
+    split = [_title_parts(m["title"], label, m.get("dims")) for m in members]
+
+    def cuts_of(i: int) -> str:
+        """Recortes da tabela: as classificações do descritor (revisão de 08/12).
+
+        O "por …" do título vale no lugar delas quando menciona todas, porque é mais
+        específico ("da pessoa responsável pelos cuidados de saúde da criança"); sem
+        classificação, não há recorte. Sem ``dims`` (fixtures antigas), vale o título.
+        """
+        if "dims" not in members[i]:
+            return _cuts(split[i][1])
+        dims = [d for d in members[i]["dims"] if d.strip()]
+        titled = _cuts(split[i][1])
+        low = _ARTICLE.sub("", titled.removeprefix("por ").casefold())
+        if (
+            dims
+            and titled
+            and all(" ".join(_ARTICLE.sub("", d.casefold()).split()[:2]) in low for d in dims)
+        ):
+            return titled
+        return _cuts_from_dims(dims)
+
     heads = [_strip_label(h, label) for h, _, _ in split]
 
     def survey(i: int) -> str:
@@ -293,9 +401,16 @@ def qualifiers(
     def universe_and_cuts(ix: list[int]) -> list[str]:
         """Universo e recortes completos, cada um só quando varia entre os membros."""
         uni = _middles([heads[i] for i in ix])
+        enum = [
+            _lists_the_label(split[i][0], label)
+            and v.count(",") >= 2  # noqa: PLR2004
+            and len(v.split()) >= _MIN_ENUM_WORDS
+            for i, v in zip(ix, uni, strict=True)
+        ]
         if any(_variable_list(v, label) for v in uni) or len(set(uni)) <= 1:
             uni = ["" for _ in ix]
-        cuts = [_cuts(split[i][1]) for i in ix]
+        uni = ["" if e else v for v, e in zip(uni, enum, strict=True)]
+        cuts = [cuts_of(i) for i in ix]
         if len(set(cuts)) <= 1:
             cuts = ["" for _ in ix]
         return [" · ".join(x for x in pair if x) for pair in zip(uni, cuts, strict=True)]
@@ -315,6 +430,17 @@ def qualifiers(
             keys.setdefault(" · ".join(p), []).append(i)
         return [ix for ix in keys.values() if len(ix) > 1]
 
+    def title_level() -> None:
+        """Mesma classificação, outro nível ("divisões" ou "divisões, grupos e classes").
+
+        O trecho do título, mais específico, toma o lugar do nome da classificação.
+        """
+        for ix in pending():
+            titled = [_cuts(split[i][1]) for i in ix]
+            if len(set(titled)) > 1:
+                for i, v in zip(ix, titled, strict=True):
+                    parts[i] = [x for x in parts[i] if x != cuts_of(i)] + ([v] if v else [])
+
     for criterion in criteria:
         clusters = pending()
         if not clusters:
@@ -325,6 +451,8 @@ def qualifiers(
                 for i, v in zip(ix, values, strict=True):
                     if v:
                         parts[i].append(v)
+        if criterion is universe_and_cuts:
+            title_level()
     for ix in pending():
         years = [_years(members[i]["periods"]) for i in ix]
         by_years = len(set(years)) > 1
@@ -332,11 +460,35 @@ def qualifiers(
             parts[i].append(f"tabela {members[i]['table']}" + (f", {y}" if by_years and y else ""))
             if flags is not None:
                 flags[i] = "serie_candidata" if by_years else "irmas_sem_diferenca"
+    for i, p in enumerate(parts):
+        if not p:  # sem nada que o distinga dos outros: mostra o que a tabela divide
+            p.append(cuts_of(i) or f"tabela {members[i]['table']}")
     return [" · ".join(p) for p in parts]
 
 
+def _kpi_classes(
+    kpi: dict[str, Any], table: str, classes_of: Callable[[str], list[str] | None] | None
+) -> list[str]:
+    """Classificações do KPI: as do descritor, menos a classificação de medida (ADR-0053).
+
+    Num KPI de medida por categoria (``_m<categoria>``) a classificação de medida virou
+    o próprio indicador; ficam só as que ele expõe.
+    """
+    exposed = [d.get("full_label") or d.get("label") or "" for d in kpi.get("dimensions") or []]
+    official = classes_of(table) if classes_of else None
+    if official is None:
+        return exposed
+    if re.search(r"_m\d+$", kpi.get("kpi_id", "")):
+        seen = {e.casefold() for e in exposed}
+        return [c for c in official if c.casefold() in seen]
+    return official
+
+
 def apply_labels(
-    nav: dict[str, Any], curated: set[str], survey_of: Callable[[str], str | None]
+    nav: dict[str, Any],
+    curated: set[str],
+    survey_of: Callable[[str], str | None],
+    classes_of: Callable[[str], list[str] | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Tira o título da tabela da navegação dos temas nativos (ADR-0051, R1 a R5).
 
@@ -363,6 +515,7 @@ def apply_labels(
                     "survey": survey_of(table) or "",
                     "periods": kpi.get("periods", []),
                     "unit": kpi.get("unit"),
+                    "dims": _kpi_classes(kpi, table, classes_of),
                 }
                 groups.setdefault(" ".join(kpi["label"].split()), []).append(member)
         singles, grouped = [], []
@@ -439,6 +592,33 @@ def load_surveys(index_path: Path, root: Path) -> Callable[[str], str | None]:
         return cache[table]
 
     return survey_of
+
+
+def load_classifications(index_path: Path, root: Path) -> Callable[[str], list[str] | None]:
+    """Nomes das classificações de cada tabela, pelo descritor oficial (revisão de 08/12).
+
+    É o descritor que separa o objetivo da tabela (variáveis) das características pelas
+    quais ele é dividido (classificações); tabela sem classificação não tem recorte.
+    """
+    paths: dict[str, Path] = {}
+    for relative in json.loads(index_path.read_text(encoding="utf-8")):
+        found = re.search(r"/t(\d+)/", relative)
+        if found:
+            paths[found.group(1)] = root / relative
+    cache: dict[str, list[str] | None] = {}
+
+    def classes_of(table: str) -> list[str] | None:
+        if table not in cache:
+            path = paths.get(table)
+            data = json.loads(path.read_text(encoding="utf-8")) if path else None
+            cache[table] = (
+                [str(c.get("Nome", "")) for c in data.get("Classificacoes") or []]
+                if isinstance(data, dict)
+                else None
+            )
+        return cache[table]
+
+    return classes_of
 
 
 def iter_kpis(node: Any) -> Any:
@@ -707,7 +887,10 @@ def main() -> None:
         nav, macros = apply_macrothemes(nav, config, surveys)
         if args.rotulos:
             curated = {t["tema"] for t in config.get("temas_curados", [])}
-            nav, report = apply_labels(nav, curated, surveys)
+            classes = (
+                load_classifications(args.descritores, args.raiz) if args.descritores else None
+            )
+            nav, report = apply_labels(nav, curated, surveys, classes)
             args.rotulos.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     layers = build_layers(nav, contador, macros=macros, units=units)
     root = write_layers(layers, args.destino)
