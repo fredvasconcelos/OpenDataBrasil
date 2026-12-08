@@ -62,6 +62,11 @@ def main() -> None:
     p.add_argument("--series", type=Path, required=True)
     p.add_argument("--acrescimo", type=Path, required=True)
     p.add_argument("--destino", type=Path, required=True)
+    p.add_argument(
+        "--release-id",
+        help="release que herda a Gold do acréscimo (ex.: uma integração posterior); "
+        "padrão: o release do acréscimo",
+    )
     a = p.parse_args()
     release = json.loads((a.acrescimo / "release.json").read_text())
     relatorio = json.loads((a.acrescimo / "relatorio.json").read_text())
@@ -75,7 +80,7 @@ def main() -> None:
         n = sum(1 for c in s["categorias"])
         if relatorio["series"][s["id"]]["dim_category"] != n:
             raise SystemExit(f"{s['id']}: {n} categorias, o acréscimo gravou outra quantidade")
-    rid = release["release_id"]
+    rid = a.release_id or release["release_id"]
     folder = a.destino / rid
     folder.mkdir(parents=True, exist_ok=True)
     body = json.dumps(pacote(series, rid, series_sha), ensure_ascii=False, sort_keys=True)
