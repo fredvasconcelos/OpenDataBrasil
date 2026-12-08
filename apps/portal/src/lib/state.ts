@@ -48,10 +48,22 @@ export function allKpis<T>(nav: { themes: { subthemes: { kpis: T[] }[] }[] }): T
 }
 
 /** A escolha inicial segue a ordem publicada, inclusive com um id inválido na URL. */
-export function resolveKpiId(params: URLSearchParams, index: PortalIndex | Navigation): string | null {
+export function resolveKpiId(
+  params: URLSearchParams,
+  index: PortalIndex | Navigation,
+  known: readonly string[] = [],
+): string | null {
   const ids = index.themes.flatMap((t) => t.subthemes.flatMap((s) => s.kpis.map((k) => k.kpi_id)));
   const requested = params.get("kpi");
-  return requested && ids.includes(requested) ? requested : ids[0] ?? null;
+  // Fora do índice, valem os KPIs já resolvidos pela API: o aberto pelo link (inclusive os
+  // ids antigos das famílias, ADR-0046) e os universos do conceito (ADR-0054).
+  return requested && (ids.includes(requested) || known.includes(requested)) ? requested : ids[0] ?? null;
+}
+
+/** Ids fora do índice que o painel aceita: o KPI e os universos do conceito dele (ADR-0054). */
+export function knownKpiIds(kpi: Pick<Kpi, "kpi_id" | "universes"> | null | undefined): string[] {
+  if (!kpi) return [];
+  return [kpi.kpi_id, ...(kpi.universes?.options.map((o) => o.kpi_id) ?? [])];
 }
 
 /** Grãos de tempo do KPI: o primeiro é o publicado; os demais, somas dos meses (fluxos). */

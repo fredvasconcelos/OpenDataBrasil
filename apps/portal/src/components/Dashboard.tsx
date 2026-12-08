@@ -22,6 +22,7 @@ import { isConverted, unitDisplay } from "@/lib/displayUnits";
 import { formatPeriod, indexTitle, legendTitleKey, unitShort } from "@/lib/format";
 import {
   resolveKpiId,
+  knownKpiIds,
   defaultGeography,
   grainPeriods,
   normalizeCategories,
@@ -115,10 +116,15 @@ function IndexedDashboard({ index, initialKpi }: { index: PortalIndex; initialKp
   const router = useRouter();
   const params = useSearchParams();
   const cache = useMemo(() => new KpiCache(index.release_id, initialKpi), [index.release_id, initialKpi]);
-  const id = resolveKpiId(new URLSearchParams(params.toString()), index);
+  // KPIs fora do índice que já passaram pela API (link inicial, universos do conceito).
+  const [known, setKnown] = useState<string[]>(() => knownKpiIds(initialKpi));
+  const id = resolveKpiId(new URLSearchParams(params.toString()), index, known);
   const [retry, setRetry] = useState(0);
   const metadata = useAsync(id && id !== initialKpi?.kpi_id ? () => cache.get(id) : null, [id, index.release_id], retry);
   const kpi = id === initialKpi?.kpi_id ? initialKpi : metadata.data;
+  // Ajuste de estado durante a renderização (padrão do React): sem efeito em cascata.
+  const more = knownKpiIds(kpi).filter((k) => !known.includes(k));
+  if (more.length) setKnown([...known, ...more]);
   if (metadata.error) return <div className="page"><Failure error={metadata.error} onRetry={() => {
     if (metadata.error instanceof ApiRequestError && metadata.error.status === 409) router.refresh();
     setRetry((n) => n + 1);

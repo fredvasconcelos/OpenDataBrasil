@@ -24,3 +24,13 @@ describe("famílias de tabelas irmãs", () => {
     expect(familyDims(kpi, ["idade", "instrucao", "situacao"])).toEqual(["idade", "situacao"]);
   });
 });
+
+describe("universos (ADR-0054)", () => {
+  it("aceita KPI fora do índice quando já foi resolvido", async () => {
+    const { resolveKpiId, knownKpiIds } = await import("./state");
+    const index = { themes: [{ subthemes: [{ kpis: [{ kpi_id: "amplo" }, { kpi_id: "outro" }] }] }] } as never;
+    const kpi = { kpi_id: "amplo", universes: { options: [{ kpi_id: "amplo" }, { kpi_id: "indigenas" }] } } as never;
+    expect(resolveKpiId(new URLSearchParams("kpi=indigenas"), index)).toBe("amplo");
+    expect(resolveKpiId(new URLSearchParams("kpi=indigenas"), index, knownKpiIds(kpi))).toBe("indigenas");
+  });
+});
