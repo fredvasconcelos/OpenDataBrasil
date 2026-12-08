@@ -33,7 +33,7 @@ from odb_semantics.portal import PortalConfig, load_portal
 SUPPORT = re.compile(
     r"coeficiente de varia|limite (?:inferior|superior)|intervalo de confian", re.I
 )
-NATIVE_ID = re.compile(r"^sidra_t(\d+)_v\d+$")
+NATIVE_ID = re.compile(r"^sidra_t(\d+)_v\d+(?:_m\d+)?$")  # _m: medida por categoria (ADR-0053)
 
 
 def load_superseded(path: str | None) -> dict[str, str]:
@@ -225,7 +225,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
                                 "id": k["id"],
                                 "label": k["label"],
                                 "tabela": re.match(r"^sidra_t(\d+)_v", k["id"]).group(1),
-                                "variavel": re.search(r"_v(\d+)$", k["id"]).group(1),
+                                "variavel": re.search(r"_v(\d+)(?:_m\d+)?$", k["id"]).group(1),
                                 "pesquisa": research[k["id"]],
                             }
                             for k in sub["kpis"]

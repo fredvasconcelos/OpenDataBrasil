@@ -83,3 +83,4 @@ def test_tabela_do_kpi_nativo() -> None:
     assert MODULE.native_table("sidra_t9395_v151") == "9395"
     assert MODULE.native_table("populacao_estimada") is None
     assert MODULE.native_table("sidra_t9395_v151_x") is None
+    assert MODULE.native_table("sidra_t8688_v11623_m56726") == "8688"  # medida por categoria
