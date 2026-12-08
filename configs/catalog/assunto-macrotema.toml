@@ -89,6 +89,9 @@ assuntos = [
   "Instrução e Educação",
   "Taxa de alfabetização",
   "Taxa de escolarização",
+  # PeNSE, remessa de 08/12 (ADR-0053), confirmado pelo mantenedor em 08/12.
+  "Características da escola",
+  "Equipamentos de ensino",
 ]
 
 [[macrotemas]]
@@ -154,20 +157,16 @@ assuntos = [
   "Uso de álcool",
   "Vida sexual",
   "Violência",
-  # PeNSE (Pesquisa Nacional de Saúde do Escolar), entrada da remessa de 08/12
-  # (ADR-0053): proposta, a confirmar pelo mantenedor.
-  "Acidentes, violência e segurança",
+  # PeNSE (Pesquisa Nacional de Saúde do Escolar), remessa de 08/12 (ADR-0053),
+  # confirmado pelo mantenedor em 08/12; segurança em "seguranca" e escola em "educacao".
   "Aquisição de produtos alimentícios",
   "Asma",
-  "Características da escola",
   "Contexto socioeconômico",
-  "Equipamentos de ensino",
   "Imagem corporal",
   "Imagem corporal, atitude em relação ao peso corporal e estado nutricional",
   "Informações gerais",
   "Saúde mental",
   "Saúde sexual e reprodutiva",
-  "Segurança",
   "Situações em casa e na escola",
   "Tabaco na escola",
   "Uso de cigarro",
@@ -203,6 +202,9 @@ assuntos = [
   "Furto e roubo",
   "Paz, justiça e instituições eficazes",
   "Sensação de segurança",
+  # PeNSE, remessa de 08/12 (ADR-0053), confirmado pelo mantenedor em 08/12.
+  "Acidentes, violência e segurança",
+  "Segurança",
 ]
 
 [[macrotemas]]
@@ -360,6 +362,6 @@ assunto = "Geral"
 "Objetivos de Desenvolvimento Sustentável" = "meio_ambiente"
 "Contas de Espécies Ameaçadas" = "meio_ambiente"
 "Estimativas de População" = "populacao"
-"Projeção da População" = "populacao"  # 08/12 (ADR-0053): proposta, a confirmar
+"Projeção da População" = "populacao"  # 08/12 (ADR-0053)
 "Contas Nacionais Anuais" = "contas"
 "Contribuição dos Polinizadores para as Produções Agrícola e Extrativista do Brasil" = "agro"
