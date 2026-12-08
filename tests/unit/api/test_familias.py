@@ -237,3 +237,34 @@ def test_base_primeiro_e_quem_cobre_o_periodo() -> None:
     so_4311 = fam.member_for("fam_abc", [], lambda kid: kid == "sidra_t4311_v4319")
     assert so_4311["table"] == "4311"
     assert fam.member_for("fam_abc", ["t4311c1"])["table"] == "4314"
+
+
+def test_universos_um_item_por_conceito_e_nota_no_i() -> None:
+    """ADR-0054: a navegação mostra o mais amplo; cada universo traz o bloco e a nota."""
+    reg = json.loads(json.dumps(REGISTRO))
+    reg["universos"] = [
+        {
+            "concept_id": "uni_x",
+            "label": "Consumo recomendado",
+            "note": "Mudança de metodologia: idade mínima.",
+            "options": [
+                {"kpi_id": "outro", "label": "Total", "full_label": "o", "table_ids": ["1"]},
+                {
+                    "kpi_id": "fam_abc",
+                    "label": "Indígenas",
+                    "full_label": "f",
+                    "table_ids": ["4311"],
+                },
+            ],
+        }
+    ]
+    svc = FamilyKpiService(Inner(), Families(reg))
+    nav_raw, kpis = svc.serialized(CTX)
+    items = json.loads(nav_raw)["themes"][0]["subthemes"][0]["kpis"]
+    assert [(k["kpi_id"], k["label"]) for k in items] == [("outro", "Consumo recomendado")]
+    for kid in ("outro", "fam_abc"):
+        ficha = json.loads(kpis[kid])
+        assert [o["kpi_id"] for o in ficha["universes"]["options"]] == ["outro", "fam_abc"]
+        assert ficha["caveats"][0].startswith("Mudança de metodologia")
+    index = json.loads(svc.serialized_index(CTX))
+    assert [k["kpi_id"] for k in index["themes"][0]["subthemes"][0]["kpis"]] == ["outro"]

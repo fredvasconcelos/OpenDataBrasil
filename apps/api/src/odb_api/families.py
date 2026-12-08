@@ -49,6 +49,8 @@ class Families:
         self.of_member: dict[str, str] = {
             m["kpi_id"]: f["kpi_id"] for f in registry["familias"] for m in f["members"]
         }
+        # ADR-0054: conceito de cada universo (o KPI avulso ou a família que o publica).
+        self.universes: list[dict[str, Any]] = registry.get("universos", [])
 
     @classmethod
     def load(cls, path: Path, release_id: str) -> Families:
@@ -228,9 +230,14 @@ class FamilyKpiService:
         index = self._replace(
             json.loads(index_raw), {k: _index_entry(v) for k, v in fichas.items()}
         )
+        bodies.update(fichas)
+        concepts = self._universes(bodies)
+        nav = self._concepts(nav, concepts, bodies)
+        index = self._concepts(index, concepts, {k: _index_entry(v) for k, v in bodies.items()})
         kpis_out = dict(kpis_raw)
-        for fid, ficha in fichas.items():
-            kpis_out[fid] = json.dumps(ficha, ensure_ascii=False).encode()
+        touched = {o["kpi_id"] for c in concepts.values() for o in c["options"]}
+        for kid in {*fichas, *touched}:
+            kpis_out[kid] = json.dumps(bodies[kid], ensure_ascii=False).encode()
         found = (
             json.dumps(nav, ensure_ascii=False).encode(),
             kpis_out,
@@ -238,6 +245,55 @@ class FamilyKpiService:
         )
         self._cache = {ctx.release_id: found}
         return found
+
+    def _universes(self, bodies: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """Bloco ``universes`` e a nota de metodologia nas fichas (ADR-0054).
+
+        Devolve o conceito de cada KPI que é universo; conceitos com menos de dois
+        universos publicados no release ficam como KPIs comuns.
+        """
+        out: dict[str, dict[str, Any]] = {}
+        for concept in self._families.universes:
+            options = [o for o in concept["options"] if o["kpi_id"] in bodies]
+            if len(options) < 2:  # noqa: PLR2004
+                continue
+            block = {**concept, "options": options}
+            for o in options:
+                body = bodies[o["kpi_id"]]
+                body["universes"] = block
+                note = concept.get("note")
+                if note and note not in body.get("caveats", []):
+                    body["caveats"] = [note, *body.get("caveats", [])]
+                out[o["kpi_id"]] = block
+        return out
+
+    @staticmethod
+    def _concepts(
+        nav: dict[str, Any],
+        concepts: dict[str, dict[str, Any]],
+        entries: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Um item por conceito: o universo mais amplo, com o rótulo do conceito."""
+        placed: set[str] = set()
+        for theme in nav["themes"]:
+            for sub in theme["subthemes"]:
+                out = []
+                for item in sub["kpis"]:
+                    concept = concepts.get(item["kpi_id"])
+                    if concept is None:
+                        out.append(item)
+                        continue
+                    if concept["concept_id"] in placed:
+                        continue
+                    placed.add(concept["concept_id"])
+                    first = concept["options"][0]["kpi_id"]
+                    entry = {**entries.get(first, item), "label": concept["label"]}
+                    if "theme_id" in item:
+                        entry["theme_id"] = theme["theme_id"]
+                        entry["subtheme_id"] = sub["subtheme_id"]
+                    out.append(entry)
+                sub["kpis"] = out
+        return nav
 
     def _replace(self, nav: dict[str, Any], entries: dict[str, dict[str, Any]]) -> dict[str, Any]:
         """Troca os membros pela família, na posição do primeiro membro encontrado."""

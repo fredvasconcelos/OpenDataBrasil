@@ -1812,6 +1812,7 @@ export interface components {
             phases?: components["schemas"]["SeriesPhaseOut"][] | null;
             display?: components["schemas"]["DisplayOut"] | null;
             family?: components["schemas"]["FamilyOut"] | null;
+            universes?: components["schemas"]["UniversesOut"] | null;
         };
         /**
          * KpiSourceOut
@@ -2859,6 +2860,37 @@ export interface components {
             classification_id: string | null;
             /** Category Key */
             category_key: string | null;
+        };
+        /**
+         * UniverseOptionOut
+         * @description Um universo do conceito (ADR-0054): o KPI que o publica, com a tabela de origem.
+         */
+        UniverseOptionOut: {
+            /** Kpi Id */
+            kpi_id: string;
+            /** Label */
+            label: string;
+            /** Full Label */
+            full_label: string;
+            /** Table Ids */
+            table_ids: string[];
+        };
+        /**
+         * UniversesOut
+         * @description Variações de universo de um conceito (ADR-0054), do mais amplo ao mais específico.
+         */
+        UniversesOut: {
+            /** Concept Id */
+            concept_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Note
+             * @description Mudança de metodologia entre edições (ex.: idade mínima).
+             */
+            note?: string | null;
+            /** Options */
+            options: components["schemas"]["UniverseOptionOut"][];
         };
     };
     responses: never;

@@ -284,6 +284,20 @@ export function Sidebar({
               <p className="grain-note">{t("dashboard.periodsNote", { count: selection.length })}</p>
             ) : null}
           </fieldset>
+          {kpi.universes ? (
+            // ADR-0054: variações de universo do conceito, do mais amplo ao mais específico.
+            // Cada universo é o próprio KPI (tabela de origem intacta na API e na exportação).
+            <fieldset className="universes">
+              <legend>{t("dashboard.universe")}</legend>
+              {kpi.universes.options.map((o) => (
+                <label key={o.kpi_id} className="check" title={`${o.full_label} — ${t("dashboard.dimensionTables", { tables: o.table_ids.join(", ") })}`}>
+                  <input type="radio" name="universo" checked={o.kpi_id === kpi.kpi_id} onChange={() => onKpi(o.kpi_id)} />
+                  {o.label}
+                </label>
+              ))}
+              {kpi.universes.note ? <p className="hint">{t("dashboard.universeNote")}</p> : null}
+            </fieldset>
+          ) : null}
           {kpi.dimensions.length ? (
             <fieldset>
               <legend>{t("dashboard.dimensions")}</legend>

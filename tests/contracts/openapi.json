@@ -7654,6 +7654,16 @@
                 "type": "null"
               }
             ]
+          },
+          "universes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UniversesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -10381,6 +10391,77 @@
         ],
         "title": "TreeNodeOut",
         "description": "Nó da árvore temática da Gold."
+      },
+      "UniverseOptionOut": {
+        "properties": {
+          "kpi_id": {
+            "type": "string",
+            "title": "Kpi Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "full_label": {
+            "type": "string",
+            "title": "Full Label"
+          },
+          "table_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Table Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kpi_id",
+          "label",
+          "full_label",
+          "table_ids"
+        ],
+        "title": "UniverseOptionOut",
+        "description": "Um universo do conceito (ADR-0054): o KPI que o publica, com a tabela de origem."
+      },
+      "UniversesOut": {
+        "properties": {
+          "concept_id": {
+            "type": "string",
+            "title": "Concept Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Mudança de metodologia entre edições (ex.: idade mínima)."
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/UniverseOptionOut"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept_id",
+          "label",
+          "options"
+        ],
+        "title": "UniversesOut",
+        "description": "Variações de universo de um conceito (ADR-0054), do mais amplo ao mais específico."
       }
     }
   }

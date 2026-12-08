@@ -296,6 +296,26 @@ class FamilyOut(_Out):
     )
 
 
+class UniverseOptionOut(_Out):
+    """Um universo do conceito (ADR-0054): o KPI que o publica, com a tabela de origem."""
+
+    kpi_id: str
+    label: str
+    full_label: str
+    table_ids: list[str]
+
+
+class UniversesOut(_Out):
+    """Variações de universo de um conceito (ADR-0054), do mais amplo ao mais específico."""
+
+    concept_id: str
+    label: str
+    note: str | None = Field(
+        None, description="Mudança de metodologia entre edições (ex.: idade mínima)."
+    )
+    options: list[UniverseOptionOut]
+
+
 class KpiOut(_Out):
     """KPI do portal com os metadados do indicador no release."""
 
@@ -337,6 +357,9 @@ class KpiOut(_Out):
     display: DisplayOut | None = None
     # Família de tabelas irmãs (ADR-0046); None num KPI de uma tabela só.
     family: FamilyOut | None = None
+    # Variações de universo do conceito (ADR-0054); None fora de conceito. Cada universo
+    # é o próprio KPI: nada é somado nem convertido.
+    universes: UniversesOut | None = None
 
 
 class FilterOut(_Out):

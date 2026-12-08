@@ -59,6 +59,8 @@
     "menu": "Temas e indicadores",
     "dimensions": "Detalhar por",
     "dimensionsExclusive": "Uma por vez: cada detalhe vem com os demais no Total.",
+    "universe": "Universo",
+    "universeNote": "Houve mudança de metodologia entre as edições: veja as notas no ⓘ. Os universos não formam série contínua.",
     "dimensionsFamily": "Reúne {count} tabelas irmãs do IBGE com o mesmo Total. Só se cruzam recortes publicados na mesma tabela.",
     "level": "Nível territorial",
     "period": "Período",
