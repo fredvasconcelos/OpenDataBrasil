@@ -351,9 +351,10 @@ def test_qualificador_do_exemplo_do_mantenedor() -> None:
         _membro(f"{label} por situação e abastecimento de água", "179"),
         _membro(f"{label}, por situação", "1953", "Pesquisa Nacional por Amostra de Domicílios"),
     ]
+    # Revisão de 08/12: os recortes saem completos, com todas as classificações.
     assert MODULE.qualifiers(membros, label) == [
-        "Censo · por localização",
-        "Censo · por abastecimento de água",
+        "Censo · por situação e localização",
+        "Censo · por situação e abastecimento de água",
         "PNAD",
     ]
 
@@ -376,10 +377,68 @@ def test_qualificador_de_indicador_ods_usa_o_nome_e_nao_so_o_codigo() -> None:
         ),
     ]
     assert MODULE.qualifiers(membros, "Número de estabelecimentos") == [
-        "Volume de produção",
-        "Renda média dos pequenos produtores de alimentos",
+        "Volume de produção · por unidade de trabalho por dimensão da empresa"
+        " agrícola/pastoril/florestal",
+        "Renda média dos pequenos produtores de alimentos · por sexo e condição de indígena",
     ]
     assert MODULE._title_parts(membros[1]["title"])[2] == "ODS 2.3.2"
+
+
+def test_revisao_de_08_12_recortes_completos_sem_unidade_nem_ano_sozinho() -> None:
+    """Amostra revisada pelo mantenedor em 08/12 (linhas 2, 4, 8, 9 e 13)."""
+    pns = "Pesquisa Nacional de Saúde"
+    rotulo = "Percentual de pessoas de 18 anos ou mais de idade com consumo recomendado"
+    irmas = [
+        _membro(f"{rotulo}, por nível de instrução e situação do domicílio (2013)", "4314", pns),
+        _membro(f"{rotulo}, por sexo e situação do domicílio", "4315", pns),
+    ]
+    assert MODULE.qualifiers(irmas, rotulo) == [
+        "por nível de instrução e situação do domicílio",
+        "por sexo e situação do domicílio",
+    ]
+    escore = "Escore Geral da Atenção Primária à Saúde (0 a 10)"
+    lista = [
+        _membro(
+            "Pessoas de 18 anos ou mais de idade que utilizaram algum serviço da Atenção "
+            f"Primária de Saúde e {escore}, por sexo",
+            "9001",
+            pns,
+        ),
+        _membro(
+            f"Crianças com menos de 13 anos de idade e o {escore}, por situação de ocupação",
+            "9002",
+            pns,
+        ),
+    ]
+    lista[1]["unit"] = "Mil pessoas"
+    assert MODULE.qualifiers(lista, escore) == [
+        "Pessoas de 18 anos ou mais de idade que utilizaram algum serviço da Atenção Primária"
+        " de Saúde · por sexo",
+        "Crianças com menos de 13 anos de idade · por situação de ocupação",
+    ]
+    estab = "Número de estabelecimentos agropecuários"
+    linha13 = [
+        _membro(
+            "Número de estabelecimentos e Área dos estabelecimentos agropecuários por condição"
+            " do produtor em relação às terras e grupos e classes da atividade econômica",
+            "6778",
+        ),
+        _membro(f"{estab} por tipologia e grupos e classes da atividade econômica", "6779"),
+    ]
+    assert MODULE.qualifiers(linha13, estab) == [
+        "por condição do produtor em relação às terras e grupos e classes da atividade econômica",
+        "por tipologia e grupos e classes da atividade econômica",
+    ]
+    anos = [
+        {**_membro("Municípios com serviço de abastecimento de água", "1752"), "periods": ["2008"]},
+        {**_membro("Municípios com serviço de abastecimento de água", "1767"), "periods": ["2017"]},
+    ]
+    flags = ["", ""]
+    assert MODULE.qualifiers(anos, "Municípios", flags) == [
+        "tabela 1752, 2008",
+        "tabela 1767, 2017",
+    ]
+    assert flags == ["serie_candidata", "serie_candidata"]
 
 
 def test_rotulos_agrupam_so_os_temas_nativos() -> None:

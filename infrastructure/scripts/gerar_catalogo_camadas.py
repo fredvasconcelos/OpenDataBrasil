@@ -243,13 +243,45 @@ def _strip_label(head: str, label: str) -> str:
     return " ".join(words[n:]) if n == len(lab) else head
 
 
-def qualifiers(members: list[dict[str, Any]], label: str = "") -> list[str]:
+def _variable_list(text: str, label: str) -> bool:
+    """O trecho que difere entre irmãs é nome de variável, e não universo.
+
+    Exemplos: "Número de estabelecimentos e Área dos …", "… e Escore Geral …",
+    "e o Escore Geral …" (revisão do mantenedor de 08/12).
+    """
+    low = text.casefold().strip()
+    lab = label.casefold()
+    if lab and lab in low:
+        return True
+    if re.match(r"e\s", low):
+        return True
+    return bool(re.search(r"(?:,|\se)\s+(?:o\s+|a\s+)?[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]", text))
+
+
+_YEAR_TAIL = re.compile(r"\s*\(\d{4}(?:\s*[-\u2013]\s*\d{4})?\)\s*$")
+
+
+def _cuts(text: str) -> str:
+    """Recortes completos ("por X, Y e Z"), sem o ano entre parênteses no fim."""
+    text = _YEAR_TAIL.sub("", text).strip(" ,;")
+    return ("por " + text) if text else ""
+
+
+def qualifiers(
+    members: list[dict[str, Any]], label: str = "", flags: list[str] | None = None
+) -> list[str]:
     """Menor qualificador que distingue cada membro do grupo (ADR-0051, R4).
 
-    Critérios, na ordem e só quando distinguem os que ainda colidem: pesquisa, universo
-    (trecho contíguo do título que difere entre eles, sem a variável), edição (sufixo
-    do título) e anos, unidade, periodicidade, recortes ("por …") e, por último,
-    "tabela N". Cada critério é calculado só entre os membros ainda iguais.
+    Critérios, na ordem e só quando distinguem os que ainda colidem: pesquisa; universo
+    (trecho contíguo do título que difere entre eles, sem a variável; não vale quando o
+    trecho é nome de variável) junto com os recortes completos ("por …", com todas as
+    classificações da tabela; revisão do mantenedor de 08/12), cada um só quando varia;
+    edição (sufixo do título),
+    periodicidade, unidade e, por último, "tabela N". O ano nunca é qualificador
+    sozinho: se só os anos distinguem, o membro leva "tabela N" com os anos e entra em
+    ``flags`` como candidato a série única (ADR-0052); sem nenhuma diferença, como irmãs
+    idênticas (famílias da ADR-0046). Cada critério é calculado só entre os membros ainda
+    iguais.
     """
     split = [_title_parts(m["title"]) for m in members]
     heads = [_strip_label(h, label) for h, _, _ in split]
@@ -258,15 +290,22 @@ def qualifiers(members: list[dict[str, Any]], label: str = "") -> list[str]:
         name = str(members[i]["survey"]).strip()
         return str(SURVEY_SHORT.get(name, name))
 
+    def universe_and_cuts(ix: list[int]) -> list[str]:
+        """Universo e recortes completos, cada um só quando varia entre os membros."""
+        uni = _middles([heads[i] for i in ix])
+        if any(_variable_list(v, label) for v in uni) or len(set(uni)) <= 1:
+            uni = ["" for _ in ix]
+        cuts = [_cuts(split[i][1]) for i in ix]
+        if len(set(cuts)) <= 1:
+            cuts = ["" for _ in ix]
+        return [" · ".join(x for x in pair if x) for pair in zip(uni, cuts, strict=True)]
+
     criteria: list[Callable[[list[int]], list[str]]] = [
         lambda ix: [survey(i) for i in ix],
-        lambda ix: _middles([heads[i] for i in ix]),
-        lambda ix: [
-            " ".join(x for x in (split[i][2], _years(members[i]["periods"])) if x) for i in ix
-        ],
-        lambda ix: [members[i]["unit"] or "" for i in ix],
+        universe_and_cuts,
+        lambda ix: [split[i][2] for i in ix],
         lambda ix: [_periodicity(members[i]["periods"]) for i in ix],
-        lambda ix: [("por " + c) if c else "" for c in _middles([split[i][1] for i in ix])],
+        lambda ix: [members[i]["unit"] or "" for i in ix],
     ]
     parts: list[list[str]] = [[] for _ in members]
 
@@ -287,8 +326,12 @@ def qualifiers(members: list[dict[str, Any]], label: str = "") -> list[str]:
                     if v:
                         parts[i].append(v)
     for ix in pending():
-        for i in ix:
-            parts[i].append(f"tabela {members[i]['table']}")
+        years = [_years(members[i]["periods"]) for i in ix]
+        by_years = len(set(years)) > 1
+        for i, y in zip(ix, years, strict=True):
+            parts[i].append(f"tabela {members[i]['table']}" + (f", {y}" if by_years and y else ""))
+            if flags is not None:
+                flags[i] = "serie_candidata" if by_years else "irmas_sem_diferenca"
     return [" · ".join(p) for p in parts]
 
 
@@ -331,7 +374,8 @@ def apply_labels(
                 singles.append(official[0])
                 report["sozinhos"] += 1
                 continue
-            quals = qualifiers(members, label)
+            flags = ["" for _ in members]
+            quals = qualifiers(members, label, flags)
             digest = hashlib.sha256(f"{theme['theme_id']}|{label}".encode()).hexdigest()[:12]
             grouped.append(
                 {
@@ -343,15 +387,20 @@ def apply_labels(
             )
             report["grupos"] += 1
             report["kpis_em_grupos"] += len(members)
-            for m, q in zip(members, quals, strict=True):
+            for m, q, f in zip(members, quals, flags, strict=True):
                 if "tabela " in q:
                     report["tabela_n"].append([theme["label"], label, q, m["title"]])
+                if f:
+                    report.setdefault(f, []).append([theme["label"], label, m["table"], m["title"]])
                 samples.append(
                     {
                         "assunto": theme["label"],
                         "rotulo": label,
                         "qualificador": q,
                         "titulo": m["title"],
+                        "tabela": m["table"],
+                        "pesquisa": m["survey"],
+                        "marca": f,
                     }
                 )
         subs = (
