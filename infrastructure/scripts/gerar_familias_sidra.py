@@ -178,6 +178,173 @@ def build_registry(
     return out
 
 
+# ADR-0054: qualificadores de universo aprovados (território antes do grupo: "Terras
+# Indígenas" não é o grupo "indígenas").
+_TERRITORY = re.compile(
+    r",?\s*\b(?:localizad[oa]s?\s+|residentes?\s+)?(?:em|nas?)\s+(Unidades de Conservação|"
+    r"Terras Indígenas|Territórios Quilombolas|favelas e comunidades urbanas)\b",
+    re.I,
+)
+_GROUP = re.compile(r"\b(ind[ií]genas?|quilombolas?)\b", re.I)
+_AGE = re.compile(r"\b(?:de|com)\s+(\d+)\s+anos\s+ou\s+mais(?:\s+de\s+idade)?\b", re.I)
+
+
+def universe_of(label: str) -> tuple[str, dict[str, Any]]:
+    """Rótulo sem os qualificadores de universo e os qualificadores achados (ADR-0054, V2)."""
+    sig: dict[str, Any] = {"territory": None, "group": None, "age": None}
+    text = label
+    if m := _TERRITORY.search(text):
+        sig["territory"] = m.group(1)
+        text = text[: m.start()] + text[m.end() :]
+    if m := _GROUP.search(text):
+        sig["group"] = "quilombolas" if m.group(1).casefold().startswith("q") else "indígenas"
+        text = text[: m.start()] + text[m.end() :]
+    if m := _AGE.search(text):
+        sig["age"] = int(m.group(1))
+        text = text[: m.start()] + text[m.end() :]
+    text = " ".join(text.replace(" ,", ",").split()).strip(" ,")
+    return text[:1].upper() + text[1:], sig
+
+
+_EN_DASH = chr(0x2013)
+
+
+def _years(periods: Iterable[str]) -> str:
+    ys = sorted({p[:4] for p in periods if p[:4].isdigit()})
+    if not ys:
+        return ""
+    return ys[0] if ys[0] == ys[-1] else f"{ys[0]}{_EN_DASH}{ys[-1]}"
+
+
+def _option_label(sig: dict[str, Any], periods: Iterable[str]) -> str:
+    parts = [sig["group"].capitalize() if sig["group"] else "Total"]
+    if sig["age"]:
+        parts.append(f"{sig['age']} anos ou mais")
+    if sig["territory"]:
+        parts.append(f"em {sig['territory']}")
+    years = _years(periods)
+    return " · ".join(parts) + (f" ({years})" if years else "")
+
+
+def _methodology(members: list[tuple[dict[str, Any], dict[str, Any]]]) -> str | None:
+    """Nota quando a idade mínima muda entre edições (anos sem nenhum em comum).
+
+    No mesmo ano, como no Censo 2022 com 10 e 14 anos ou mais, é só outro universo.
+    """
+    years: dict[int, set[str]] = defaultdict(set)
+    for u, sig in members:
+        if sig["age"]:
+            years[sig["age"]].update(p[:4] for p in u["periods"] if p[:4].isdigit())
+    ages = sorted(years)
+    changes = any(years[a].isdisjoint(years[b]) for a, b in itertools.combinations(ages, 2))
+    if not changes:
+        return None
+    where = "; ".join(f"{a} anos ou mais em {_years(years[a])}" for a in ages)
+    return (
+        f"Mudança de metodologia: a idade mínima muda entre as edições ({where}). "
+        "Cada universo vem da própria tabela do IBGE, sem conversão; os valores não formam "
+        "uma série contínua."
+    )
+
+
+def build_universes(units: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Conceitos com variações de universo (ADR-0054), do mais amplo ao mais específico.
+
+    ``units``: famílias e KPIs avulsos, com rótulo, pesquisa, assunto, unidade, tipo de
+    período, tabelas e períodos. Um grupo com dois membros de mesmos qualificadores fica
+    de fora (não é variação de universo) e vai para o relatório.
+    """
+    groups: dict[tuple[str, ...], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    names: dict[tuple[str, ...], str] = {}
+    for u in units:
+        stripped, sig = universe_of(u["label"])
+        key: tuple[str, ...] = (
+            u["pesquisa"],
+            u["assunto"],
+            u["unidade"],
+            u["tipo_periodo"],
+            stripped.casefold(),
+        )
+        names[key] = stripped
+        groups[key].append((u, sig))
+    out, skipped = [], []
+    for key, members in groups.items():
+        if len(members) < 2 or not any(any(sig.values()) for _, sig in members):  # noqa: PLR2004
+            continue
+        sigs = [tuple(sorted(sig.items())) for _, sig in members]
+        if len(set(sigs)) < len(sigs):
+            skipped.append(names[key])
+            continue
+        members.sort(
+            key=lambda us: (
+                us[1]["territory"] is not None,
+                us[1]["group"] is not None,
+                us[1]["age"] or 0,
+                us[0]["kpi_id"],
+            )
+        )
+        digest = hashlib.sha256("|".join(key).encode()).hexdigest()[:10]
+        out.append(
+            {
+                "concept_id": f"uni_{digest}",
+                "label": names[key],
+                "note": _methodology(members),
+                "options": [
+                    {
+                        "kpi_id": u["kpi_id"],
+                        "label": _option_label(sig, u["periods"]),
+                        "full_label": u["label"],
+                        "table_ids": u["tables"],
+                    }
+                    for u, sig in members
+                ],
+            }
+        )
+    return out, skipped
+
+
+def _units(
+    registry: list[dict[str, Any]],
+    kpis: dict[str, dict[str, Any]],
+    desc: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Famílias e KPIs avulsos do portal, com o que a ADR-0054 compara."""
+    out = []
+    in_family = {m["kpi_id"] for f in registry for m in f["members"]}
+    for f in registry:
+        d = desc.get(f["base"]["table"], {})
+        out.append(
+            {
+                "kpi_id": f["kpi_id"],
+                "label": f["label"],
+                "unidade": f["unidade"],
+                "pesquisa": f["pesquisa"],
+                "assunto": f["assunto"],
+                "tipo_periodo": d.get("tipo_periodo", ""),
+                "tables": [m["table"] for m in f["members"]],
+                "periods": sorted({p for m in f["members"] for p in kpis[m["kpi_id"]]["periods"]}),
+            }
+        )
+    for kid, k in kpis.items():
+        table = kid.split("_")[1][1:]
+        if kid in in_family or table not in desc:
+            continue
+        d = desc[table]
+        out.append(
+            {
+                "kpi_id": kid,
+                "label": k["label"],
+                "unidade": k.get("unit") or "",
+                "pesquisa": d["pesquisa"],
+                "assunto": d["assunto"],
+                "tipo_periodo": d["tipo_periodo"],
+                "tables": [table],
+                "periods": list(k.get("periods") or []),
+            }
+        )
+    return out
+
+
 def member_for(family: dict[str, Any], requested: list[str]) -> dict[str, Any] | None:
     """Membro que publica juntas as opções pedidas (D6.2); o de menos classificações."""
     able = [m for m in family["members"] if set(requested) <= set(m["options"])]
@@ -355,12 +522,21 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
             if k["kpi_id"].startswith("sidra_t")
         }
         registry = build_registry(families, kpis)
+        universes, skipped = build_universes(_units(registry, kpis, desc))
+        (a.saida / "universos-relatorio.json").write_text(
+            json.dumps(
+                {"conceitos": len(universes), "fora_por_qualificador_repetido": skipped},
+                ensure_ascii=False,
+                indent=1,
+            )
+        )
         (a.saida / "registro.json").write_text(
             json.dumps(
                 {
-                    "schema": "odb-familias/1",
+                    "schema": "odb-familias/2",
                     "release": nav.get("release_id"),
                     "familias": registry,
+                    "universos": universes,
                 },
                 ensure_ascii=False,
                 indent=1,

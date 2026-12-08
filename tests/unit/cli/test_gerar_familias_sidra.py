@@ -104,3 +104,58 @@ def test_registro_junta_opcoes_iguais_e_separa_homonimas() -> None:
         "Situação do domicílio",
         "Grupo de idade (2 categorias)",
     ]
+
+
+def unidade(kid: str, label: str, periods: list[str]) -> dict:
+    return {
+        "kpi_id": kid,
+        "label": label,
+        "pesquisa": "Censo Demográfico",
+        "assunto": "Geral",
+        "unidade": "Pessoas",
+        "tipo_periodo": "Ano",
+        "tables": [kid[1:]],
+        "periods": periods,
+    }
+
+
+def test_universos_do_mais_amplo_ao_especifico_com_nota_de_metodologia() -> None:
+    """ADR-0054: 10/14 anos e indígenas viram um conceito; a idade mínima ganha a nota."""
+    ocupadas = "ocupadas na semana"
+    units = [
+        unidade("t10276", f"Pessoas indígenas de 14 anos ou mais de idade {ocupadas}", ["2022"]),
+        unidade("t10263", f"Pessoas de 14 anos ou mais de idade {ocupadas}", ["2022"]),
+        unidade("t10268", f"Pessoas de 10 anos ou mais de idade {ocupadas}", ["2010"]),
+        unidade("t10278", f"Pessoas indígenas de 10 anos ou mais de idade {ocupadas}", ["2010"]),
+        unidade("t99999", "Domicílios em Terras Indígenas", ["2022"]),
+    ]
+    (conceito,), fora = MOD["build_universes"](units)
+    assert fora == []
+    assert conceito["label"] == "Pessoas ocupadas na semana"
+    assert [o["label"] for o in conceito["options"]] == [
+        "Total · 10 anos ou mais (2010)",
+        "Total · 14 anos ou mais (2022)",
+        "Indígenas · 10 anos ou mais (2010)",
+        "Indígenas · 14 anos ou mais (2022)",
+    ]
+    assert "Mudança de metodologia" in conceito["note"]
+    assert MOD["universe_of"]("Domicílios em Terras Indígenas")[1]["group"] is None
+
+
+def test_qualificadores_repetidos_nao_sao_universo() -> None:
+    units = [
+        unidade("t00001", "Pessoas de 10 anos ou mais de idade ocupadas", ["2010"]),
+        unidade("t00002", "Pessoas de 10 anos ou mais de idade ocupadas", ["2022"]),
+    ]
+    conceitos, fora = MOD["build_universes"](units)
+    assert conceitos == []
+    assert fora == ["Pessoas ocupadas"]
+
+
+def test_mesma_edicao_com_duas_idades_nao_e_mudanca_de_metodologia() -> None:
+    units = [
+        unidade("t10263", "Pessoas de 14 anos ou mais de idade ocupadas", ["2022"]),
+        unidade("t10268", "Pessoas de 10 anos ou mais de idade ocupadas", ["2022"]),
+    ]
+    (conceito,), _ = MOD["build_universes"](units)
+    assert conceito["note"] is None
