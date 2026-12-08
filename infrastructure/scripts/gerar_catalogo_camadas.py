@@ -173,9 +173,20 @@ _CONNECTIVES = {"e", "de", "da", "do", "das", "dos", "a", "o", "as", "os", "em",
 _MAX_QUALIFIER = 400  # sem corte no dado; a interface abrevia
 
 
+_ODS_HEAD = re.compile(r"Indicador\s+(\d+(?:\.[0-9A-Za-z]+)+)")
+
+
 def _title_parts(title: str) -> tuple[str, str, str]:
-    """Título SIDRA → (cabeça, recortes "por …", sufixo " - …")."""
+    """Título SIDRA → (cabeça, recortes "por …", sufixo " - …").
+
+    Nos indicadores ODS ("Indicador 2.3.1 - Volume de produção …") a cabeça é só o
+    código e o nome vem depois do hífen: o nome vira a cabeça e o código, o sufixo.
+    """
     head, _, suffix = title.partition(" - ")
+    ods = _ODS_HEAD.fullmatch(head.strip())
+    if ods and suffix.strip():
+        name, cuts, _ = _title_parts(suffix.strip())
+        return name, cuts, f"ODS {ods.group(1)}"
     match = re.split(r",?\s+(?:por|segundo)\s+", head, maxsplit=1)
     return match[0].strip(), (match[1].strip() if len(match) > 1 else ""), suffix.strip()
 

@@ -358,6 +358,30 @@ def test_qualificador_do_exemplo_do_mantenedor() -> None:
     ]
 
 
+def test_qualificador_de_indicador_ods_usa_o_nome_e_nao_so_o_codigo() -> None:
+    """Títulos ODS ("Indicador 2.3.1 - Nome") trazem o nome depois do hífen."""
+    pesquisa = "Censo Agropecuário"
+    membros = [
+        _membro(
+            "Indicador 2.3.1 - Volume de produção por unidade de trabalho por dimensão da "
+            "empresa agrícola/pastoril/florestal",
+            "10390",
+            pesquisa,
+        ),
+        _membro(
+            "Indicador 2.3.2 - Renda média dos pequenos produtores de alimentos, por sexo e "
+            "condição de indígena",
+            "10391",
+            pesquisa,
+        ),
+    ]
+    assert MODULE.qualifiers(membros, "Número de estabelecimentos") == [
+        "Volume de produção",
+        "Renda média dos pequenos produtores de alimentos",
+    ]
+    assert MODULE._title_parts(membros[1]["title"])[2] == "ODS 2.3.2"
+
+
 def test_rotulos_agrupam_so_os_temas_nativos() -> None:
     """R1 e R5: o título sai da navegação; o nome oficial e o título vão para a busca."""
     nav = {
