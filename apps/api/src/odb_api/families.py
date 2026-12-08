@@ -62,7 +62,8 @@ class Families:
     def member_for(self, family_id: str, options: Iterable[str]) -> dict[str, Any]:
         """Membro que publica juntas as opções pedidas; o de menos classificações (D6.2)."""
         family = self.by_id[family_id]
-        wanted = set(options)
+        # Só as opções da família contam ("territorio" e "periodo" do pivô não).
+        wanted = set(options) & {o["id"] for o in family["options"]}
         able = [m for m in family["members"] if wanted <= set(m["options"])]
         if not able:
             names = {o["id"]: o["label"] for o in family["options"]}

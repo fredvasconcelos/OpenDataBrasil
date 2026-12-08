@@ -213,3 +213,9 @@ def test_registro_de_outro_release_e_recusado(tmp_path: Any) -> None:
     path.write_text(json.dumps(REGISTRO))
     with pytest.raises(ValueError, match="outro release"):
         Families.load(path, "r2")
+
+
+def test_eixos_do_pivo_nao_sao_opcoes() -> None:
+    fam = Families(REGISTRO)
+    assert fam.member_for("fam_abc", ["territorio", "periodo", "t4314c1568"])["table"] == "4314"
+    assert fam.member_for("fam_abc", ["territorio", "periodo"])["table"] == "4311"
