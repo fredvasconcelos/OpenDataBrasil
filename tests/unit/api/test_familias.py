@@ -1,0 +1,215 @@
+"""Famílias de tabelas irmãs na API (ADR-0046, D5 e D6)."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from pydantic import BaseModel
+
+from odb_api.families import Families, FamilyKpiService, translate
+from odb_semantics import SemanticError
+
+REGISTRO = {
+    "schema": "odb-familias/1",
+    "release": "r1",
+    "familias": [
+        {
+            "family": "Fabc",
+            "kpi_id": "fam_abc",
+            "label": "Percentual com consumo recomendado",
+            "base": {"table": "4311", "kpi_id": "sidra_t4311_v4319"},
+            "members": [
+                {
+                    "table": "4311",
+                    "kpi_id": "sidra_t4311_v4319",
+                    "options": ["t4311c58", "t4311c1"],
+                },
+                {
+                    "table": "4314",
+                    "kpi_id": "sidra_t4314_v4319",
+                    "options": ["t4314c1568", "t4311c1"],
+                },
+            ],
+            "options": [
+                {"id": "t4311c58", "label": "Grupo de idade", "members": {"4311": "t4311c58"}},
+                {
+                    "id": "t4311c1",
+                    "label": "Situação do domicílio",
+                    "members": {"4311": "t4311c1", "4314": "t4314c1"},
+                },
+                {
+                    "id": "t4314c1568",
+                    "label": "Nível de instrução",
+                    "members": {"4314": "t4314c1568"},
+                },
+            ],
+        }
+    ],
+}
+CTX = SimpleNamespace(release_id="r1")
+
+
+class Out(BaseModel):
+    kpi_id: str
+    dimensions: list[str]
+    values: dict[str, float]
+
+
+class Inner:
+    """KpiService falso: registra a chamada e ecoa os ids recebidos."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def series(self, _ctx: Any, kpi_id: str, **kw: Any) -> Out:
+        self.calls.append((kpi_id, kw))
+        dims = list(kw["dimensions"])
+        return Out(kpi_id=kpi_id, dimensions=dims, values={f"{d}:1": 1.0 for d in dims})
+
+    def kpi(self, _ctx: Any, kpi_id: str) -> str:
+        return kpi_id
+
+    def serialized(self, _ctx: Any) -> tuple[bytes, dict[str, bytes]]:
+        def ficha(kid: str, table: str, dims: list[str]) -> dict[str, Any]:
+            return {
+                "kpi_id": kid,
+                "label": kid,
+                "name": kid,
+                "description": kid,
+                "levels": ["brasil"],
+                "map_levels": ["brasil"],
+                "periods": ["2013"],
+                "periods_by_level": {"brasil": ["2013"]},
+                "dimensions": [
+                    {"classification_id": d, "label": d, "source_table_ids": [table]} for d in dims
+                ],
+                "source": {"source_table_id": table, "tables": [{"table_id": table}]},
+            }
+
+        bodies = {
+            "sidra_t4311_v4319": ficha("sidra_t4311_v4319", "4311", ["t4311c58", "t4311c1"]),
+            "sidra_t4314_v4319": ficha("sidra_t4314_v4319", "4314", ["t4314c1568", "t4314c1"]),
+            "outro": ficha("outro", "1", []),
+        }
+        nav = {
+            "themes": [
+                {
+                    "theme_id": "t",
+                    "subthemes": [
+                        {
+                            "subtheme_id": "s",
+                            "kpis": [
+                                {
+                                    **bodies["sidra_t4311_v4319"],
+                                    "theme_id": "t",
+                                    "subtheme_id": "s",
+                                },
+                                {**bodies["outro"], "theme_id": "t", "subtheme_id": "s"},
+                                {
+                                    **bodies["sidra_t4314_v4319"],
+                                    "theme_id": "t",
+                                    "subtheme_id": "s",
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        return json.dumps(nav).encode(), {k: json.dumps(v).encode() for k, v in bodies.items()}
+
+    def serialized_index(self, _ctx: Any) -> bytes:
+        return json.dumps(
+            {
+                "themes": [
+                    {
+                        "subthemes": [
+                            {
+                                "kpis": [
+                                    {"kpi_id": "sidra_t4311_v4319"},
+                                    {"kpi_id": "sidra_t4314_v4319"},
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ).encode()
+
+
+def service() -> tuple[FamilyKpiService, Inner]:
+    inner = Inner()
+    return FamilyKpiService(inner, Families(REGISTRO)), inner
+
+
+def test_traducao_de_ids_e_chaves() -> None:
+    m = {"t4311c1": "t4314c1"}
+    assert translate(["t4311c1", "t4311c1:2", "t43110c1:2", {"t4311c1": 1}], m) == [
+        "t4314c1",
+        "t4314c1:2",
+        "t43110c1:2",
+        {"t4314c1": 1},
+    ]
+
+
+def test_consulta_vai_ao_membro_que_publica_o_cruzamento() -> None:
+    svc, inner = service()
+    out = svc.series(CTX, "fam_abc", dimensions=["t4314c1568", "t4311c1"], categories=[])
+    kid, kw = inner.calls[-1]
+    assert kid == "sidra_t4314_v4319"
+    assert kw["dimensions"] == ["t4314c1568", "t4314c1"]  # ids do membro
+    assert out.kpi_id == "fam_abc"
+    assert out.dimensions == ["t4314c1568", "t4311c1"]  # de volta às opções
+    assert set(out.values) == {"t4314c1568:1", "t4311c1:1"}
+
+
+def test_sem_detalhe_vai_a_base_e_categoria_conta_como_opcao() -> None:
+    svc, inner = service()
+    svc.series(CTX, "fam_abc", dimensions=[], categories=[])
+    assert inner.calls[-1][0] == "sidra_t4311_v4319"
+    svc.series(CTX, "fam_abc", dimensions=[], categories=["t4314c1568:7"])
+    assert inner.calls[-1][0] == "sidra_t4314_v4319"
+    assert inner.calls[-1][1]["categories"] == ["t4314c1568:7"]
+
+
+def test_combinacao_nao_publicada_e_recusada() -> None:
+    svc, _ = service()
+    with pytest.raises(SemanticError, match="não publica juntos"):
+        svc.series(CTX, "fam_abc", dimensions=["t4311c58", "t4314c1568"], categories=[])
+
+
+def test_kpi_comum_e_ids_antigos_seguem_iguais() -> None:
+    svc, inner = service()
+    svc.series(CTX, "sidra_t4314_v4319", dimensions=["t4314c1"], categories=[])
+    assert inner.calls[-1] == ("sidra_t4314_v4319", {"dimensions": ["t4314c1"], "categories": []})
+    assert svc.kpi(CTX, "fam_abc") == "sidra_t4311_v4319"
+
+
+def test_navegacao_troca_membros_pela_familia() -> None:
+    svc, _ = service()
+    nav_raw, kpis = svc.serialized(CTX)
+    nav = json.loads(nav_raw)
+    ids = [k["kpi_id"] for k in nav["themes"][0]["subthemes"][0]["kpis"]]
+    assert ids == ["fam_abc", "outro"]
+    ficha = json.loads(kpis["fam_abc"])
+    assert [d["classification_id"] for d in ficha["dimensions"]] == [
+        "t4311c58",
+        "t4311c1",
+        "t4314c1568",
+    ]
+    situacao = ficha["dimensions"][1]
+    assert situacao["source_table_ids"] == ["4311", "4314"]
+    assert ficha["family"]["members"][1]["options"] == ["t4314c1568", "t4311c1"]
+    assert "sidra_t4314_v4319" in kpis  # o id antigo continua respondendo (alias)
+    index = json.loads(svc.serialized_index(CTX))
+    assert [k["kpi_id"] for k in index["themes"][0]["subthemes"][0]["kpis"]] == ["fam_abc"]
+
+
+def test_registro_de_outro_release_e_recusado(tmp_path: Any) -> None:
+    path = tmp_path / "familias.json"
+    path.write_text(json.dumps(REGISTRO))
+    with pytest.raises(ValueError, match="outro release"):
+        Families.load(path, "r2")

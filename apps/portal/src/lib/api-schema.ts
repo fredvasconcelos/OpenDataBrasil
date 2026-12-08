@@ -1544,6 +1544,36 @@ export interface components {
             max_rows: number;
         };
         /**
+         * FamilyMemberOut
+         * @description Tabela de uma família (ADR-0046): o KPI antigo e as opções que ela publica juntas.
+         */
+        FamilyMemberOut: {
+            /** Table Id */
+            table_id: string;
+            /** Kpi Id */
+            kpi_id: string;
+            /**
+             * Options
+             * @description classification_id das opções do Detalhar por que esta tabela cruza.
+             */
+            options: string[];
+        };
+        /**
+         * FamilyOut
+         * @description Família de tabelas irmãs (ADR-0046): mesma variável e mesmo Total.
+         */
+        FamilyOut: {
+            /** Family Id */
+            family_id: string;
+            /** Base Table Id */
+            base_table_id: string;
+            /**
+             * Members
+             * @description Só se cruzam opções que um mesmo membro publica (D6.2).
+             */
+            members: components["schemas"]["FamilyMemberOut"][];
+        };
+        /**
          * FilterOut
          * @description Filtro previsto para um tema do panorama (ex.: sexo, produto).
          */
@@ -1781,6 +1811,7 @@ export interface components {
             /** Phases */
             phases?: components["schemas"]["SeriesPhaseOut"][] | null;
             display?: components["schemas"]["DisplayOut"] | null;
+            family?: components["schemas"]["FamilyOut"] | null;
         };
         /**
          * KpiSourceOut

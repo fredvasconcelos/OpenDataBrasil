@@ -5,7 +5,8 @@ Igual ao ``build_deps`` da API principal, com três diferenças:
 - o release vem de ``ODB_REVIEW_RELEASE_ID`` (validated), não do ativo do escopo; o
   ativo não é alterado;
 - o portal é a configuração combinada (``ODB_REVIEW_PORTAL_JSON``);
-- a proveniência e os links das tabelas nativas vêm do catálogo (datasets ``ibge-onda-*``).
+- a proveniência e os links das tabelas nativas vêm do catálogo (datasets ``ibge-onda-*``);
+- as famílias de tabelas irmãs (ADR-0046) vêm de ``<catálogo>/<release>/familias.json``.
 
 Uvicorn: ``uvicorn --app-dir /m serve_combinado:app``.
 """
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
+from odb_api import families
 from odb_api.app import create_app
 from odb_api.config import ApiSettings
 from odb_api.contas import ContasService
@@ -76,18 +78,25 @@ app = create_app(
         settings=api,
         resolver=ReleaseResolver(lambda: publication.get(release_id), ttl_s=api.release_ttl_s),
         gold=gold,
-        kpis=KpiService(
-            gold,
-            portal,
-            page_max=api.page_max,
-            panorama=panorama,
-            provenance=prov,
-            table_links=links,
-            labels=load_short_labels(Path(api.portal_config_dir) / "rotulos.toml"),
-            descriptors=Path(api.panorama_path).parent / "descritores"
-            if api.panorama_path
+        # Famílias de tabelas irmãs (ADR-0046), quando o release tem o registro.
+        kpis=families.wrap(
+            KpiService(
+                gold,
+                portal,
+                page_max=api.page_max,
+                panorama=panorama,
+                provenance=prov,
+                table_links=links,
+                labels=load_short_labels(Path(api.portal_config_dir) / "rotulos.toml"),
+                descriptors=Path(api.panorama_path).parent / "descritores"
+                if api.panorama_path
+                else None,
+                display_units=load_display_units(api.display_units_path),
+            ),
+            Path(api.metadata_index_dir) / release_id / "familias.json"
+            if api.metadata_index_dir
             else None,
-            display_units=load_display_units(api.display_units_path),
+            release_id,
         ),
         catalog=CatalogRepository(pg),
         engine=duck,

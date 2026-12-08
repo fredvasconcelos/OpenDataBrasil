@@ -276,6 +276,26 @@ class DisplayOut(_Out):
     rule_version: str
 
 
+class FamilyMemberOut(_Out):
+    """Tabela de uma família (ADR-0046): o KPI antigo e as opções que ela publica juntas."""
+
+    table_id: str
+    kpi_id: str
+    options: list[str] = Field(
+        description="classification_id das opções do Detalhar por que esta tabela cruza."
+    )
+
+
+class FamilyOut(_Out):
+    """Família de tabelas irmãs (ADR-0046): mesma variável e mesmo Total."""
+
+    family_id: str
+    base_table_id: str
+    members: list[FamilyMemberOut] = Field(
+        description="Só se cruzam opções que um mesmo membro publica (D6.2)."
+    )
+
+
 class KpiOut(_Out):
     """KPI do portal com os metadados do indicador no release."""
 
@@ -315,6 +335,8 @@ class KpiOut(_Out):
     phases: list[SeriesPhaseOut] | None = None
     # Escala de exibição da unidade (ADR-0047, D8.2); None sem entrada na tabela.
     display: DisplayOut | None = None
+    # Família de tabelas irmãs (ADR-0046); None num KPI de uma tabela só.
+    family: FamilyOut | None = None
 
 
 class FilterOut(_Out):
