@@ -112,6 +112,78 @@ def family_id(key: tuple[str, ...], base: str) -> str:
     return "F" + hashlib.sha256(raw).hexdigest()[:10]
 
 
+def option_key(dim: dict[str, Any]) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """Opção do "Detalhar por": rótulo e categorias (código e nome) da classificação (D6.5)."""
+    cats = tuple(sorted((str(c["category_id"]), str(c["name"])) for c in dim.get("categories", [])))
+    return " ".join(str(dim["label"]).split()).casefold(), cats
+
+
+def build_registry(
+    families: list[dict[str, Any]], kpis: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Registro das famílias com mais de um membro no portal (D5 e D6).
+
+    Cada opção junta as classificações de mesmo rótulo e mesmas categorias; o id dela é
+    o da classificação no primeiro membro (base primeiro), e ``members`` dá o id em cada
+    tabela. Cada membro publica o cruzamento das próprias classificações.
+    """
+    out = []
+    for fam in families:
+        ids = [k for k in fam["kpis"].split(";") if k in kpis]
+        if len(ids) < 2:  # noqa: PLR2004 - família de uma tabela continua KPI comum
+            continue
+        base_kpi = next(
+            (k for k in ids if k.split("_")[1] == "t" + fam["tabela_base"]),
+            # A base pode não estar no portal (alias de curado, substituída): vale o
+            # membro do portal de menos classificações, depois o menor código (D5).
+            min(
+                ids, key=lambda k: (len(kpis[k].get("dimensions") or []), int(k.split("_")[1][1:]))
+            ),
+        )
+        ordered = [base_kpi] + [k for k in ids if k != base_kpi]
+        options: dict[tuple[str, tuple[tuple[str, str], ...]], dict[str, Any]] = {}
+        members = []
+        for kid in ordered:
+            table = kid.split("_")[1][1:]
+            mine = []
+            for dim in kpis[kid].get("dimensions") or []:
+                key = option_key(dim)
+                opt = options.setdefault(
+                    key,
+                    {"id": dim["classification_id"], "label": dim["label"], "members": {}},
+                )
+                opt["members"][table] = dim["classification_id"]
+                mine.append(opt["id"])
+            members.append({"table": table, "kpi_id": kid, "options": mine})
+        labels = Counter(" ".join(str(o["label"]).split()).casefold() for o in options.values())
+        for key, opt in options.items():
+            if labels[key[0]] > 1:  # homônimas com categorias diferentes (D6.5)
+                opt["label"] = f"{opt['label']} ({len(key[1])} categorias)"
+        out.append(
+            {
+                "family": fam["familia"],
+                "kpi_id": "fam_" + fam["familia"][1:].lower(),
+                "label": fam["rotulo"],
+                "pesquisa": fam["pesquisa"],
+                "assunto": fam["assunto"],
+                "unidade": fam["unidade"],
+                "variavel": fam["variavel"],
+                "base": {"table": base_kpi.split("_")[1][1:], "kpi_id": base_kpi},
+                "members": members,
+                "options": list(options.values()),
+                "aliases": ordered,
+                "regra": "ADR-0046 D1-D5: mesma chave e Total igual até a precisão publicada",
+            }
+        )
+    return out
+
+
+def member_for(family: dict[str, Any], requested: list[str]) -> dict[str, Any] | None:
+    """Membro que publica juntas as opções pedidas (D6.2); o de menos classificações."""
+    able = [m for m in family["members"] if set(requested) <= set(m["options"])]
+    return min(able, key=lambda m: (len(m["options"]), int(m["table"]))) if able else None
+
+
 def load_descriptors(index: Path, root: Path, tables: set[str]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for relative in json.loads(index.read_text(encoding="utf-8")):
@@ -169,6 +241,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     p.add_argument("--descritores", type=Path, required=True)
     p.add_argument("--raiz", type=Path, required=True)
     p.add_argument("--saida", type=Path, required=True)
+    p.add_argument("--navegacao", type=Path, help="/portal/navigation do release: grava o registro")
     a = p.parse_args()
     t0 = time.time()
     manifest = {t["table_id"]: t for t in json.loads(a.manifesto.read_text())}
@@ -272,6 +345,27 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
+    if a.navegacao:
+        nav = json.loads(a.navegacao.read_text(encoding="utf-8"))
+        kpis = {
+            k["kpi_id"]: k
+            for t in nav["themes"]
+            for s in t["subthemes"]
+            for k in s["kpis"]
+            if k["kpi_id"].startswith("sidra_t")
+        }
+        registry = build_registry(families, kpis)
+        (a.saida / "registro.json").write_text(
+            json.dumps(
+                {
+                    "schema": "odb-familias/1",
+                    "release": nav.get("release_id"),
+                    "familias": registry,
+                },
+                ensure_ascii=False,
+                indent=1,
+            )
+        )
     multi = [f for f in families if f["n_tabelas"] > 1]
     report = {
         "release_manifesto": str(a.manifesto),
