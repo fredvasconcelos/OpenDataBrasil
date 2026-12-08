@@ -59,8 +59,17 @@ class Families:
             raise ValueError(msg)
         return found
 
-    def member_for(self, family_id: str, options: Iterable[str]) -> dict[str, Any]:
-        """Membro que publica juntas as opções pedidas; o de menos classificações (D6.2)."""
+    def member_for(
+        self,
+        family_id: str,
+        options: Iterable[str],
+        covers: Callable[[str], bool] | None = None,
+    ) -> dict[str, Any]:
+        """Membro que publica juntas as opções pedidas (D6.2).
+
+        Entre os que publicam: os que cobrem o período pedido (``covers``, D6.4), depois a
+        tabela base (o Total da família vem dela, D5), depois o de menos classificações.
+        """
         family = self.by_id[family_id]
         # Só as opções da família contam ("territorio" e "periodo" do pivô não).
         wanted = set(options) & {o["id"] for o in family["options"]}
@@ -73,7 +82,16 @@ class Families:
                 "escolha recortes da mesma tabela"
             )
             raise SemanticError(msg)
-        return min(able, key=lambda m: (len(m["options"]), int(m["table"])))
+        base = family["base"]["table"]
+        return min(
+            able,
+            key=lambda m: (
+                covers is not None and not covers(m["kpi_id"]),
+                m["table"] != base,
+                len(m["options"]),
+                int(m["table"]),
+            ),
+        )
 
     def mappings(self, family_id: str, table: str) -> tuple[dict[str, str], dict[str, str]]:
         """Opção → classificação no membro e o inverso."""
@@ -146,7 +164,7 @@ class FamilyKpiService:
         def call(ctx: Any, kpi_id: str, *args: Any, **kwargs: Any) -> Any:
             if kpi_id not in self._families.by_id:
                 return method(ctx, kpi_id, *args, **kwargs)
-            member = self._families.member_for(kpi_id, _options(kwargs))
+            member = self._families.member_for(kpi_id, _options(kwargs), self._covers(ctx, kwargs))
             to_member, to_option = self._families.mappings(kpi_id, member["table"])
             routed = {
                 k: translate(v, to_member)
@@ -162,6 +180,22 @@ class FamilyKpiService:
             return result  # exportação: fica no membro, coerente com a tabela de origem
 
         return call
+
+    def _covers(self, ctx: Any, kwargs: dict[str, Any]) -> Callable[[str], bool] | None:
+        """O membro publica os períodos pedidos (no nível pedido, quando há)?"""
+        asked = [p for p in [kwargs.get("period"), *kwargs.get("periods", ())] if p]
+        if not asked:
+            return None
+        bodies = self._serialize(ctx)[1]
+        level = kwargs.get("level")
+
+        def covers(member_kpi: str) -> bool:
+            body = json.loads(bodies[member_kpi]) if member_kpi in bodies else {}
+            by_level = body.get("periods_by_level") or {}
+            have = set(by_level.get(level) or body.get("periods") or [])
+            return set(asked) <= have
+
+        return covers
 
     # Navegação, índice e fichas -------------------------------------------------------
 

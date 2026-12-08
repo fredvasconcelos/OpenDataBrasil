@@ -226,3 +226,14 @@ def test_eixos_do_pivo_nao_sao_opcoes() -> None:
     fam = Families(REGISTRO)
     assert fam.member_for("fam_abc", ["territorio", "periodo", "t4314c1568"])["table"] == "4314"
     assert fam.member_for("fam_abc", ["territorio", "periodo"])["table"] == "4311"
+
+
+def test_base_primeiro_e_quem_cobre_o_periodo() -> None:
+    """D5: sem recorte, o Total vem da base; D6.4: o membro precisa ter o período."""
+    reg = json.loads(json.dumps(REGISTRO))
+    reg["familias"][0]["base"] = {"table": "4314", "kpi_id": "sidra_t4314_v4319"}
+    fam = Families(reg)
+    assert fam.member_for("fam_abc", [])["table"] == "4314"
+    so_4311 = fam.member_for("fam_abc", [], lambda kid: kid == "sidra_t4311_v4319")
+    assert so_4311["table"] == "4311"
+    assert fam.member_for("fam_abc", ["t4311c1"])["table"] == "4314"
