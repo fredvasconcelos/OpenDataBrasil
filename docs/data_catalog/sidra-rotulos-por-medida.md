@@ -9,7 +9,7 @@ Os títulos completos e os nomes oficiais permanecem na fonte, na ficha e na bus
 
 O SIDRA pode dar o mesmo nome à variável básica e à derivada percentual. Quando o contrato
 D-5 comprova a derivada oficial com unidade %, o rótulo de consulta usa `Percentual oficial:`
-antes do nome original, se ele já não começa por Percentual. É identificação da medida,
+antes do nome original, quando o nome ainda não identifica o percentual. É identificação da medida,
 sem fórmula nova, denominador inferido ou alteração dos valores. A ficha de origem
 conserva o nome original da variável. Unidade % sozinha não autoriza essa reescrita.
 

@@ -101,7 +101,7 @@ def native_measure_label(kpi: dict[str, Any], indicator: dict[str, Any]) -> str:
         c.startswith("Percentual oficial publicado pelo SIDRA (D-5);")
         for c in indicator.get("caveats", [])
     )
-    if official and not re.match(r"^Percentual\b", label, re.I):
+    if official and not re.search(r"\bpercentual\b", label, re.I):
         return "Percentual oficial: " + label
     return label
 

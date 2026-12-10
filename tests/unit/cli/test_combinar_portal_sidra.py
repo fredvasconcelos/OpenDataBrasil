@@ -101,3 +101,10 @@ def test_percentual_oficial_tem_objetivo_explicito_sem_reescrever_origem() -> No
         MODULE.native_measure_label({"label": "Percentual de pessoas"}, indicator)
         == "Percentual de pessoas"
     )
+
+
+
+def test_nome_oficial_que_ja_identifica_percentual_nao_recebe_prefixo_redundante() -> None:
+    label = "População residente - percentual do total geral"
+    indicator = {"unit": "%", "caveats": ["Percentual oficial publicado pelo SIDRA (D-5);"]}
+    assert MODULE.native_measure_label({"label": label}, indicator) == label
