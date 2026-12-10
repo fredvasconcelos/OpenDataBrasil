@@ -17,8 +17,8 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 ## 10/12/2026 — Unidades por produto — em desenvolvimento
 
-- Produtos agrícolas e florestais podem manter suas unidades oficiais em medidas separadas.
-- Totais que a fonte marca como não aplicáveis continuam sem valor numérico.
+- Produtos agrícolas e florestais podem manter suas unidades oficiais em medidas separadas, com escala explícita para mil frutos na exibição.
+- Totais não aplicáveis continuam sem valor numérico; taxas por 100.000 habitantes conservam seu denominador, sem abreviação.
 - Valores, sigilo e origem são preservados na integração das novas tabelas.
 
 ## 10/12/2026 — Abertura de links e universos — em teste local

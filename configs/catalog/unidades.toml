@@ -4,7 +4,7 @@
 # Só a exibição usa esta tabela: dados, API e exportações ficam como a fonte (D1).
 versao = 1
 regra = "exibicao-valores/1"
-origem_sha256 = "8decc60e621f7cd543fafa3d9ab9f266cc3c81f803855d35f292ead520a5b36a"
+origem_sha256 = "de09d774ced74ce143a9f12f59d90c35cb01c5889ea21d8c079beb139ad1c1ba"
 
 [[unidades]]
 publicada = "%"
@@ -693,3 +693,18 @@ publicada = "Não se aplica"
 tipo = "não aplicável"
 abreviar = false
 observacao = "Quantidade Total sem unidade física; apenas .. na fonte. Medidas por produto em validação, fora do release de referência."
+
+[[unidades]]
+publicada = "Mil frutos"
+tipo = "quantidade"
+fator = 1000
+singular = "fruto"
+plural = "frutos"
+abreviar = true
+observacao = "Unidade literal da categoria Abacaxi (4844), classificação 226; fator visual explícito, sem alteração do valor publicado."
+
+[[unidades]]
+publicada = "Óbitos por 100.000 habitantes"
+tipo = "taxa"
+abreviar = false
+observacao = "100.000 é o denominador da taxa da variável 14195, sem fator de escala."

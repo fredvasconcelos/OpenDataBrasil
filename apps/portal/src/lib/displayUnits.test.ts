@@ -27,6 +27,7 @@ describe("tabela de unidades (D2)", () => {
   it("unidade que nunca abrevia ou sem entrada fica como a fonte publicou", () => {
     expect(unitDisplay("%")).toBeNull();
     expect(unitDisplay("Milímetros de mercúrio")).toBeNull();
+    expect(unitDisplay("Óbitos por 100.000 habitantes")).toBeNull();
     expect(unitDisplay("Unidade inventada")).toBeNull();
     expect(milPeople?.factor).toBe(1000);
   });
@@ -51,6 +52,9 @@ describe("regra de exibição (D3)", () => {
     expect(scaleValue(2_615, milPeople!)).toBe("2,62 milhões");
     expect(scaleValue(12, milPeople!)).toBe("12 mil");
     expect(scaleValue(2.5, milPeople!)).toBe("2.500");
+    const fruits = unitDisplay("Mil frutos")!;
+    expect(scaleValue(12, fruits)).toBe("12 mil");
+    expect(nounAfter("12 mil", fruits)).toBe("frutos");
   });
 
   it("moeda leva o símbolo antes do valor", () => {

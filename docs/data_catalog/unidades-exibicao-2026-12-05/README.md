@@ -41,3 +41,18 @@ incluindo Dólares/dia e Litros por Real, acrescentadas em 08/12.
 A extensão não muda tipos, fatores ou textos das unidades anteriores nem a regra
 de formatação. A cópia enxuta do portal permanece idêntica, pois só inclui abreviáveis.
 SHA-256 atual do CSV: `8decc60e621f7cd543fafa3d9ab9f266cc3c81f803855d35f292ead520a5b36a`.
+
+## Extensão seguinte de 10/12/2026 — frutos e taxa de mortalidade
+
+O cadastro passa a 100 unidades, preservando as 98 anteriores. `Mil frutos`
+vem da unidade literal da categoria Abacaxi (4844), classificação 226, medidas
+10085/10086 da [8835](https://sidra.ibge.gov.br/tabela/8835): quantidade com fator
+visual 1.000 e base fruto/frutos. `Óbitos por 100.000 habitantes` vem da medida
+14195 da [10755](https://sidra.ibge.gov.br/tabela/10755): taxa sem fator e sem
+abreviação. O número no denominador não multiplica a taxa.
+
+As duas contagens zeradas do CSV indicam preparação fora do release de referência.
+Gold, API e exportações conservam valor e unidade oficiais. A geração inclui a
+quantidade na cópia enxuta do portal e mantém a taxa fora das abreviáveis.
+SHA-256 do CSV de 100 unidades:
+`de09d774ced74ce143a9f12f59d90c35cb01c5889ea21d8c079beb139ad1c1ba`.

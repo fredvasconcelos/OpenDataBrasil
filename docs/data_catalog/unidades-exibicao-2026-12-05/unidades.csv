@@ -97,3 +97,5 @@ Dólares/dia,1,sidra_t10390_v13605,razão entre grandezas,,,,nunca,linha de pobr
 Litros por Real,4,sidra_t7293_v10563,razão entre grandezas,,,,nunca,intensidade de uso (Contas Ambientais); acrescentada em 08/12 (ADR-0053)
 Sim/Não,1,sidra_t7459_v10818,categoria codificada,,,,nunca,Resposta nominal (ADR-0055): Não = 0 e Sim = 1; unidade da fonte preservada.
 Não se aplica,0,sidra_t8824_v142_m113859,não aplicável,,,,nunca,"Quantidade Total sem unidade física; apenas .. na fonte. Medidas por produto em validação, fora do release de referência."
+Mil frutos,0,sidra_t8835_v10085_m4844,quantidade,1000,fruto,frutos,sim,"Unidade literal da categoria Abacaxi (4844), classificação 226; fator visual explícito, sem alteração do valor publicado."
+Óbitos por 100.000 habitantes,0,sidra_t10755_v14195,taxa,,,,nunca,"100.000 é o denominador da taxa da variável 14195, sem fator de escala."

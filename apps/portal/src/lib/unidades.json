@@ -330,6 +330,12 @@
       "fator": 1,
       "singular": "vítima",
       "plural": "vítimas"
+    },
+    "Mil frutos": {
+      "tipo": "quantidade",
+      "fator": 1000,
+      "singular": "fruto",
+      "plural": "frutos"
     }
   }
 }

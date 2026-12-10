@@ -113,6 +113,15 @@ até agora.
 O cadastro acrescenta `Sim/Não` como categoria codificada (ADR-0055) e `Não se aplica`
 para Totais de quantidades físicas sem unidade. Ambas ficam sem fator ou abreviação.
 As 96 entradas anteriores e a regra `exibicao-valores/1` permanecem iguais.
+
+A revisão seguinte acrescenta `Mil frutos` (quantidade, fator visual 1.000, base
+fruto/frutos), unidade literal da categoria Abacaxi (4844), classificação 226,
+nas medidas 10085/10086 da [tabela 8835](https://sidra.ibge.gov.br/tabela/8835).
+Acrescenta também `Óbitos por 100.000 habitantes`, unidade literal da medida
+14195 da [tabela 10755](https://sidra.ibge.gov.br/tabela/10755): taxa sem fator
+ou abreviação; 100.000 é seu denominador. As 98 entradas anteriores permanecem
+iguais. A extensão prepara o próximo empacotamento; não declara essas tabelas
+integradas nem modifica os valores publicados.
 A codificação nominal acontece antes da exibição e segue a autorização da ADR-0055;
 o bloco de exportação identifica essa transformação e conserva o texto original.
 

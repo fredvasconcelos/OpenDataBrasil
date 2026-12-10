@@ -52,7 +52,7 @@ def test_campos_de_exportacao_e_declaracao_de_valor_integral() -> None:
     assert export_block("Furlongs", None)["abreviacao_na_exibicao"] == "não"
 
 
-@pytest.mark.parametrize("unit", ["Sim/Não", "Não se aplica"])
+@pytest.mark.parametrize("unit", ["Sim/Não", "Não se aplica", "Óbitos por 100.000 habitantes"])
 def test_codigos_e_totais_nao_aplicaveis_nao_recebem_escala(unit: str) -> None:
     block = display_block(unit, UNITS)
     assert block is not None
