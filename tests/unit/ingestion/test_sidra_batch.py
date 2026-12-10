@@ -7,6 +7,7 @@ import json
 import runpy
 import sys
 from dataclasses import replace
+from decimal import Decimal
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -1054,3 +1055,62 @@ def test_ate_13_casas_cabem_com_allow_decimals_e_14_recusam() -> None:
         else:
             with pytest.raises(ValueError, match="Precisão"):
                 integer_annual_plan(desc, "abc", allow_decimals=True)
+
+
+def test_materializacao_nominal_reconcilia_raw_codigo_e_contrato(tmp_path: Path) -> None:
+    module = runpy.run_path(
+        str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py")
+    )
+    descriptor = {
+        "Id": 10,
+        "Nome": "Existência",
+        "Pesquisa": "Teste",
+        "TipoPeriodo": "Ano",
+        "Variaveis": [
+            {
+                "Id": 1,
+                "Nome": "Existência",
+                "Tipo": "Básica",
+                "UnidadeMedida": "Sim/Não",
+                "PermiteSomaUnidadesTerritoriais": True,
+            }
+        ],
+        "Classificacoes": [
+            {
+                "Id": 2,
+                "Nome": "Sexo",
+                "Categorias": [{"Id": 4, "Nome": "Total"}, {"Id": 5, "Nome": "Mulheres"}],
+            }
+        ],
+    }
+    body = payload()
+    body[1]["V"] = "Sim"
+    body[2]["V"] = "Não"
+    raw = json.dumps(body).encode()
+    path = tmp_path / "values.json"
+    path.write_bytes(raw)
+    dictionaries = {"1": {"Não": 0, "Sim": 1}}
+    result = module["materialize"](
+        descriptor,
+        module["native_catalog"](descriptor),
+        [
+            {
+                "raw_path": str(path),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "url": "https://apisidra.ibge.gov.br/values/t/10",
+                "retrieved_at": "2026-12-10T00:00:00+00:00",
+            }
+        ],
+        tmp_path / "out",
+        categorical_values=dictionaries,
+    )
+    gold = pl.read_delta(tmp_path / "out/lakehouse/gold/indicator_observation")
+    assert set(gold["value_raw"]) == {"Sim", "Não"}
+    assert set(gold["value"]) == {Decimal(0), Decimal(1)}
+    assert set(gold["value_status"]) == {"valid"}
+    catalog = json.loads((tmp_path / "out/semantic.json").read_text())
+    assert catalog["indicators"][0]["additivity"] == "non_additive"
+    assert result["categorical_values"] == dictionaries
+    saved = json.loads((tmp_path / "out/categorical-values.json").read_text())
+    assert saved["variables"] == dictionaries
+    assert saved["aggregatable"] is False

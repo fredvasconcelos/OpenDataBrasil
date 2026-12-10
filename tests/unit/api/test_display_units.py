@@ -103,3 +103,25 @@ def test_exibicao_nos_quatro_formatos_com_valor_integral(fmt: ExportFormat) -> N
         return
     assert exported["exibicao"]["unidade_publicada"] == "Mil pessoas"
     assert exported["exibicao"]["declaracao"] == UNCHANGED
+
+
+@pytest.mark.parametrize("fmt", ["csv", "json", "parquet", "xlsx"])
+def test_exportacao_nominal_declara_codigos_e_rotulos(fmt: ExportFormat) -> None:
+    data, _ = _example()
+    meta = metadata(
+        kpi={"kpi_id": "existencia"},
+        indicator={
+            "unit": "Sim/Não",
+            "caveats": ['Codificação nominal (ADR-0055): {"Não": 0, "Sim": 1}'],
+        },
+        dataset=None,
+        filters={},
+        provenance=Provenance(release_id="teste", tables=[]),
+        rows=data.height,
+        columns=data.schema,
+    )
+    assert meta["codificacao"]["labels"] == {"Não": 0, "Sim": 1}
+    assert meta["codificacao"]["aggregatable"] is False
+    assert "codificados" in meta["exibicao"]["declaracao"]
+    assert UNCHANGED not in str(meta)
+    assert render(data, meta, fmt)

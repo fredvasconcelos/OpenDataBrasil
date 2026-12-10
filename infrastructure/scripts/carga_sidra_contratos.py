@@ -43,6 +43,7 @@ from odb_ingestion.sidra_batch import (
 from odb_lakehouse.locking import InProcessLock
 from odb_lakehouse.tables import DeltaReader, DeltaWriter
 from odb_modeling import contracts, model
+from odb_processing.categorical import ENCODING_CAVEAT_PREFIX, encode_values, validate_labels
 from odb_processing.contracts import SIDRA_OBSERVATION, Contract
 from odb_processing.parsers import Lineage, parse_sidra
 from odb_processing.quality import CheckStatus, check_contract, check_required, check_unique
@@ -619,6 +620,32 @@ def native_catalog(
     )
 
 
+def categorical_catalog(
+    catalog: SemanticCatalog, dictionaries: dict[str, dict[str, int]]
+) -> SemanticCatalog:
+    """Registra a codificação e impede agregação dos identificadores nominais (ADR-0055)."""
+    available = {i.variable for i in catalog.indicators}
+    if not set(dictionaries) <= available:
+        raise ValueError("Codificação cita variável ausente ou categoria de medida sem contrato")
+    payload = catalog.model_dump(mode="json")
+    for variable, labels in dictionaries.items():
+        validate_labels(labels)
+        note = ENCODING_CAVEAT_PREFIX + json.dumps(labels, ensure_ascii=False, sort_keys=True)
+        for indicator in payload["indicators"]:
+            if indicator["variable"] == variable:
+                indicator.update(
+                    additivity="non_additive", time_aggregation=None, derived_levels=[]
+                )
+                indicator["caveats"] = [
+                    c for c in indicator["caveats"] if not c.startswith(ENCODING_CAVEAT_PREFIX)
+                ] + [
+                    note,
+                    "Códigos identificam categorias sem ordem ou magnitude; "
+                    "texto original em value_raw.",
+                ]
+    return SemanticCatalog.model_validate(payload)
+
+
 def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferência antes de cada escrita
     descriptor: dict[str, Any],
     catalog: SemanticCatalog,
@@ -627,12 +654,15 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
     *,
     reference_geography: set[str] | None = None,
     measure: dict[str, Any] | None = None,
+    categorical_values: dict[str, dict[str, int]] | None = None,
 ) -> dict[str, Any]:
     """Concilia todas as coordenadas e grava Silver, observações e fato temático.
 
     Com ``measure`` (D-R2, caso 2), a Silver fica intacta; só a modelagem lê a categoria
     de medida como parte da variável, e a Gold volta a guardar a variável de origem.
     """
+    categorical_values = categorical_values or {}
+    catalog = categorical_catalog(catalog, categorical_values)
     start = time.monotonic()
     layout = LakehouseLayout((folder / "lakehouse").as_uri())
     reader, writer = DeltaReader(), DeltaWriter(layout, InProcessLock())
@@ -664,7 +694,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
             datetime.fromisoformat(ctx["processed_at"]),
         )
         frames.append(parse_sidra(raw, table_id=str(descriptor["Id"]), lineage=lineage))
-    silver = pl.concat(frames)
+    silver = encode_values(pl.concat(frames), categorical_values)
     for raw, value in silver.select("value_raw", "value").iter_rows():
         if re.fullmatch(r"-?\d+(\.\d+)?", raw) and Decimal(raw) != value:
             raise ValueError("Precisão numérica da fonte não cabe no contrato; preservar raw")
@@ -852,6 +882,17 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
     for name, frame in dimensions.items():
         persist(Layer.GOLD, name, frame, getattr(contracts, name.upper()))
     save_json(folder / "semantic.json", catalog.model_dump(mode="json"))
+    if categorical_values:
+        save_json(
+            folder / "categorical-values.json",
+            {
+                "version": "nominal/1",
+                "table": str(descriptor["Id"]),
+                "variables": categorical_values,
+                "ordered": False,
+                "aggregatable": False,
+            },
+        )
     result = {
         "state": "gold_isolada_reconciliada",
         "table": str(descriptor["Id"]),
@@ -863,6 +904,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
         "exposed": False,
         "active": False,
         "remaining": "Catálogo PG, revisão API/portal, percentuais e método documental",
+        **({"categorical_values": categorical_values} if categorical_values else {}),
     }
     save_json(folder / "candidate.json", result)
     return result
@@ -998,6 +1040,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 restricted=frozenset(reviewed.get(tid, {}).get("categories_only") or {}),
                 official_percentages=official_percentages,
                 percentages_only=percentages_only,
+            )
+            catalog = categorical_catalog(
+                catalog, reviewed.get(tid, {}).get("categorical_values", {})
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
@@ -1238,6 +1283,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                     measure=measure_split(
                         descriptor, reviewed.get(tid, {}).get("measure_classifications")
                     ),
+                    categorical_values=reviewed.get(tid, {}).get("categorical_values", {}),
                 )
                 result["http_partitions"] = len(captures)
                 result["downloaded_bytes"] = sum(c["downloaded_bytes"] for c in captures)

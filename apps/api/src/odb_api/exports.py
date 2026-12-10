@@ -29,6 +29,7 @@ from odb_api.display_units import EXPORT_FIELDS, RULE_TEXT, RULE_VERSION, UNCHAN
 from odb_api.export_workbook import WorkbookLimitError, render_workbook
 from odb_api.kpis import Observation
 from odb_api.schemas import ExportFormat, Provenance, TableVersionOut
+from odb_processing.categorical import ENCODING_CAVEAT_PREFIX, validate_labels
 from odb_semantics import SemanticError
 
 MEDIA_TYPES: dict[str, str] = {
@@ -175,6 +176,26 @@ def metadata(
     series: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Metadados que acompanham a exportação."""
+    encoded = [
+        c.removeprefix(ENCODING_CAVEAT_PREFIX)
+        for c in indicator.get("caveats", ()) or ()
+        if c.startswith(ENCODING_CAVEAT_PREFIX)
+    ]
+    if len(encoded) > 1:
+        raise ValueError("Indicador com mais de um dicionário nominal; revisar o release")
+    labels = json.loads(encoded[0]) if encoded else None
+    if labels is not None:
+        validate_labels(labels)
+    presentation = export_block(str(indicator.get("unit") or ""), display)
+    if labels is not None:
+        presentation.update(
+            declaracao="Valores nominais codificados; rótulos originais no dicionário "
+            "de codificação (ADR-0055).",
+            abreviacao_na_exibicao="não",
+            fator_unidade=None,
+            unidade_base=None,
+            regra_exibicao="Código nominal, sem escala, ordenação ou agregação.",
+        )
     generated = datetime.now(UTC).isoformat()
     document = documentation.model_dump() if documentation else None
     dictionary = [
@@ -275,6 +296,17 @@ def metadata(
                 }
                 for i, source in enumerate(method["fontes"], 1)
             )
+    if labels is not None:
+        methods[1]["limites"] = presentation["declaracao"]
+        methods.append(
+            {
+                "method_id": "nominal/1",
+                "tipo": "codificacao_nominal",
+                "definicao": "ADR-0055: código estável por variável, reversível pelo dicionário",
+                "metodo": json.dumps(labels, ensure_ascii=False, sort_keys=True),
+                "limites": "Sem ordem, magnitude ou agregação; ausências não são categorias.",
+            }
+        )
     return {
         "aviso": (
             "Arquivo gerado pelo Open Data Brasil a partir do release Gold indicado. "
@@ -292,7 +324,21 @@ def metadata(
             "generated_at": generated,
         },
         "kpi": dict(kpi),
-        "exibicao": export_block(str(indicator.get("unit") or ""), display),
+        "exibicao": presentation,
+        **(
+            {
+                "codificacao": {
+                    "version": "nominal/1",
+                    "labels": labels,
+                    "ordered": False,
+                    "aggregatable": False,
+                    "original_text": "value_raw preservado na Gold; "
+                    "rótulo recuperável pelo dicionário",
+                }
+            }
+            if labels is not None
+            else {}
+        ),
         "indicador": {
             k: indicator.get(k)
             for k in (
@@ -319,8 +365,13 @@ def metadata(
         "dicionario": dictionary,
         "fontes": sources,
         "metodos": methods,
-        "precisao": "value_exact preserva o valor recebido; valor numérico é auxiliar. "
-        "Não recupera precisão já perdida antes da exportação.",
+        "precisao": (
+            "value_exact contém o código nominal; "
+            "consultar codificacao.labels para o texto original."
+            if labels is not None
+            else "value_exact preserva o valor recebido; valor numérico é auxiliar. "
+            "Não recupera precisão já perdida antes da exportação."
+        ),
         "serie_unificada": {
             "adr": "ADR-0052",
             "serie": series["serie"],

@@ -38,6 +38,8 @@ from typing import Any
 
 import polars as pl
 
+from odb_processing.categorical import ENCODING_CAVEAT_PREFIX
+
 LEVELS = ("brasil", "regiao", "uf", "municipio")
 NATIVE = re.compile(r"^sidra_t(\d+)_(v\d+(?:_m\d+)?)$")
 YEARS = re.compile(r"\(?\b(?:19|20)\d{2}\b(?:\s*[-\u2013a]\s*(?:19|20)?\d{2,4})?\)?")
@@ -488,6 +490,12 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     t0 = time.time()
     manifest = {t["table_id"]: t for t in json.loads(a.manifesto.read_text())}
     ind, totals = read_totals(manifest)
+    ref = manifest["dim_indicator"]
+    nominal = set(
+        pl.scan_delta(ref["uri"].removeprefix("file://"), version=ref["version"])
+        .filter(pl.col("caveats").list.eval(pl.element().str.starts_with(ENCODING_CAVEAT_PREFIX)).list.any())
+        .select("indicator_id").collect()["indicator_id"]
+    )
     tables = set(ind["source_table_id"])
     desc = load_descriptors(a.descritores, a.raiz, tables)
 
@@ -514,6 +522,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
         info[table]["levels"].update(k[0] for k in points.get(iid, {}))
         info[table]["periods"].update(k[2] for k in points.get(iid, {}))
         key = grouping_key(table, m.group(2), source_var, unit or "", d)
+        if iid in nominal:
+            # Igualdade de códigos não comprova igualdade de universo ou de categorias.
+            key = (*key, "nominal", iid)
         if d.get("tipos", {}).get(source_var) == "Derivada":
             independent_derived.append(iid)
         members[key].append((table, iid))
