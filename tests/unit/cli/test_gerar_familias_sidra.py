@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 import runpy
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[3] / "infrastructure/scripts/gerar_familias_sidra.py"
 MOD = runpy.run_path(str(SCRIPT))
@@ -160,3 +163,48 @@ def test_mesma_edicao_com_duas_idades_nao_e_mudanca_de_metodologia() -> None:
     ]
     (conceito,), _ = MOD["build_universes"](units)
     assert conceito["note"] is None
+
+
+def registro_minimo(fid: str, tabelas: list[str]) -> dict[str, Any]:
+    base = tabelas[0]
+    return {
+        "family": fid,
+        "kpi_id": "fam_" + fid[1:],
+        "base": {"table": base, "kpi_id": f"sidra_t{base}_v93"},
+        "members": [
+            {"table": t, "kpi_id": f"sidra_t{t}_v93", "options": [f"t{base}c2"]} for t in tabelas
+        ],
+        "options": [
+            {"id": f"t{base}c2", "label": "Sexo", "members": {t: f"t{t}c2" for t in tabelas}}
+        ],
+    }
+
+
+def test_irma_nova_e_troca_de_base_preservam_id_e_opcoes_anteriores() -> None:
+    anterior = {"familias": [registro_minimo("Fold", ["20", "30"])]}
+    novo = [registro_minimo("Fnew", ["10", "20", "30"])]
+    original = copy.deepcopy(novo)
+    (familia,), renomeados = MOD["preserve_registry_ids"](novo, anterior)
+    assert (familia["family"], familia["kpi_id"]) == ("Fold", "fam_old")
+    assert familia["base"]["table"] == "10"
+    assert familia["options"][0]["id"] == "t20c2"
+    assert familia["options"][0]["members"]["10"] == "t10c2"
+    assert all(m["options"] == ["t20c2"] for m in familia["members"])
+    assert renomeados == {"Fnew": "Fold"}
+    assert novo == original
+
+
+def test_divisao_ou_perda_de_membro_exige_revisao_explicita() -> None:
+    anterior = {"familias": [registro_minimo("Fold", ["20", "30"])]}
+    for novo in [
+        [registro_minimo("Fa", ["20"])],
+        [registro_minimo("Fa", ["20"]), registro_minimo("Fb", ["30"])],
+    ]:
+        with pytest.raises(ValueError, match="perdeu membros ou foi dividida"):
+            MOD["preserve_registry_ids"](novo, anterior)
+
+
+def test_fusao_de_duas_familias_antigas_nao_descarta_um_id_silenciosamente() -> None:
+    anterior = {"familias": [registro_minimo("Fa", ["20"]), registro_minimo("Fb", ["30"])]}
+    with pytest.raises(ValueError, match="fusão de famílias anteriores"):
+        MOD["preserve_registry_ids"]([registro_minimo("Fnew", ["10", "20", "30"])], anterior)

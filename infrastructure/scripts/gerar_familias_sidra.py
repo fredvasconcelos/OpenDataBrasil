@@ -23,6 +23,7 @@ Uso (no contêiner, com a Gold em ``/lakehouse/gold``):
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import hashlib
 import itertools
@@ -176,6 +177,56 @@ def build_registry(
             }
         )
     return out
+
+
+def preserve_registry_ids(
+    registry: list[dict[str, Any]], previous: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """D5: acrescentar membros conserva IDs de famílias e opções já publicadas.
+
+    A tabela base continua seguindo a cobertura atual. A identidade vem do registro
+    anterior, e as opções são reconhecidas pela classificação dos membros conservados.
+    Divisão, perda ou fusão de famílias antigas exige tratamento de aliases próprio;
+    esta operação de acréscimo recusa esses casos em vez de quebrar links.
+    """
+    result = copy.deepcopy(registry)
+    by_member = {m["kpi_id"]: index for index, f in enumerate(result) for m in f["members"]}
+    claimed: set[int] = set()
+    renamed: dict[str, str] = {}
+    for old in previous["familias"]:
+        indices = {by_member.get(m["kpi_id"]) for m in old["members"]}
+        if None in indices or len(indices) != 1:
+            raise ValueError(f"{old['kpi_id']}: família anterior perdeu membros ou foi dividida")
+        index = indices.pop()
+        if index is None:
+            raise ValueError("Família anterior sem membro no novo registro")
+        if index in claimed:
+            raise ValueError(
+                f"{old['kpi_id']}: fusão de famílias anteriores exige aliases próprios"
+            )
+        claimed.add(index)
+        family = result[index]
+        renamed[family["family"]] = old["family"]
+        family["family"], family["kpi_id"] = old["family"], old["kpi_id"]
+        option_ids = {}
+        for option in old["options"]:
+            matches = [
+                o
+                for o in family["options"]
+                if any(o["members"].get(t) == cid for t, cid in option["members"].items())
+            ]
+            if len(matches) != 1:
+                raise ValueError(f"{old['kpi_id']}: opção anterior perdeu correspondência única")
+            option_ids[matches[0]["id"]] = option["id"]
+        for option in family["options"]:
+            option["id"] = option_ids.get(option["id"], option["id"])
+        for member in family["members"]:
+            member["options"] = [option_ids.get(o, o) for o in member["options"]]
+        if len({o["id"] for o in family["options"]}) != len(family["options"]):
+            raise ValueError(f"{old['kpi_id']}: opções com identidade duplicada")
+    if len({f["kpi_id"] for f in result}) != len(result):
+        raise ValueError("Famílias com identidade duplicada após preservar os IDs")
+    return result, renamed
 
 
 # ADR-0054: qualificadores de universo aprovados (território antes do grupo: "Terras
@@ -409,7 +460,12 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     p.add_argument("--raiz", type=Path, required=True)
     p.add_argument("--saida", type=Path, required=True)
     p.add_argument("--navegacao", type=Path, help="/portal/navigation do release: grava o registro")
+    p.add_argument(
+        "--registro-anterior", type=Path, help="preserva IDs no acréscimo de membros (D5)"
+    )
     a = p.parse_args()
+    if a.registro_anterior and not a.navegacao:
+        p.error("--registro-anterior exige --navegacao para conferir membros e opções")
     t0 = time.time()
     manifest = {t["table_id"]: t for t in json.loads(a.manifesto.read_text())}
     ind, totals = read_totals(manifest)
@@ -505,13 +561,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
             )
 
     a.saida.mkdir(parents=True, exist_ok=True)
-    for name, rows in (("familias", families), ("pares", pairs), ("edicoes-candidatas", editions)):
-        if not rows:
-            continue
-        with (a.saida / f"{name}.csv").open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
+    preserved: dict[str, str] = {}
     if a.navegacao:
         nav = json.loads(a.navegacao.read_text(encoding="utf-8"))
         kpis = {
@@ -522,6 +572,12 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
             if k["kpi_id"].startswith("sidra_t")
         }
         registry = build_registry(families, kpis)
+        if a.registro_anterior:
+            registry, preserved = preserve_registry_ids(
+                registry, json.loads(a.registro_anterior.read_text(encoding="utf-8"))
+            )
+            for family in families:
+                family["familia"] = preserved.get(family["familia"], family["familia"])
         universes, skipped = build_universes(_units(registry, kpis, desc))
         (a.saida / "universos-relatorio.json").write_text(
             json.dumps(
@@ -542,6 +598,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
                 indent=1,
             )
         )
+    for name, rows in (("familias", families), ("pares", pairs), ("edicoes-candidatas", editions)):
+        if not rows:
+            continue
+        with (a.saida / f"{name}.csv").open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
     multi = [f for f in families if f["n_tabelas"] > 1]
     report = {
         "release_manifesto": str(a.manifesto),
@@ -554,6 +617,12 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
         "edicoes_candidatas": len(editions),
         "tabelas_sem_total": len({t for f in families for t in f["sem_total"].split(";") if t}),
         "segundos": round(time.time() - t0, 1),
+        "familias_com_id_preservado": len(preserved),
+        "registro_anterior_sha256": (
+            hashlib.sha256(a.registro_anterior.read_bytes()).hexdigest()
+            if a.registro_anterior
+            else None
+        ),
     }
     (a.saida / "relatorio.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     print(json.dumps(report, ensure_ascii=False))

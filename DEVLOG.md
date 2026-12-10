@@ -10,6 +10,11 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 - Calendários e estados de sigilo acompanham cada variável; nenhuma categoria é somada para produzir percentuais.
 - Ampliação do acervo em preparação e validação local, sem nova entrega na beta.
 
+## 10/12/2026 — Continuidade dos links de famílias — em desenvolvimento
+
+- Novas tabelas irmãs podem acrescentar recortes preservando os identificadores das famílias e opções existentes.
+- Mudanças que dividam ou fundam famílias anteriores ficam sinalizadas para tratamento explícito de compatibilidade.
+
 ## 05/12/2026 — Ampliação SIDRA e preparação de lotes maiores — em teste local
 
 - Acervo ampliado com conferência integral de valores e categorias na revisão local.
