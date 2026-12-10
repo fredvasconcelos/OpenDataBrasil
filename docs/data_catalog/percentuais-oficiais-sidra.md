@@ -17,6 +17,12 @@ retornado pela fonte; não divide as categorias capturadas por uma soma local.
 Calendários, precisão e estados especiais são validados por variável. Silver e
 Gold mantêm o ID, a unidade, a tabela de origem e o vínculo com os bytes Bronze.
 
+A representação da unidade difere entre endpoints oficiais: o descritor usa `%`,
+enquanto `/values` retorna `MN: Percentual`, `MC: 2` para a derivada. O plano
+contrata esse literal e esse código; outro nome ou código é recusado. Bronze,
+Silver, observações Gold e dados exportados conservam `Percentual`; a ficha
+semântica mantém `%`, como no descritor. Não há multiplicação nem conversão.
+
 Cada percentual contratado é uma medida oficial independente. A configuração
 `category_shares` continua desligada nas candidatas nativas: apresentar uma
 variável percentual não autoriza calcular participações, somar percentuais ou

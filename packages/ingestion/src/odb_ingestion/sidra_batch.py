@@ -277,6 +277,8 @@ def validate_partition(  # noqa: PLR0912 - recusas independentes por coordenada
             raise ValueError("Nível ou período fora da partição")
         if row.get("D2C") not in units or row.get("MN") != units[row["D2C"]]:
             raise ValueError("Variável ou unidade diferente da fonte contratada")
+        if units[row["D2C"]] == "Percentual" and row.get("MC") != "2":
+            raise ValueError("Unidade Percentual exige o código oficial 2 do SIDRA")
         for n, (_, _, cats) in enumerate(part.classifications, 4):
             if row.get(f"D{n}C") not in cats:
                 raise ValueError("Categoria fora da partição")
@@ -469,7 +471,13 @@ def integer_annual_plan(
             p,
             tuple((str(n["Id"]), n["QuantidadeUnidadesAtivas"]) for n in levels),
             tuple(
-                (str(v["Id"]), v["UnidadeMedida"])
+                # Derivada percentual: o descritor publica "%", mas /values publica
+                # "Percentual" (MC=2). A Bronze/Silver/Gold preserva o nome da resposta;
+                # a ficha conserva o símbolo do descritor. Prova D-5 de 10/12/2026.
+                (
+                    str(v["Id"]),
+                    "Percentual" if str(v["Id"]) in official_percentages else v["UnidadeMedida"],
+                )
                 for v in variables
                 if not v.get("PeriodoDisponibilidadeExcecao")
                 or availability_covers(v["PeriodoDisponibilidadeExcecao"], kind, [p])

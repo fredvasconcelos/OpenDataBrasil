@@ -12,7 +12,12 @@ from typing import Any
 import polars as pl
 import pytest
 
-from odb_ingestion.sidra_batch import integer_annual_plan, native_variables
+from odb_ingestion.sidra_batch import (
+    SidraPartition,
+    integer_annual_plan,
+    native_variables,
+    validate_partition,
+)
 
 SCRIPT = Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py"
 CAPTURA = runpy.run_path(str(SCRIPT))
@@ -56,7 +61,7 @@ def test_percentual_oficial_exige_selecao_e_respeita_o_calendario_da_fonte() -> 
         official_percentages=("1000093",),
     )
     assert plano[0].variables == (("93", "Pessoas"),)
-    assert plano[1].variables == (("93", "Pessoas"), ("1000093", "%"))
+    assert plano[1].variables == (("93", "Pessoas"), ("1000093", "Percentual"))
     assert sum(p.expected_rows for p in plano) == 3
     assert desc == original
 
@@ -72,6 +77,30 @@ def test_derivada_com_outra_unidade_nao_entra_pela_selecao_de_percentual() -> No
     desc["Variaveis"][1]["UnidadeMedida"] = "Número-índice"
     with pytest.raises(ValueError, match="Percentuais oficiais"):
         native_variables(desc, ("1000093",))
+
+
+def test_percentual_publicado_exige_o_nome_e_o_codigo_de_unidade_da_resposta() -> None:
+    parte = SidraPartition("136", "1991", (("1", 1),), (("1000093", "Percentual"),), (), "sha")
+    header = {
+        "D1C": "Brasil (Código)",
+        "D1N": "Brasil",
+        "D2C": "Variável (Código)",
+        "D3C": "Ano (Código)",
+    }
+    row = {
+        "NC": "1",
+        "D1C": "1",
+        "D2C": "1000093",
+        "D3C": "1991",
+        "MN": "Percentual",
+        "MC": "2",
+        "V": "12.34567",
+    }
+    assert validate_partition(json.dumps([header, row]).encode(), parte)["rows"] == 1
+    with pytest.raises(ValueError, match="código oficial 2"):
+        validate_partition(json.dumps([header, {**row, "MC": "45"}]).encode(), parte)
+    with pytest.raises(ValueError, match="Variável ou unidade"):
+        validate_partition(json.dumps([header, {**row, "MN": "%"}]).encode(), parte)
 
 
 def test_selecao_de_basicas_nao_apaga_o_percentual_contratado() -> None:
@@ -138,7 +167,7 @@ def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(tmp_path:
     for ano, basica, percentual_raw in [("2022", "-", "X"), ("2023", "9", "12.34567")]:
         for var, nome, unidade, valor in [
             ("93", "População residente", "Pessoas", basica),
-            ("1000093", percentual.name, "%", percentual_raw),
+            ("1000093", percentual.name, "Percentual", percentual_raw),
         ]:
             payload.append(
                 {
@@ -178,3 +207,4 @@ def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(tmp_path:
     assert pct["value"].to_list()[0] is None
     assert str(pct["value"][1]) == "12.3456700000000"
     assert set(pct["source_table_id"]) == {"9514"}
+    assert set(pct["unit"]) == {"Percentual"}
