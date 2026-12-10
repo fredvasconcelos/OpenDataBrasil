@@ -56,6 +56,8 @@ def test_binario_preserva_texto_estados_e_variavel_nao_contratada() -> None:
         {"Não": 1},
         {"Regional": 2, "Local": 2},
         {"NA": 2},
+        {"Não se aplica": 2},
+        {"NÃO DISPONÍVEL": 2},
         {"...": 2},
         {"X": 2},
         {"0": 2},

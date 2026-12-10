@@ -12,6 +12,13 @@ from odb_processing.values import VALUE_DTYPE
 ENCODING_CAVEAT_PREFIX = "Codificação nominal (ADR-0055): "
 _RESERVED = {"...", "..", "-", "X", "NA", "N/A"}
 _BINARY = {"Não": 0, "Sim": 1}
+_ABSENCE_TEXT = {
+    "não se aplica",
+    "nao se aplica",
+    "não disponível",
+    "não disponivel",
+    "nao disponivel",
+}
 
 
 def validate_labels(labels: Mapping[str, int]) -> None:
@@ -24,6 +31,7 @@ def validate_labels(labels: Mapping[str, int]) -> None:
             or not label.strip()
             or label != label.strip()
             or label in _RESERVED
+            or label.casefold() in _ABSENCE_TEXT
             or re.fullmatch(r"[A-Z]|-?\d+(?:\.\d+)?", label)
         ):
             raise ValueError(f"Rótulo {label!r} exige contrato próprio; não codificar ausência")
