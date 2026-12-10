@@ -52,6 +52,15 @@ def test_campos_de_exportacao_e_declaracao_de_valor_integral() -> None:
     assert export_block("Furlongs", None)["abreviacao_na_exibicao"] == "não"
 
 
+@pytest.mark.parametrize("unit", ["Sim/Não", "Não se aplica"])
+def test_codigos_e_totais_nao_aplicaveis_nao_recebem_escala(unit: str) -> None:
+    block = display_block(unit, UNITS)
+    assert block is not None
+    assert block["abbreviate"] is False
+    assert block["factor"] is None
+    assert block["unit_base"] is None
+
+
 def _example() -> tuple[pl.DataFrame, dict[str, Any]]:
     data = frame(
         [Observation("uf:25", "Paraíba", "2024", (), Decimal("2615"), "valid")],

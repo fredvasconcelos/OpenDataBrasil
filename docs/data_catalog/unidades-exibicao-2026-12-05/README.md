@@ -26,3 +26,18 @@ As duas foram revisadas como quantidade, fator 1, abreviável.
 ```
 
 Versão de 05/12/2026 (92 unidades): `e7fb245b88e76bd6a237df9f7cc2fd3b0d1bf91c307adf3b4da2391bd258f7c3`.
+
+## Extensão de 10/12/2026 — codificação e produtos
+
+O cadastro tem agora 98 unidades. As 96 entradas anteriores permanecem idênticas,
+incluindo Dólares/dia e Litros por Real, acrescentadas em 08/12.
+
+- `Sim/Não`: categoria nominal, sem fator e sem abreviação; fonte
+  [7459, variável 10818](https://sidra.ibge.gov.br/tabela/7459), codificada conforme ADR-0055.
+- `Não se aplica`: Total de quantidade física sem unidade, sem fator e sem abreviação;
+  [contrato por produto](../sidra-unidades-por-produto.md). O zero na contagem do CSV
+  indica que essa entrada ainda não integra o release de referência, e não um valor.
+
+A extensão não muda tipos, fatores ou textos das unidades anteriores nem a regra
+de formatação. A cópia enxuta do portal permanece idêntica, pois só inclui abreviáveis.
+SHA-256 atual do CSV: `8decc60e621f7cd543fafa3d9ab9f266cc3c81f803855d35f292ead520a5b36a`.

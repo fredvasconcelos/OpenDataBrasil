@@ -108,6 +108,14 @@ foram preservadas. Conferido no navegador.
 **Pendente:** a exceção por indicador (`display.abbreviate = false`). Nenhum indicador a pediu
 até agora.
 
+### Extensão do cadastro em 10/12/2026
+
+O cadastro acrescenta `Sim/Não` como categoria codificada (ADR-0055) e `Não se aplica`
+para Totais de quantidades físicas sem unidade. Ambas ficam sem fator ou abreviação.
+As 96 entradas anteriores e a regra `exibicao-valores/1` permanecem iguais.
+A codificação nominal acontece antes da exibição e segue a autorização da ADR-0055;
+o bloco de exportação identifica essa transformação e conserva o texto original.
+
 ## Contexto
 
 Cada indicador tem a unidade publicada pela fonte. No release de 05/12/2026

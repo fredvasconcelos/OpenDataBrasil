@@ -4,7 +4,7 @@
 # Só a exibição usa esta tabela: dados, API e exportações ficam como a fonte (D1).
 versao = 1
 regra = "exibicao-valores/1"
-origem_sha256 = "43e5c86a196fc610c14ba8a9835a6aec9008136b7afa35ec5004c5df7193a537"
+origem_sha256 = "8decc60e621f7cd543fafa3d9ab9f266cc3c81f803855d35f292ead520a5b36a"
 
 [[unidades]]
 publicada = "%"
@@ -681,3 +681,15 @@ publicada = "Litros por Real"
 tipo = "razão entre grandezas"
 abreviar = false
 observacao = "intensidade de uso (Contas Ambientais); acrescentada em 08/12 (ADR-0053)"
+
+[[unidades]]
+publicada = "Sim/Não"
+tipo = "categoria codificada"
+abreviar = false
+observacao = "Resposta nominal (ADR-0055): Não = 0 e Sim = 1; unidade da fonte preservada."
+
+[[unidades]]
+publicada = "Não se aplica"
+tipo = "não aplicável"
+abreviar = false
+observacao = "Quantidade Total sem unidade física; apenas .. na fonte. Medidas por produto em validação, fora do release de referência."

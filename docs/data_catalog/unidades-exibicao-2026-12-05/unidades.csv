@@ -95,3 +95,5 @@ Ocorrências,1,sinesp_roubo_veiculo,quantidade,1,ocorrência,ocorrências,sim,Si
 Vítimas,5,sinesp_homicidio_doloso,quantidade,1,vítima,vítimas,sim,Sinesp (MJSP); revisão de 06/12/2026 para o release beta f1b77232
 Dólares/dia,1,sidra_t10390_v13605,razão entre grandezas,,,,nunca,linha de pobreza em dólares por dia (ODS); acrescentada em 08/12 (ADR-0053)
 Litros por Real,4,sidra_t7293_v10563,razão entre grandezas,,,,nunca,intensidade de uso (Contas Ambientais); acrescentada em 08/12 (ADR-0053)
+Sim/Não,1,sidra_t7459_v10818,categoria codificada,,,,nunca,Resposta nominal (ADR-0055): Não = 0 e Sim = 1; unidade da fonte preservada.
+Não se aplica,0,sidra_t8824_v142_m113859,não aplicável,,,,nunca,"Quantidade Total sem unidade física; apenas .. na fonte. Medidas por produto em validação, fora do release de referência."
