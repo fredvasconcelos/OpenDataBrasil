@@ -593,7 +593,7 @@ def register_lineage(
         ref["uri"],
         SIDRA_OBSERVATION.name,
         SIDRA_OBSERVATION.version,
-        "publico-3b817c5-dirty",
+        Settings().code_version,
         input_fingerprint=fingerprint([i.checksum_sha256 for i in inputs]),
     )
     with engine.connect() as conn:
@@ -1038,7 +1038,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
         run,
         "demografia",
         catalog.config_version,
-        "publico-3b817c5-dirty",
+        cfg.code_version,
         input_fingerprint=fingerprint(
             [[c["build_id"] for c in candidates], catalog.model_dump(mode="json")]
         ),
@@ -1060,7 +1060,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
         registry.record_checks(run, "demografia", new_checks)
     registry.sync_indicators("demografia", catalog.config_version, run, dimensions["dim_indicator"])
     registry.finish_build(build)
-    rid = publication.create_draft("demografia", "publico-3b817c5-dirty", refs)
+    rid = publication.create_draft("demografia", cfg.code_version, refs)
     publication.validate(rid)
     registry.link_release(run, rid)
     require(publication.active("demografia") is None, "Escopo isolado já possui ativo")
