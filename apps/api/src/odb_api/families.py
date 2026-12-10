@@ -45,7 +45,13 @@ class Families:
 
     def __init__(self, registry: dict[str, Any]) -> None:
         self.release_id = str(registry.get("release") or "")
-        self.by_id: dict[str, dict[str, Any]] = {f["kpi_id"]: f for f in registry["familias"]}
+        self.by_id: dict[str, dict[str, Any]] = {}
+        for family in registry["familias"]:
+            for view in [family, *family.get("legacy_families", [])]:
+                if view["kpi_id"] in self.by_id:
+                    raise ValueError(f"Família/alias repetido no registro: {view['kpi_id']}")
+                self.by_id[view["kpi_id"]] = view
+        # As visões antigas respondem à URL, mas só a família canônica entra no catálogo.
         self.of_member: dict[str, str] = {
             m["kpi_id"]: f["kpi_id"] for f in registry["familias"] for m in f["members"]
         }

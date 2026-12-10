@@ -293,3 +293,18 @@ local, com Chromium 1.64.1 e a API sob a verificação HTTP do ensaio-27.
   - a recontagem das famílias pela regra da D3.
 - **Uma mudança destas regras exige uma nova ADR.** Os números da linha de base são a
   referência de comparação.
+
+
+## Compatibilidade na expansão — 10/12/2026
+
+Novas tabelas podem conectar grupos anteriormente separados pela regra transitiva D1–D4.
+A regra estatística permanece a mesma. O gerador conserva o identificador da primeira
+família anterior e, mediante `--aliases-de-fusao`, guarda as demais em `legacy_families`.
+Cada visão antiga conserva seu ID, seus membros, opções e matriz de cruzamentos; não
+recebe silenciosamente o significado de outra seleção. A API atende essas URLs, mas
+coloca apenas a família canônica na navegação. O indicador Gold da resposta continua
+sendo o do membro que publica a célula; exportações continuam pelo membro original.
+
+Expansões seguintes transportam as visões de compatibilidade anteriores. IDs duplicados,
+perda ou divisão de membros interrompem a geração. Sem a opção explícita, fusões também
+interrompem, preservando a conferência obrigatória antes do empacotamento do release.

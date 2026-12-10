@@ -200,14 +200,15 @@ def build_registry(
 
 
 def preserve_registry_ids(
-    registry: list[dict[str, Any]], previous: dict[str, Any]
+    registry: list[dict[str, Any]], previous: dict[str, Any], *, allow_merges: bool = False
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """D5: acrescentar membros conserva IDs de famílias e opções já publicadas.
 
     A tabela base continua seguindo a cobertura atual. A identidade vem do registro
     anterior, e as opções são reconhecidas pela classificação dos membros conservados.
-    Divisão, perda ou fusão de famílias antigas exige tratamento de aliases próprio;
-    esta operação de acréscimo recusa esses casos em vez de quebrar links.
+    Divisão/perda sempre interrompe. Fusão exige a opção explícita allow_merges: os
+    demais IDs viram visões de compatibilidade com membros e opções anteriores,
+    sem outra entrada na navegação nem troca silenciosa de significado.
     """
     result = copy.deepcopy(registry)
     by_member = {m["kpi_id"]: index for index, f in enumerate(result) for m in f["members"]}
@@ -220,12 +221,19 @@ def preserve_registry_ids(
         index = indices.pop()
         if index is None:
             raise ValueError("Família anterior sem membro no novo registro")
-        if index in claimed:
-            raise ValueError(
-                f"{old['kpi_id']}: fusão de famílias anteriores exige aliases próprios"
-            )
-        claimed.add(index)
         family = result[index]
+        if index in claimed:
+            if not allow_merges:
+                raise ValueError(
+                    f"{old['kpi_id']}: fusão de famílias anteriores exige aliases próprios"
+                )
+            legacy = copy.deepcopy(old)
+            inherited = legacy.pop("legacy_families", [])
+            family.setdefault("legacy_families", []).extend([legacy, *inherited])
+            continue
+        claimed.add(index)
+        if old.get("legacy_families"):
+            family["legacy_families"] = copy.deepcopy(old["legacy_families"])
         renamed[family["family"]] = old["family"]
         family["family"], family["kpi_id"] = old["family"], old["kpi_id"]
         option_ids = {}
@@ -244,8 +252,13 @@ def preserve_registry_ids(
             member["options"] = [option_ids.get(o, o) for o in member["options"]]
         if len({o["id"] for o in family["options"]}) != len(family["options"]):
             raise ValueError(f"{old['kpi_id']}: opções com identidade duplicada")
-    if len({f["kpi_id"] for f in result}) != len(result):
-        raise ValueError("Famílias com identidade duplicada após preservar os IDs")
+    identities = [f["kpi_id"] for f in result]
+    for family in result:
+        for legacy in family.get("legacy_families", []):
+            legacy["canonical_kpi_id"] = family["kpi_id"]
+            identities.append(legacy["kpi_id"])
+    if len(set(identities)) != len(identities):
+        raise ValueError("Famílias ou aliases com identidade duplicada após preservar os IDs")
     return result, renamed
 
 
@@ -484,7 +497,14 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     p.add_argument(
         "--registro-anterior", type=Path, help="preserva IDs no acréscimo de membros (D5)"
     )
+    p.add_argument(
+        "--aliases-de-fusao",
+        action="store_true",
+        help="preserva IDs/opções anteriores como visões de compatibilidade nas fusões",
+    )
     a = p.parse_args()
+    if a.aliases_de_fusao and not a.registro_anterior:
+        p.error("--aliases-de-fusao exige --registro-anterior")
     if a.registro_anterior and not a.navegacao:
         p.error("--registro-anterior exige --navegacao para conferir membros e opções")
     t0 = time.time()
@@ -493,8 +513,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     ref = manifest["dim_indicator"]
     nominal = set(
         pl.scan_delta(ref["uri"].removeprefix("file://"), version=ref["version"])
-        .filter(pl.col("caveats").list.eval(pl.element().str.starts_with(ENCODING_CAVEAT_PREFIX)).list.any())
-        .select("indicator_id").collect()["indicator_id"]
+        .filter(
+            pl.col("caveats")
+            .list.eval(pl.element().str.starts_with(ENCODING_CAVEAT_PREFIX))
+            .list.any()
+        )
+        .select("indicator_id")
+        .collect()["indicator_id"]
     )
     tables = set(ind["source_table_id"])
     desc = load_descriptors(a.descritores, a.raiz, tables)
@@ -601,7 +626,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
         registry = build_registry(families, kpis)
         if a.registro_anterior:
             registry, preserved = preserve_registry_ids(
-                registry, json.loads(a.registro_anterior.read_text(encoding="utf-8"))
+                registry,
+                json.loads(a.registro_anterior.read_text(encoding="utf-8")),
+                allow_merges=a.aliases_de_fusao,
             )
             for family in families:
                 family["familia"] = preserved.get(family["familia"], family["familia"])
@@ -645,6 +672,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
         "tabelas_sem_total": len({t for f in families for t in f["sem_total"].split(";") if t}),
         "segundos": round(time.time() - t0, 1),
         "familias_com_id_preservado": len(preserved),
+        "aliases_de_fusao": sum(len(f.get("legacy_families", [])) for f in registry)
+        if a.navegacao
+        else 0,
         "derivadas_independentes_sem_prova_do_universo_basico": independent_derived,
         "registro_anterior_sha256": (
             hashlib.sha256(a.registro_anterior.read_bytes()).hexdigest()

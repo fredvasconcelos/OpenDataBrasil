@@ -23,7 +23,8 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 ## 10/12/2026 — Continuidade dos links de famílias — em desenvolvimento
 
 - Novas tabelas irmãs podem acrescentar recortes preservando os identificadores das famílias e opções existentes.
-- Mudanças que dividam ou fundam famílias anteriores ficam sinalizadas para tratamento explícito de compatibilidade.
+- Links de famílias que passam a integrar um mesmo grupo continuam respondendo com suas opções anteriores, sem duplicar o catálogo.
+- Divisões ou perda de membros ficam sinalizadas para revisão.
 
 ## 05/12/2026 — Ampliação SIDRA e preparação de lotes maiores — em teste local
 

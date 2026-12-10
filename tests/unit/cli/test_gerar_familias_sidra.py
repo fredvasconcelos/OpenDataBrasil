@@ -224,3 +224,23 @@ def test_total_percentual_100_nao_identifica_o_universo_da_medida_basica() -> No
     assert key("10", "v1000696", "1000696", "%", descriptor) != key(
         "20", "v1000696", "1000696", "%", descriptor
     )
+
+
+def test_fusao_com_alias_preserva_membros_opcoes_e_expansao_seguinte() -> None:
+    old_a = registro_minimo("Fa", ["20"])
+    old_b = registro_minimo("Fb", ["30"])
+    old_b["label"] = "Rótulo anterior"
+    previous = {"familias": [old_a, old_b]}
+    (merged,), renamed = MOD["preserve_registry_ids"](
+        [registro_minimo("Fnew", ["10", "20", "30"])], previous, allow_merges=True
+    )
+    assert merged["kpi_id"] == "fam_a"
+    assert renamed == {"Fnew": "Fa"}
+    legacy = merged["legacy_families"][0]
+    assert legacy == {**old_b, "canonical_kpi_id": "fam_a"}
+    assert legacy["options"][0]["id"] == "t30c2"
+    (expanded,), _ = MOD["preserve_registry_ids"](
+        [registro_minimo("Fnext", ["5", "10", "20", "30"])], {"familias": [merged]}
+    )
+    assert expanded["legacy_families"] == [legacy]
+    assert expanded["options"][0]["id"] == "t20c2"

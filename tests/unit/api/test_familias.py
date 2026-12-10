@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from types import SimpleNamespace
 from typing import Any
@@ -268,3 +269,39 @@ def test_universos_um_item_por_conceito_e_nota_no_i() -> None:
         assert ficha["caveats"][0].startswith("Mudança de metodologia")
     index = json.loads(svc.serialized_index(CTX))
     assert [k["kpi_id"] for k in index["themes"][0]["subthemes"][0]["kpis"]] == ["outro"]
+
+
+def test_alias_de_fusao_preserva_url_e_opcoes_sem_duplicar_navegacao() -> None:
+    registry: dict[str, Any] = copy.deepcopy(REGISTRO)
+    canonical = registry["familias"][0]
+    legacy = copy.deepcopy(canonical)
+    legacy.update(kpi_id="fam_antiga", family="Fantiga", canonical_kpi_id="fam_abc")
+    legacy["options"][1]["id"] = "opcao_antiga"
+    for member in legacy["members"]:
+        member["options"] = ["opcao_antiga" if o == "t4311c1" else o for o in member["options"]]
+    canonical["legacy_families"] = [legacy]
+    inner = Inner()
+    service = FamilyKpiService(inner, Families(registry))
+    result = service.series(
+        CTX, "fam_antiga", dimensions=["opcao_antiga"], categories=["opcao_antiga:2"]
+    )
+    assert result.kpi_id == "fam_antiga"
+    assert result.indicator_id == "sidra_t4311_v4319"
+    assert result.dimensions == ["opcao_antiga"]
+    assert inner.calls[-1][1]["dimensions"] == ["t4311c1"]
+    assert inner.calls[-1][1]["categories"] == ["t4311c1:2"]
+    nav, fichas = service.serialized(CTX)
+    ids = [
+        k["kpi_id"] for t in json.loads(nav)["themes"] for s in t["subthemes"] for k in s["kpis"]
+    ]
+    assert ids == ["fam_abc", "outro"]
+    assert "fam_antiga" in fichas
+    ficha = json.loads(fichas["fam_antiga"])
+    assert any(d["classification_id"] == "opcao_antiga" for d in ficha["dimensions"])
+
+
+def test_alias_repetido_e_recusado_no_registro() -> None:
+    registry: dict[str, Any] = copy.deepcopy(REGISTRO)
+    registry["familias"][0]["legacy_families"] = [copy.deepcopy(REGISTRO["familias"][0])]
+    with pytest.raises(ValueError, match="repetido"):
+        Families(registry)
