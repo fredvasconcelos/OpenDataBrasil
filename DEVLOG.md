@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Preservação dos recortes em novas remessas — em teste local
+
+- A integração incremental preserva os recortes acrescentados em remessas anteriores.
+- As conferências interrompem candidatas com divergência antes de substituir a versão em revisão.
+
 ## 10/12/2026 — Percentuais oficiais do SIDRA — em desenvolvimento
 
 - Seleção explícita dos percentuais publicados pelo IBGE, preservando valor, unidade e identificação de origem.

@@ -50,9 +50,26 @@ def test_base_combinada_aceita_recortes_nativos(
 ) -> None:
     out = MOD["combine_breakdown"](*lados, args(tmp_path, True), tmp_path)
     assert (out["rows"], out["rows_onda_novas"], out["chaves_comuns"]) == (3, 1, 1)
-    assert out["files"][-1]["file"] == "part-onda-00000.parquet"
+    assert out["files"][-1]["file"].startswith("part-onda-")
+    assert out["files"][-1]["file"].endswith(".parquet")
     saida = pl.read_delta(str(tmp_path / "saida/dim_breakdown")).sort("breakdown_key")
     assert saida["breakdown_key"].to_list() == ["t19c2:4", "t27c1:1", "total"]
+
+
+def test_segundo_acrescimo_preserva_o_arquivo_de_recortes_do_primeiro(
+    tmp_path: Path, lados: tuple[dict[str, Any], dict[str, Any]]
+) -> None:
+    primeira = tmp_path / "primeira"
+    primeira.mkdir()
+    MOD["combine_breakdown"](*lados, args(primeira, True), tmp_path)
+    base = {"dim_breakdown": {"uri": f"file://{primeira}/saida/dim_breakdown", "version": 0}}
+    terceira = recortes(tmp_path / "terceira", ["total", "t31c1:1"])
+    segunda = tmp_path / "segunda"
+    segunda.mkdir()
+    result = MOD["combine_breakdown"](base, terceira, args(segunda, True), tmp_path)
+    assert (result["rows"], result["rows_onda_novas"]) == (4, 1)
+    frame = pl.read_delta(segunda / "saida/dim_breakdown").sort("breakdown_key")
+    assert frame["breakdown_key"].to_list() == ["t19c2:4", "t27c1:1", "t31c1:1", "total"]
 
 
 def nos(path: Path, linhas: list[tuple[str, str | None, str, int, int]]) -> dict[str, Any]:

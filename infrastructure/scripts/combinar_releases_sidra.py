@@ -38,6 +38,7 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import deltalake as dl
 import polars as pl
@@ -208,7 +209,10 @@ def combine_breakdown_on_base(cur: dict, ond: dict, args: argparse.Namespace) ->
     schema = pq.read_schema(bt.file_uris()[0].removeprefix("file://")).remove_metadata()
     dst = Path(args.saida) / name
     files = copy_files(at, local(cur[name]["uri"]), dst, cast_to=schema)
-    extra = dst / "part-onda-00000.parquet"
+    # A base já combinada pode conter arquivos de acréscimos anteriores. Um nome
+    # fixo apagaria um deles na cópia candidata (caso de 10/12/2026, 44.625 recortes).
+    extra = dst / f"part-onda-{uuid4().hex}.parquet"
+    require(not extra.exists(), "Arquivo adicional de recortes já existe")
     pq.write_table(only_b.to_arrow().select(schema.names).cast(schema), extra)
     files.append({"file": extra.name, "sha256": sha256(extra), "bytes": extra.stat().st_size})
     dl.convert_to_deltalake(str(dst), collect_stats=True)
@@ -253,7 +257,8 @@ def combine_breakdown(cur: dict, ond: dict, args: argparse.Namespace, evid: Path
     files = copy_files(bt, local(ond[name]["uri"], args.onda_raiz), dst)
     first = next(dst.glob("*.parquet"))
     schema = pq.read_schema(first)
-    extra = dst / "part-curado-00000.parquet"
+    extra = dst / f"part-curado-{uuid4().hex}.parquet"
+    require(not extra.exists(), "Arquivo adicional de recortes já existe")
     pq.write_table(only_a.to_arrow().select(schema.names).cast(schema), extra)
     files.append({"file": extra.name, "sha256": sha256(extra), "bytes": extra.stat().st_size})
     dl.convert_to_deltalake(str(dst), collect_stats=True)
