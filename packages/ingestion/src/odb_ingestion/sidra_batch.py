@@ -363,7 +363,10 @@ def capture_partition(
 
 
 def native_variables(
-    descriptor: Mapping[str, Any], official_percentages: tuple[str, ...] = ()
+    descriptor: Mapping[str, Any],
+    official_percentages: tuple[str, ...] = (),
+    *,
+    include_basics: bool = True,
 ) -> list[dict[str, Any]]:
     """Básicas e percentuais oficiais explícitos da D-5, sem derivar ou trocar os IDs.
 
@@ -372,6 +375,16 @@ def native_variables(
     repetido ou de outro tipo/unidade recusa o contrato inteiro.
     """
     available = {str(v["Id"]): v for v in descriptor["Variaveis"]}
+    if not include_basics and not official_percentages:
+        raise ValueError("Captura exclusiva de percentuais exige IDs oficiais explícitos")
+    if not include_basics and any(
+        "[" in str(v.get("UnidadeMedida", ""))
+        for v in descriptor["Variaveis"]
+        if v["Tipo"] == "Básica"
+    ):
+        raise ValueError(
+            "Unidade por período não admite suplemento percentual sem contrato próprio"
+        )
     if len(official_percentages) != len(set(official_percentages)) or any(
         ident not in available
         or available[ident]["Tipo"] != "Derivada"
@@ -384,7 +397,7 @@ def native_variables(
     return [
         v
         for v in descriptor["Variaveis"]
-        if v["Tipo"] == "Básica" or str(v["Id"]) in official_percentages
+        if (include_basics and v["Tipo"] == "Básica") or str(v["Id"]) in official_percentages
     ]
 
 
@@ -402,6 +415,7 @@ def integer_annual_plan(
     category_calendar: bool = False,
     variable_calendar: bool = False,
     official_percentages: tuple[str, ...] = (),
+    include_basics: bool = True,
 ) -> list[SidraPartition]:
     """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica.
 
@@ -418,7 +432,7 @@ def integer_annual_plan(
     periods = [str(p["Codigo"]) for p in descriptor["Periodos"]]
     if not periods or len(periods) > max_periods:
         raise ValueError("Série exige orçamento ou calendário específico")
-    variables = native_variables(descriptor, official_percentages)
+    variables = native_variables(descriptor, official_percentages, include_basics=include_basics)
     if not variables or any(
         (v.get("CasasDecimaisArmazenamento", 0) > (MAX_DECIMALS if allow_decimals else 0))
         or (v.get("PeriodoDisponibilidadeExcecao") and not variable_calendar)

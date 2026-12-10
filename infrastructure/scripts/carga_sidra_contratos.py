@@ -477,6 +477,7 @@ def native_catalog(
     *,
     restricted: frozenset[str] = frozenset(),
     official_percentages: tuple[str, ...] = (),
+    percentages_only: bool = False,
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -484,7 +485,9 @@ def native_catalog(
     e cada par variável x categoria vira um indicador próprio, com a variável de origem.
     """
     table = str(descriptor["Id"])
-    dataset = "ibge-onda-t" + table
+    # D-5 suplementar: namespace físico próprio evita recapturar básicas ou trocar
+    # seus fatos e sua linhagem. O indicador conserva tabela e variável originais.
+    dataset = "ibge-onda-t" + table + ("-percentuais" if percentages_only else "")
     measure = measure_split(descriptor, measure_classifications)
     classes = []
     for cl in descriptor["Classificacoes"]:
@@ -535,8 +538,10 @@ def native_catalog(
                 ],
             }
         )
-    variables = native_variables(descriptor, official_percentages)
-    fact = "fact_onda_t" + table
+    variables = native_variables(
+        descriptor, official_percentages, include_basics=not percentages_only
+    )
+    fact = "fact_onda_t" + table + ("_percentuais" if percentages_only else "")
     pairs: list[tuple[dict[str, Any], dict[str, Any] | None]] = (
         [(v, None) for v in variables]
         if measure is None
@@ -934,10 +939,22 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 raise ValueError("Notas divergem da revisão fixada")
             native_scope = reviewed.get(tid, {}).get("native_scope", {})
             official_percentages = tuple(reviewed.get(tid, {}).get("official_percentages", ()))
+            percentages_only = reviewed.get(tid, {}).get("official_percentages_only", False)
+            if not isinstance(percentages_only, bool):
+                raise ValueError("official_percentages_only exige booleano explícito")
             basic_variables = reviewed.get(tid, {}).get("basic_variables")
+            if percentages_only and basic_variables is not None:
+                raise ValueError("Captura exclusiva de percentuais não admite seleção de básicas")
             selected_descriptor = select_basic_variables(
                 descriptor, basic_variables, official_percentages=official_percentages
             )
+            if percentages_only:
+                selected_descriptor = {
+                    **selected_descriptor,
+                    "Variaveis": native_variables(
+                        selected_descriptor, official_percentages, include_basics=False
+                    ),
+                }
             selected_descriptor = select_categories(
                 selected_descriptor, reviewed.get(tid, {}).get("categories_only")
             )
@@ -970,6 +987,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 category_calendar=category_calendar,
                 variable_calendar=variable_calendar,
                 official_percentages=official_percentages,
+                include_basics=not percentages_only,
             )
             catalog = native_catalog(
                 selected_descriptor,
@@ -979,6 +997,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 reviewed.get(tid, {}).get("detail_only"),
                 restricted=frozenset(reviewed.get(tid, {}).get("categories_only") or {}),
                 official_percentages=official_percentages,
+                percentages_only=percentages_only,
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")

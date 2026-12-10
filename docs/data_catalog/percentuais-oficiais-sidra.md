@@ -40,8 +40,25 @@ não reutiliza o estado de outra seleção apenas porque o descritor é o mesmo.
 Planos e candidatas incompatíveis exigem um diretório novo; dados anteriores
 permanecem preservados.
 
+Para tabelas cujas básicas já existem, o contrato também pode declarar
+`official_percentages_only: true`. Nesse caso só os IDs percentuais explícitos
+são pedidos. A captura usa dataset e fato próprios para as medidas adicionais,
+preservando os fatos e a linhagem das básicas existentes. Os identificadores
+dos indicadores, tabelas, variáveis e classificações oficiais permanecem os
+mesmos. Nenhuma básica é baixada ou substituída para acrescentar o percentual.
+Tabelas com mudança de unidade por período continuam bloqueadas; o suplemento
+não é uma exceção para séries com troca de moeda.
+
+A união de configurações usa `juntar_catalogos_sidra.py`: uma classificação
+existente só pode acrescentar datasets, mantendo o mesmo Total, hierarquia e
+contrato. Os KPIs entram no subtema existente. Uma identidade com metadados
+divergentes interrompe a união; nenhum catálogo anterior é sobrescrito.
+
 As famílias seguem a ADR-0046: mesmo universo e Total coincidente à precisão
 publicada. Os percentuais não ganham equivalência por igualdade textual ou pelo
-mesmo ID em tabelas distintas. Universos diferentes seguem a ADR-0054; séries
+mesmo ID em tabelas distintas. O Total de 100% não prova o mesmo universo:
+derivadas permanecem independentes enquanto não houver vínculo documentado à
+básica e prova do universo dela. A geração registra explicitamente essa pendência.
+Universos diferentes seguem a ADR-0054; séries
 entre edições dependem da ADR-0052. Rótulos usam o objetivo e as classificações
 completas do descritor, conforme a ADR-0051.

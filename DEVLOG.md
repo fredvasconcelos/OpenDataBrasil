@@ -7,8 +7,8 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 ## 10/12/2026 — Percentuais oficiais do SIDRA — em desenvolvimento
 
 - Seleção explícita dos percentuais publicados pelo IBGE, preservando valor, unidade e identificação de origem.
+- Tabelas já presentes podem receber apenas as medidas percentuais faltantes, preservando os dados anteriores.
 - Calendários e estados de sigilo acompanham cada variável; nenhuma categoria é somada para produzir percentuais.
-- Ampliação do acervo em preparação e validação local, sem nova entrega na beta.
 
 ## 10/12/2026 — Continuidade dos links de famílias — em desenvolvimento
 

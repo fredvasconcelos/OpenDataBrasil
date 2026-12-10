@@ -208,3 +208,19 @@ def test_fusao_de_duas_familias_antigas_nao_descarta_um_id_silenciosamente() -> 
     anterior = {"familias": [registro_minimo("Fa", ["20"]), registro_minimo("Fb", ["30"])]}
     with pytest.raises(ValueError, match="fusão de famílias anteriores"):
         MOD["preserve_registry_ids"]([registro_minimo("Fnew", ["10", "20", "30"])], anterior)
+
+
+def test_total_percentual_100_nao_identifica_o_universo_da_medida_basica() -> None:
+    descriptor = {
+        "pesquisa": "Censo",
+        "assunto": "Trabalho",
+        "tipo_periodo": "Ano",
+        "tipos": {"696": "Básica", "1000696": "Derivada"},
+    }
+    key = MOD["grouping_key"]
+    assert key("10", "v696", "696", "Pessoas", descriptor) == key(
+        "20", "v696", "696", "Pessoas", descriptor
+    )
+    assert key("10", "v1000696", "1000696", "%", descriptor) != key(
+        "20", "v1000696", "1000696", "%", descriptor
+    )

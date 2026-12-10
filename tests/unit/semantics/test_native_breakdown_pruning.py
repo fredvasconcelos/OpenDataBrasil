@@ -24,6 +24,14 @@ def test_namespace_poda_apenas_metadados_da_fabrica_nativa() -> None:
         "fact_table": "fact_onda_t10",
     }
     assert meta_from_rows([row])["sidra_t10_v1"].native_breakdown_prefix == "t10c"
+    percentual = {
+        **row,
+        "dataset_id": "ibge-onda-t10-percentuais",
+        "fact_table": "fact_onda_t10_percentuais",
+    }
+    assert meta_from_rows([percentual])["sidra_t10_v1"].native_breakdown_prefix == "t10c"
+    trocado = {**percentual, "fact_table": "fact_onda_t11_percentuais"}
+    assert meta_from_rows([trocado])["sidra_t10_v1"].native_breakdown_prefix is None
     for key, value in [
         ("dataset_id", "curated"),
         ("fact_table", "fact_curated"),

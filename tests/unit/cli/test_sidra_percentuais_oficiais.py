@@ -108,6 +108,35 @@ def test_selecao_de_basicas_nao_apaga_o_percentual_contratado() -> None:
     assert [v["Id"] for v in desc["Variaveis"]] == [93, 1000093]
 
 
+def test_suplemento_percentual_nao_recaptura_basicas_nem_troca_seus_fatos() -> None:
+    desc = descritor()
+    plano = integer_annual_plan(
+        desc,
+        "sha",
+        allow_decimals=True,
+        variable_calendar=True,
+        official_percentages=("1000093",),
+        include_basics=False,
+    )
+    assert len(plano) == 1
+    assert plano[0].period == "2023"
+    assert plano[0].variables == (("1000093", "Percentual"),)
+    basico = CAPTURA["native_catalog"](desc)
+    suplemento = CAPTURA["native_catalog"](
+        desc, official_percentages=("1000093",), percentages_only=True
+    )
+    assert basico.facts[0].id == "fact_onda_t9514"
+    assert suplemento.facts[0].id == "fact_onda_t9514_percentuais"
+    assert suplemento.facts[0].dataset == "ibge-onda-t9514-percentuais"
+    assert [i.id for i in suplemento.indicators] == ["sidra_t9514_v1000093"]
+    assert suplemento.indicators[0].variable == "1000093"
+    with pytest.raises(ValueError, match="exige IDs oficiais"):
+        integer_annual_plan(desc, "sha", include_basics=False)
+    desc["Variaveis"][0]["UnidadeMedida"] = "Mil Cruzeiros [1980 a 1993], Mil Reais [1994 a 2023]"
+    with pytest.raises(ValueError, match="Unidade por período"):
+        CAPTURA["native_catalog"](desc, official_percentages=("1000093",), percentages_only=True)
+
+
 def test_recorte_gr_uf_usa_periodos_e_niveis_publicados_sem_harmonizar() -> None:
     desc = descritor()
     desc["NiveisTerritoriais"] += [
@@ -139,10 +168,15 @@ def test_recorte_gr_uf_usa_periodos_e_niveis_publicados_sem_harmonizar() -> None
             CAPTURA["current_geography_scope"](original, invalido)
 
 
-def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(tmp_path: Path) -> None:
+@pytest.mark.parametrize("percentages_only", [False, True])
+def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(
+    tmp_path: Path, percentages_only: bool
+) -> None:
     desc = descritor()
-    catalogo = CAPTURA["native_catalog"](desc, official_percentages=("1000093",))
-    percentual = catalogo.indicators[1]
+    catalogo = CAPTURA["native_catalog"](
+        desc, official_percentages=("1000093",), percentages_only=percentages_only
+    )
+    percentual = next(i for i in catalogo.indicators if i.variable == "1000093")
     assert (percentual.variable, percentual.unit, percentual.additivity) == (
         "1000093",
         "%",
@@ -169,6 +203,8 @@ def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(tmp_path:
             ("93", "População residente", "Pessoas", basica),
             ("1000093", percentual.name, "Percentual", percentual_raw),
         ]:
+            if percentages_only and var == "93":
+                continue
             payload.append(
                 {
                     "NC": "1",
@@ -201,6 +237,9 @@ def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(tmp_path:
         tmp_path / "saida",
     )
     obs = pl.read_delta(tmp_path / "saida/lakehouse/gold/indicator_observation")
+    assert obs.height == (2 if percentages_only else 4)
+    if percentages_only:
+        assert set(obs["dataset_id"]) == {"ibge-onda-t9514-percentuais"}
     pct = obs.filter(pl.col("source_variable_id") == "1000093").sort("period")
     assert pct["value_raw"].to_list() == ["X", "12.34567"]
     assert pct["value_status"].to_list() == ["suppressed", "valid"]

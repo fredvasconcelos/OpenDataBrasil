@@ -113,6 +113,24 @@ def family_id(key: tuple[str, ...], base: str) -> str:
     return "F" + hashlib.sha256(raw).hexdigest()[:10]
 
 
+def grouping_key(
+    table: str, variable: str, source_variable: str, unit: str, descriptor: dict[str, Any]
+) -> tuple[str, ...]:
+    """D1 exige o mesmo universo; Total percentual 100 não prova essa equivalência.
+
+    As derivadas da D-5 ficam independentes até haver vínculo documentado à básica
+    e prova do universo dela. Básicas preservam a regra aprovada e a identidade anterior.
+    """
+    key = (
+        descriptor["pesquisa"],
+        variable,
+        unit,
+        descriptor["tipo_periodo"],
+        descriptor["assunto"],
+    )
+    return (*key, table) if descriptor.get("tipos", {}).get(source_variable) == "Derivada" else key
+
+
 def option_key(dim: dict[str, Any]) -> tuple[str, tuple[tuple[str, str], ...]]:
     """Opção do "Detalhar por": rótulo e categorias (código e nome) da classificação (D6.5)."""
     cats = tuple(sorted((str(c["category_id"]), str(c["name"])) for c in dim.get("categories", [])))
@@ -419,6 +437,7 @@ def load_descriptors(index: Path, root: Path, tables: set[str]) -> dict[str, dic
                 str(v["Id"]): int(v.get("CasasDecimaisApresentacao") or 0)
                 for v in d.get("Variaveis") or []
             },
+            "tipos": {str(v["Id"]): v.get("Tipo") for v in d.get("Variaveis") or []},
         }
     return out
 
@@ -485,7 +504,8 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     names = dict(zip(ind["indicator_id"], ind["name"], strict=True))
     info: dict[str, dict[str, Any]] = {}
     members: dict[tuple[str, ...], list[tuple[str, str]]] = defaultdict(list)  # D1
-    for iid, table, _var, unit, _name in ind.iter_rows():
+    independent_derived: list[str] = []
+    for iid, table, source_var, unit, _name in ind.iter_rows():
         m = NATIVE.match(iid)
         if not m or table not in desc:
             continue
@@ -493,13 +513,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
         info.setdefault(table, {**d, "levels": set(), "periods": set()})
         info[table]["levels"].update(k[0] for k in points.get(iid, {}))
         info[table]["periods"].update(k[2] for k in points.get(iid, {}))
-        key: tuple[str, ...] = (
-            d["pesquisa"],
-            m.group(2),
-            unit or "",
-            d["tipo_periodo"],
-            d["assunto"],
-        )
+        key = grouping_key(table, m.group(2), source_var, unit or "", d)
+        if d.get("tipos", {}).get(source_var) == "Derivada":
+            independent_derived.append(iid)
         members[key].append((table, iid))
 
     pairs: list[dict[str, Any]] = []
@@ -618,6 +634,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
         "tabelas_sem_total": len({t for f in families for t in f["sem_total"].split(";") if t}),
         "segundos": round(time.time() - t0, 1),
         "familias_com_id_preservado": len(preserved),
+        "derivadas_independentes_sem_prova_do_universo_basico": independent_derived,
         "registro_anterior_sha256": (
             hashlib.sha256(a.registro_anterior.read_bytes()).hexdigest()
             if a.registro_anterior
