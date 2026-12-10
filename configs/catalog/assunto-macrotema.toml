@@ -28,6 +28,7 @@ assuntos = [
   "Nupcialidade e fecundidade",
   "Pessoas",
   "População e terras indígenas",
+  "População quilombola",  # Censo 2022: população e territórios quilombolas (10/12).
   "População residente em áreas costeiras",
   "Razão de dependência",
   "Registro civil",
@@ -372,3 +373,5 @@ assunto = "Geral"
 
 # Cartografia da cobertura física urbana, em km²; descritor 8418 (10/12).
 "Áreas Urbanizadas do Brasil" = "meio_ambiente"
+# PINTEC inclui indústria, eletricidade/gás e serviços; junto de P&D empresarial (10/12).
+"Pesquisa de Inovação" = "empresas"

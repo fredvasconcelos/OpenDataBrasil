@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Inovação e população quilombola no catálogo — em desenvolvimento
+
+- A Pesquisa de Inovação fica em Empresas e organizações, junto das informações de P&D.
+- População quilombola integra População e demografia, com os universos oficiais preservados.
+
 ## 10/12/2026 — Unidades por produto — em desenvolvimento
 
 - Produtos agrícolas e florestais podem manter suas unidades oficiais em medidas separadas.

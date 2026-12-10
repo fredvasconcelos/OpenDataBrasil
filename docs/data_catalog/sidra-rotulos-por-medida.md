@@ -19,3 +19,17 @@ para estudo e trabalho. Entram em Trabalho e rendimento e População e demograf
 respectivamente. Desmatamento do Cerrado, Desmatamento nos Biomas e Áreas Urbanizadas do
 Brasil tratam áreas físicas e cobertura do solo, e entram em Meio ambiente. São relações
 de catálogo, sem soma entre tabelas ou alteração dos universos estatísticos.
+
+## Assuntos acrescentados em 10/12 — segunda seleção
+
+`População quilombola` entra em População e demografia. O rótulo do assunto e os
+universos censitários permanecem publicados como na fonte, sem unir universos.
+
+`Geral / Pesquisa de Inovação` entra em Empresas e organizações, onde já está o
+assunto Gastos com Pesquisa e Desenvolvimento. Os descritores das tabelas 5618,
+5925/5927, 5940–5943 e 6486/6493/6495/6497–6500 identificam empresas, inovação,
+financiamento e pessoal de P&D. A pesquisa abrange indústria, eletricidade/gás e
+serviços selecionados, conforme a
+[descrição oficial da PINTEC](https://www.ibge.gov.br/estatisticas/multidominio/ciencia-tecnologia-e-inovacao/2054-np-pesquisa-de-inovacao/9141-pesquisa-de-inovacao.html).
+O enquadramento do catálogo mantém o nome da pesquisa e as classificações CNAE
+originais, sem harmonização entre CNAE 1.0 e 2.0 ou soma de edições.
