@@ -21,7 +21,9 @@ arredondado. Sigilo, indisponibilidade, não aplicável e faixas mantêm seus es
 `NA` e `N/A` exigem significado documentado pela fonte e não recebem código por inferência.
 
 Os indicadores nominais são não aditivos, sem soma territorial, temporal ou entre
-categorias. Igualdade de códigos não comprova uma família de tabelas irmãs: permanecem
+categorias. O empacotamento preserva essa restrição ao revisar a aditividade do descritor,
+inclusive quando a fonte permite somar a medida antes da codificação.
+Igualdade de códigos não comprova uma família de tabelas irmãs: permanecem
 independentes até prova semântica dos dicionários e universos. A unidade da fonte continua
 registrada; notas e metadados distinguem o código nominal do valor quantitativo.
 

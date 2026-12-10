@@ -39,6 +39,7 @@ from odb_lakehouse.locking import InProcessLock
 from odb_lakehouse.tables import DeltaReader, DeltaWriter
 from odb_modeling import contracts, model
 from odb_modeling.builder import GoldBuild, GoldTable
+from odb_processing.categorical import ENCODING_CAVEAT_PREFIX
 from odb_processing.contracts import SIDRA_OBSERVATION, Contract
 from odb_processing.quality import (
     CheckResult,
@@ -76,6 +77,25 @@ def source_variable(variable: str) -> str:
     categoria; o descritor e o registro da fonte usam a de origem.
     """
     return re.sub(r"_m\d+$", "", variable)
+
+
+def review_additivity(catalog: SemanticCatalog, descriptor: dict[str, Any]) -> SemanticCatalog:
+    """Reproduz a aditividade oficial sem permitir somar códigos nominais (ADR-0055)."""
+    variables = {str(v["Id"]): v for v in descriptor["Variaveis"]}
+    data = catalog.model_dump(mode="json")
+    for indicator in data["indicators"]:
+        nominal = any(c.startswith(ENCODING_CAVEAT_PREFIX) for c in indicator["caveats"])
+        indicator["additivity"] = (
+            "additive"
+            if not nominal
+            and variables[source_variable(indicator["variable"])].get(
+                "PermiteSomaUnidadesTerritoriais"
+            )
+            else "non_additive"
+        )
+        if nominal:
+            indicator.update(time_aggregation=None, derived_levels=[])
+    return SemanticCatalog.model_validate(data)
 
 
 MEASURE = re.compile(r"_m(\d+)$")
@@ -710,17 +730,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - congelamento e registro transaci
         require(hashlib.sha256(raw).hexdigest() == checksum, "Descritor alterado na revisão")
         desc = json.loads(raw)
         descriptors_by_table[candidate["table"]] = desc
-        variables = {str(v["Id"]): v for v in desc["Variaveis"]}
-        data = cat.model_dump(mode="json")
-        for indicator in data["indicators"]:
-            indicator["additivity"] = (
-                "additive"
-                if variables[source_variable(indicator["variable"])].get(
-                    "PermiteSomaUnidadesTerritoriais"
-                )
-                else "non_additive"
-            )
-        corrected, restored = restore_native_roots(SemanticCatalog.model_validate(data), desc)
+        corrected, restored = restore_native_roots(review_additivity(cat, desc), desc)
         root_evidence["classifications"].extend(
             {**entry, "descriptor_sha256": checksum} for entry in restored
         )

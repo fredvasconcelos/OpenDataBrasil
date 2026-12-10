@@ -68,6 +68,23 @@ def test_fonte_com_duas_raizes_mantem_total_principal_e_nao_cria_particao() -> N
     assert "99" not in absent["category_id"]
 
 
+def test_empacotamento_nao_restaura_soma_de_respostas_nominais() -> None:
+    descriptor, original, prepare = fixture()
+    descriptor["Variaveis"][0]["PermiteSomaUnidadesTerritoriais"] = True
+    scripts = Path(__file__).resolve().parents[3] / "infrastructure/scripts"
+    capture = runpy.run_path(str(scripts / "carga_sidra_contratos.py"))
+    nominal = capture["categorical_catalog"](original, {"1": {"Não": 0, "Sim": 1}})
+    reviewed = prepare["review_additivity"](nominal, descriptor)
+    indicator = reviewed.indicators[0]
+    assert indicator.additivity == "non_additive"
+    assert indicator.time_aggregation is None
+    assert indicator.derived_levels == ()
+    assert indicator.caveats == nominal.indicators[0].caveats
+    assert reviewed.classifications == nominal.classifications
+    # A restrição nominal não muda a regra das medidas quantitativas oficiais.
+    assert prepare["review_additivity"](original, descriptor).indicators[0].additivity == "additive"
+
+
 def test_nao_inventa_pai_para_categoria_omitida_com_indentacao() -> None:
     descriptor, catalog, prepare = fixture()
     descriptor["Classificacoes"][0]["Categorias"][0]["NivelIdentacao"] = 1

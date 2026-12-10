@@ -19,6 +19,7 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 - Respostas Sim/Não e outras categorias podem receber códigos estáveis com o texto original preservado.
 - Dicionários acompanham a conversão e as exportações; códigos de categorias não são somados.
+- A preparação das novas versões preserva a restrição de soma das respostas codificadas.
 
 ## 10/12/2026 — Preservação dos recortes em novas remessas — em teste local
 
