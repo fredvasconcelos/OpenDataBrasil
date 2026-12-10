@@ -36,6 +36,7 @@ from odb_ingestion.sidra_batch import (
     fingerprint,
     group_compatible_periods,
     integer_annual_plan,
+    native_variables,
     plan_coordinates,
     save_json,
 )
@@ -59,9 +60,13 @@ SCOPE_YEAR = 2025
 
 
 def select_basic_variables(
-    descriptor: dict[str, Any], selection: list[str] | None
+    descriptor: dict[str, Any],
+    selection: list[str] | None,
+    *,
+    official_percentages: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Seleciona IDs básicos explícitos; dados e descritor originais ficam intactos."""
+    native_variables(descriptor, official_percentages)
     if selection is None:
         return descriptor
     available = {str(v["Id"]) for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"}
@@ -69,7 +74,11 @@ def select_basic_variables(
         raise ValueError("Seleção deve conter somente IDs básicos publicados e não repetidos")
     return {
         **descriptor,
-        "Variaveis": [v for v in descriptor["Variaveis"] if str(v["Id"]) in selection],
+        "Variaveis": [
+            v
+            for v in descriptor["Variaveis"]
+            if str(v["Id"]) in {*selection, *official_percentages}
+        ],
     }
 
 
@@ -183,21 +192,27 @@ def brazil_native_scope(
     category_calendar: bool = False,
     variable_calendar: bool = False,
 ) -> tuple[dict[str, Any], tuple[int, ...]]:
-    """Recorte nacional em períodos declarados, sem projetar territórios históricos.
+    """Recorte nativo Brasil/GR/UF em períodos declarados, sem projetar territórios.
 
     Com ``category_calendar``, a categoria que não cobre todos os períodos guarda o seu
     calendário oficial; o planejador a pede só nos períodos publicados (ADR-0052).
     """
     kind = descriptor["TipoPeriodo"]
+    core = scope.get("scope_kind") == "core_native"
+    requested = scope.get("levels", [])
     if (
         set(scope) != {"scope_kind", "period_type", "levels", "periods", "geography_reference"}
-        or scope["scope_kind"] != "brazil_native"
+        or scope["scope_kind"] not in {"brazil_native", "core_native"}
         or scope["geography_reference"] != "native-descriptor"
-        or scope["levels"] != ["1"]
+        or not isinstance(requested, list)
+        or not requested
+        or any(n not in {"1", "2", "3"} for n in requested)
+        or len(requested) != len(set(requested))
+        or (not core and requested != ["1"])
         or scope["period_type"] != kind
         or kind not in {"Ano", "Mês", "Trimestre"}
     ):
-        raise ValueError("Recorte nacional exige Brasil e calendário nativo explícitos")
+        raise ValueError("Recorte nacional exige Brasil ou GR/UF e calendário nativo explícitos")
     codes = scope["periods"]
     pattern = {"Ano": r"\d{4}", "Mês": r"\d{4}(?:0[1-9]|1[0-2])", "Trimestre": r"\d{4}0[1-4]"}[kind]
     if (
@@ -210,13 +225,14 @@ def brazil_native_scope(
     available = {str(p["Codigo"]) for p in descriptor["Periodos"]}
     if not set(codes) <= available:
         raise ValueError("Período não publicado no descritor")
-    levels = [n for n in descriptor["NiveisTerritoriais"] if n["Id"] == 1]
-    if (
-        len(levels) != 1
-        or levels[0].get("QuantidadeUnidadesAtivas") != 1
-        or levels[0].get("QuantidadeUnidadesExtintas", 0)
+    levels = [n for n in descriptor["NiveisTerritoriais"] if str(n["Id"]) in requested]
+    if len(levels) != len(requested) or any(
+        n.get("QuantidadeUnidadesAtivas", 0) <= 0
+        or n.get("QuantidadeUnidadesExtintas", 0)
+        or (n["Id"] == 1 and n.get("QuantidadeUnidadesAtivas") != 1)
+        for n in levels
     ):
-        raise ValueError("Brasil nativo não publicado ou referência ambígua")
+        raise ValueError("Brasil/GR/UF nativo não publicado ou referência ambígua/extinta")
 
     def admitted(item: dict[str, Any]) -> dict[str, Any]:
         if not availability_covers(item.get("PeriodoDisponibilidadeExcecao"), kind, codes):
@@ -225,7 +241,7 @@ def brazil_native_scope(
 
     return {
         **descriptor,
-        "NiveisTerritoriais": [admitted(levels[0])],
+        "NiveisTerritoriais": [admitted(n) for n in levels],
         "Periodos": [p for p in descriptor["Periodos"] if str(p["Codigo"]) in codes],
         "Variaveis": [
             dict(v)
@@ -252,7 +268,7 @@ def brazil_native_scope(
             }
             for cl in descriptor["Classificacoes"]
         ],
-    }, (1,)
+    }, tuple(int(n) for n in requested)
 
 
 def current_geography_scope(
@@ -265,7 +281,7 @@ def current_geography_scope(
     """Recorte explícito de 2025, sem transformar geografia ou inventar período."""
     if not scope:
         return descriptor, (1, 2, 3)
-    if scope.get("scope_kind") == "brazil_native":
+    if scope.get("scope_kind") in {"brazil_native", "core_native"}:
         return brazil_native_scope(
             descriptor,
             scope,
@@ -460,6 +476,7 @@ def native_catalog(
     detail_only_classifications: list[str] | None = None,
     *,
     restricted: frozenset[str] = frozenset(),
+    official_percentages: tuple[str, ...] = (),
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -518,7 +535,7 @@ def native_catalog(
                 ],
             }
         )
-    variables = [v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"]
+    variables = native_variables(descriptor, official_percentages)
     fact = "fact_onda_t" + table
     pairs: list[tuple[dict[str, Any], dict[str, Any] | None]] = (
         [(v, None) for v in variables]
@@ -577,7 +594,16 @@ def native_catalog(
                         "Candidata nativa isolada em revisão. Células oficiais, "
                         "sem soma de categorias ou territórios.",
                         "Histórico no universo da tabela; sem harmonização à geografia atual.",
-                        "Percentuais derivados e suportes não básicos em revisão própria.",
+                        *(
+                            [
+                                "Percentual oficial publicado pelo SIDRA (D-5); "
+                                "valor e denominador da fonte, sem cálculo pelo portal."
+                            ]
+                            if str(v["Id"]) in official_percentages
+                            else [
+                                "Percentuais derivados e suportes não básicos em revisão própria."
+                            ]
+                        ),
                         *measure_note(v, cat),
                         *official_notes(descriptor),
                     ],
@@ -907,8 +933,11 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             ):
                 raise ValueError("Notas divergem da revisão fixada")
             native_scope = reviewed.get(tid, {}).get("native_scope", {})
+            official_percentages = tuple(reviewed.get(tid, {}).get("official_percentages", ()))
             basic_variables = reviewed.get(tid, {}).get("basic_variables")
-            selected_descriptor = select_basic_variables(descriptor, basic_variables)
+            selected_descriptor = select_basic_variables(
+                descriptor, basic_variables, official_percentages=official_percentages
+            )
             selected_descriptor = select_categories(
                 selected_descriptor, reviewed.get(tid, {}).get("categories_only")
             )
@@ -940,6 +969,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 allowed_levels=allowed_levels,
                 category_calendar=category_calendar,
                 variable_calendar=variable_calendar,
+                official_percentages=official_percentages,
             )
             catalog = native_catalog(
                 selected_descriptor,
@@ -948,6 +978,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 reviewed.get(tid, {}).get("measure_classifications"),
                 reviewed.get(tid, {}).get("detail_only"),
                 restricted=frozenset(reviewed.get(tid, {}).get("categories_only") or {}),
+                official_percentages=official_percentages,
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
@@ -988,10 +1019,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                     for n in planning["NiveisTerritoriais"]
                 )
                 for indicator in payload["indicators"]:
-                    if native_scope.get("scope_kind") == "brazil_native":
+                    if native_scope.get("scope_kind") in {"brazil_native", "core_native"}:
                         codes = native_scope["periods"]
                         caveat = (
-                            f"Escopo nacional nativo: {codes[0]} a {codes[-1]}, "
+                            f"Escopo nativo: {coverage}; {codes[0]} a {codes[-1]}, "
                             f"{len(codes)} períodos publicados. Demais níveis pendentes; "
                             "sem harmonização territorial ou preenchimento de lacunas."
                         )
@@ -1022,6 +1053,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 "cells": sum(p.expected_rows for p in plan),
                 "descriptor_sha256": checksum,
                 "dimensions": len(descriptor["Classificacoes"]),
+                "selection_sha256": fingerprint(
+                    [[p.__dict__ for p in plan], catalog.model_dump(mode="json")]
+                ),
             }
         except ValueError as exc:
             queue[tid] = {
@@ -1052,6 +1086,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             if (
                 tid in queue
                 and state.get("descriptor_sha256") == queue[tid].get("descriptor_sha256")
+                and (
+                    not args.execute
+                    or state.get("selection_sha256") == queue[tid].get("selection_sha256")
+                )
                 and (
                     not {
                         "basic_variables",
@@ -1203,8 +1241,8 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                         table_complete=False,
                         native_scope=native_scope,
                         scope=(
-                            "Brasil nativo nos períodos declarados; "
-                            if native_scope.get("scope_kind") == "brazil_native"
+                            "Níveis nativos nos períodos declarados; "
+                            if native_scope.get("scope_kind") in {"brazil_native", "core_native"}
                             else "Somente 2025 e níveis declarados, referência DTB 2025; "
                         )
                         + ("demais recortes pendentes"),

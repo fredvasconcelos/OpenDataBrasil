@@ -5,13 +5,14 @@ from __future__ import annotations
 import runpy
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parents[3] / "infrastructure/scripts/gerar_familias_sidra.py"
 MOD = runpy.run_path(str(SCRIPT))
 D = Decimal
 
 
-def pts(*vals: tuple[str, str, int]) -> dict:
+def pts(*vals: tuple[str, str, int]) -> dict[tuple[str, str, str], tuple[Decimal, int]]:
     return {("brasil", "brasil:1", p): (D(v), d) for p, v, d in vals}
 
 
@@ -53,7 +54,7 @@ def test_titulo_sem_anos_para_series_de_edicoes() -> None:
     assert MOD["title_key"](a) == MOD["title_key"](b)
 
 
-def dim(cid: str, label: str, cats: list[tuple[str, str]]) -> dict:
+def dim(cid: str, label: str, cats: list[tuple[str, str]]) -> dict[str, Any]:
     return {
         "classification_id": cid,
         "label": label,
@@ -106,7 +107,7 @@ def test_registro_junta_opcoes_iguais_e_separa_homonimas() -> None:
     ]
 
 
-def unidade(kid: str, label: str, periods: list[str]) -> dict:
+def unidade(kid: str, label: str, periods: list[str]) -> dict[str, Any]:
     return {
         "kpi_id": kid,
         "label": label,

@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Percentuais oficiais do SIDRA — em desenvolvimento
+
+- Seleção explícita dos percentuais publicados pelo IBGE, preservando valor, unidade e identificação de origem.
+- Calendários e estados de sigilo acompanham cada variável; nenhuma categoria é somada para produzir percentuais.
+- Ampliação do acervo em preparação e validação local, sem nova entrega na beta.
+
 ## 05/12/2026 — Ampliação SIDRA e preparação de lotes maiores — em teste local
 
 - Acervo ampliado com conferência integral de valores e categorias na revisão local.

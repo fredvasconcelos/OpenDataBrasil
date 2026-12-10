@@ -360,6 +360,32 @@ def capture_partition(
     return {**stored, "reused": False, "downloaded_bytes": result.size_bytes}
 
 
+def native_variables(
+    descriptor: Mapping[str, Any], official_percentages: tuple[str, ...] = ()
+) -> list[dict[str, Any]]:
+    """Básicas e percentuais oficiais explícitos da D-5, sem derivar ou trocar os IDs.
+
+    A unidade percentual sozinha não prova que uma variável seja derivada oficial:
+    suportes, taxas e índices básicos continuam com seu tipo original. Um ID ausente,
+    repetido ou de outro tipo/unidade recusa o contrato inteiro.
+    """
+    available = {str(v["Id"]): v for v in descriptor["Variaveis"]}
+    if len(official_percentages) != len(set(official_percentages)) or any(
+        ident not in available
+        or available[ident]["Tipo"] != "Derivada"
+        or available[ident]["UnidadeMedida"] != "%"
+        for ident in official_percentages
+    ):
+        raise ValueError(
+            "Percentuais oficiais exigem IDs derivados de unidade % publicados e únicos"
+        )
+    return [
+        v
+        for v in descriptor["Variaveis"]
+        if v["Tipo"] == "Básica" or str(v["Id"]) in official_percentages
+    ]
+
+
 def integer_annual_plan(
     descriptor: Mapping[str, Any],
     checksum: str,
@@ -373,6 +399,7 @@ def integer_annual_plan(
     allowed_levels: tuple[int, ...] = (1, 2, 3),
     category_calendar: bool = False,
     variable_calendar: bool = False,
+    official_percentages: tuple[str, ...] = (),
 ) -> list[SidraPartition]:
     """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica.
 
@@ -389,7 +416,7 @@ def integer_annual_plan(
     periods = [str(p["Codigo"]) for p in descriptor["Periodos"]]
     if not periods or len(periods) > max_periods:
         raise ValueError("Série exige orçamento ou calendário específico")
-    variables = [v for v in descriptor["Variaveis"] if v["Tipo"] == "Básica"]
+    variables = native_variables(descriptor, official_percentages)
     if not variables or any(
         (v.get("CasasDecimaisArmazenamento", 0) > (MAX_DECIMALS if allow_decimals else 0))
         or (v.get("PeriodoDisponibilidadeExcecao") and not variable_calendar)

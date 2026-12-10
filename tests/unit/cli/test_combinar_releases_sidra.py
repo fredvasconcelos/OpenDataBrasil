@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import runpy
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 import pytest
@@ -13,7 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[3] / "infrastructure/scripts/combinar_
 MOD = runpy.run_path(str(SCRIPT))
 
 
-def recortes(path: Path, keys: list[str]) -> dict:
+def recortes(path: Path, keys: list[str]) -> dict[str, Any]:
     frame = pl.DataFrame(
         {"breakdown_key": keys, "breakdown_label": [k.upper() for k in keys]},
     )
@@ -29,7 +30,7 @@ def args(tmp_path: Path, combinado: bool) -> argparse.Namespace:
 
 
 @pytest.fixture
-def lados(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, dict]:
+def lados(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], dict[str, Any]]:
     contrato = argparse.Namespace(key=("breakdown_key",))
     monkeypatch.setitem(MOD["combine_breakdown"].__globals__, "contract", lambda _n: contrato)
     cur = recortes(tmp_path / "cur", ["total", "t19c2:4"])
@@ -37,12 +38,16 @@ def lados(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, dict]:
     return cur, ond
 
 
-def test_curado_com_chave_nativa_e_recusado(tmp_path: Path, lados: tuple[dict, dict]) -> None:
+def test_curado_com_chave_nativa_e_recusado(
+    tmp_path: Path, lados: tuple[dict[str, Any], dict[str, Any]]
+) -> None:
     with pytest.raises(MOD["MergeError"], match="espaço nativo"):
         MOD["combine_breakdown"](*lados, args(tmp_path, False), tmp_path)
 
 
-def test_base_combinada_aceita_recortes_nativos(tmp_path: Path, lados: tuple[dict, dict]) -> None:
+def test_base_combinada_aceita_recortes_nativos(
+    tmp_path: Path, lados: tuple[dict[str, Any], dict[str, Any]]
+) -> None:
     out = MOD["combine_breakdown"](*lados, args(tmp_path, True), tmp_path)
     assert (out["rows"], out["rows_onda_novas"], out["chaves_comuns"]) == (3, 1, 1)
     assert out["files"][-1]["file"] == "part-onda-00000.parquet"
@@ -50,7 +55,7 @@ def test_base_combinada_aceita_recortes_nativos(tmp_path: Path, lados: tuple[dic
     assert saida["breakdown_key"].to_list() == ["t19c2:4", "t27c1:1", "total"]
 
 
-def nos(path: Path, linhas: list[tuple[str, str | None, str, int, int]]) -> dict:
+def nos(path: Path, linhas: list[tuple[str, str | None, str, int, int]]) -> dict[str, Any]:
     frame = pl.DataFrame(
         {
             "node_key": [k for k, *_ in linhas],
