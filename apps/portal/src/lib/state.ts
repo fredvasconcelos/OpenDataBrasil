@@ -206,7 +206,9 @@ export function normalizeCategories(kpi: Kpi | null, dims: readonly string[], ke
 }
 
 export function readState(params: URLSearchParams, nav: Navigation | PortalIndex, current?: Kpi | null): DashboardState {
-  const id = resolveKpiId(params, nav);
+  // Aliases e universos fora da L1 já foram resolvidos pela API. Usar essa ficha antes
+  // de montar consultas evita herdar o nível do primeiro KPI do índice (422, 10/12).
+  const id = resolveKpiId(params, nav, knownKpiIds(current));
   const entry = allKpis<Kpi | KpiIndex>(nav).find((k) => k.kpi_id === id);
   const kpi = current?.kpi_id === id ? current : entry && "levels" in entry ? entry : null;
   const state = readBase(params, nav, kpi, id);

@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Abertura de links e universos — em teste local
+
+- Links antigos de famílias e opções fora do catálogo usam os níveis e períodos da própria ficha desde a abertura.
+- Indicadores que publicam somente Brasil deixam de receber consultas iniciais indevidas por região.
+
 ## 10/12/2026 — Novos assuntos no catálogo — em teste local
 
 - Áreas urbanizadas e desmatamento passam a integrar Meio ambiente.
