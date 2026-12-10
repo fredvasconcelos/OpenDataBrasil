@@ -23,6 +23,41 @@ MAX_DECIMALS = 13
 HTTP_OK = 200
 MIN_PAYLOAD_ITEMS = 2
 
+CategoryUnit = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+def category_unit_contracts(
+    descriptor: Mapping[str, Any], classifications: tuple[str, ...]
+) -> tuple[CategoryUnit, ...]:
+    """Lê unidades por produto do descritor; Total sem unidade exige não aplicável."""
+    if not classifications:
+        return ()
+    classes = {str(c["Id"]): c for c in descriptor["Classificacoes"]}
+    if len(classifications) != len(set(classifications)) or set(classifications) - classes.keys():
+        raise ValueError("Classificação de unidade ausente ou repetida")
+    result: list[CategoryUnit] = []
+    for cid in classifications:
+        cl = classes[cid]
+        if not cl.get("CategoriasTemUnidadeMedida"):
+            raise ValueError(f"c{cid}: fonte não declara unidades por categoria")
+        units = []
+        for cat in cl["Categorias"]:
+            unit = str(cat.get("UnidadeMedida") or "")
+            if not unit and cat["Nome"] != "Total":
+                raise ValueError(f"c{cid}: categoria sem unidade física publicada")
+            units.append((str(cat["Id"]), unit or "Não se aplica"))
+        if not units or len({c for c, _ in units}) != len(units):
+            raise ValueError(f"c{cid}: categorias de unidade vazias ou repetidas")
+        variables = [
+            str(v["Id"])
+            for v in descriptor["Variaveis"]
+            if v["UnidadeMedida"] == f"Vide categorias da classificação '{cl['Nome']}'"
+        ]
+        if not variables:
+            raise ValueError(f"c{cid}: nenhuma variável remete às unidades da classificação")
+        result.extend((v, cid, tuple(units)) for v in variables)
+    return tuple(result)
+
 
 def availability_covers(value: Any, period_type: str, periods: list[str]) -> bool:
     """Confere intervalos oficiais inclusivos; formatos desconhecidos ficam bloqueados."""
@@ -97,11 +132,16 @@ class SidraPartition:
     variables: tuple[tuple[str, str], ...]
     classifications: tuple[tuple[str, str, tuple[str, ...]], ...]
     descriptor_sha256: str
+    category_units: tuple[CategoryUnit, ...] = ()
 
     @property
     def key(self) -> str:
         """Identificador local inclui todos os parâmetros e o descritor."""
-        return fingerprint(asdict(self))
+        data = asdict(self)
+        # Os checkpoints anteriores continuam válidos quando não há contrato novo.
+        if not self.category_units:
+            data.pop("category_units")
+        return fingerprint(data)
 
     @property
     def url(self) -> str:
@@ -269,13 +309,28 @@ def validate_partition(  # noqa: PLR0912 - recusas independentes por coordenada
     if {k for k in header if k.startswith("D") and k.endswith("C")} != expected_dims:
         raise ValueError("Quantidade de dimensões diferente do contrato")
     units = dict(part.variables)
+    category_units: dict[str, tuple[str, dict[str, str]]] = {}
+    for variable, cid, declared in part.category_units:
+        positions = [f"D{n}C" for n, (c, _, _) in enumerate(part.classifications, 4) if c == cid]
+        if variable in category_units or len(positions) != 1:
+            raise ValueError("Contrato de unidade por categoria ambíguo")
+        category_units[variable] = (positions[0], dict(declared))
     levels = dict(part.levels)
     territories: dict[str, set[str]] = {lv: set() for lv in levels}
     keys: set[tuple[str, ...]] = set()
     for row in rows:
         if row.get("NC") not in levels or row.get("D3C") not in part.period.split(","):
             raise ValueError("Nível ou período fora da partição")
-        if row.get("D2C") not in units or row.get("MN") != units[row["D2C"]]:
+        variable = row.get("D2C")
+        if variable not in units:
+            raise ValueError("Variável ou unidade diferente da fonte contratada")
+        expected_unit = units[variable]
+        if variable in category_units:
+            dimension, published_units = category_units[variable]
+            expected_unit = published_units.get(row.get(dimension, ""), "")
+            if expected_unit == "Não se aplica" and row.get("V") != "..":
+                raise ValueError("Categoria sem unidade física exige valor não aplicável")
+        if not expected_unit or row.get("MN") != expected_unit:
             raise ValueError("Variável ou unidade diferente da fonte contratada")
         if units[row["D2C"]] == "Percentual" and row.get("MC") != "2":
             raise ValueError("Unidade Percentual exige o código oficial 2 do SIDRA")
@@ -416,6 +471,7 @@ def integer_annual_plan(
     variable_calendar: bool = False,
     official_percentages: tuple[str, ...] = (),
     include_basics: bool = True,
+    category_unit_classifications: tuple[str, ...] = (),
 ) -> list[SidraPartition]:
     """Lote inicial restrito: série anual pequena, sem notas/exceções ou geografia histórica.
 
@@ -447,6 +503,7 @@ def integer_annual_plan(
     ):
         raise ValueError("Referência territorial ou exceção exige contrato específico")
     classes = descriptor["Classificacoes"]
+    category_units = category_unit_contracts(descriptor, category_unit_classifications)
     calendar = [
         c for cl in classes for c in cl["Categorias"] if c.get("PeriodoDisponibilidadeExcecao")
     ]
@@ -498,6 +555,7 @@ def integer_annual_plan(
             ),
             tuple((str(cl["Id"]), cl["Nome"], published(cl, p)) for cl in classes),
             checksum,
+            category_units,
         )
         for p in periods
     ]

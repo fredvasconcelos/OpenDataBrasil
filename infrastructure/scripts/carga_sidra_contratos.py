@@ -33,6 +33,7 @@ from odb_ingestion.sidra_batch import (
     availability_covers,
     bound_partitions,
     capture_partition,
+    category_unit_contracts,
     fingerprint,
     group_compatible_periods,
     integer_annual_plan,
@@ -113,16 +114,20 @@ UNIT_BY_CATEGORY = re.compile(r"Vide categorias da classificação '(.+)'")
 
 
 def resolve_category_units(
-    descriptor: dict[str, Any], measures: list[str] | None
+    descriptor: dict[str, Any], measures: list[str] | None, *, varying: bool = False
 ) -> dict[str, Any]:
     """Unidade da variável que remete à classificação de medida (ADR-0053, D-R2 caso 2).
 
     Em "Tipos de índice", a unidade está em cada categoria ("Vide categorias da
     classificação ..."). Com as categorias contratadas todas na mesma unidade, ela vale
     para a variável; unidades diferentes recusam (restringir as categorias). Nada é
-    convertido.
+    convertido. Com ``varying``, o contrato explícito separa um indicador por produto
+    e conserva as unidades distintas; a validação confere cada célula da resposta.
     """
     if not measures:
+        return descriptor
+    if varying:
+        category_unit_contracts(descriptor, tuple(measures))
         return descriptor
     by_name = {
         str(cl["Nome"]): cl for cl in descriptor["Classificacoes"] if str(cl["Id"]) in measures
@@ -479,6 +484,7 @@ def native_catalog(
     restricted: frozenset[str] = frozenset(),
     official_percentages: tuple[str, ...] = (),
     percentages_only: bool = False,
+    category_unit_classifications: tuple[str, ...] = (),
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -490,6 +496,10 @@ def native_catalog(
     # seus fatos e sua linhagem. O indicador conserva tabela e variável originais.
     dataset = "ibge-onda-t" + table + ("-percentuais" if percentages_only else "")
     measure = measure_split(descriptor, measure_classifications)
+    if category_unit_classifications:
+        if set(category_unit_classifications) != set(measure_classifications or []):
+            raise ValueError("Unidade por produto exige um indicador por categoria de medida")
+        category_unit_contracts(descriptor, category_unit_classifications)
     classes = []
     for cl in descriptor["Classificacoes"]:
         if measure is not None and cl["Id"] == measure["Id"]:
@@ -555,11 +565,31 @@ def native_catalog(
     def measure_note(v: dict[str, Any], cat: dict[str, Any] | None) -> list[str]:
         if cat is None or measure is None:
             return []
+        if category_unit_classifications:
+            return [
+                f'Produto "{cat["Nome"]}" (c{measure["Id"]}/{cat["Id"]}), '
+                f"variável de origem {v['Id']}. Unidade literal da fonte por produto; "
+                "sem conversão ou soma entre produtos. Total de quantidade sem unidade "
+                "mantém o estado não aplicável."
+            ]
         return [
             f'Indicador da categoria "{cat["Nome"]}" da classificação "{measure["Nome"]}" '
             f"(c{measure['Id']}), que é tipo de medida: variável de origem {v['Id']}, "
             "sem soma entre as categorias (ADR-0053)."
         ]
+
+    def measure_unit(v: dict[str, Any], cat: dict[str, Any] | None) -> str:
+        unit = str(v["UnidadeMedida"])
+        match = UNIT_BY_CATEGORY.fullmatch(unit)
+        if (
+            category_unit_classifications
+            and cat is not None
+            and measure is not None
+            and match is not None
+            and match[1] == measure["Nome"]
+        ):
+            return str(cat.get("UnidadeMedida") or "Não se aplica")
+        return unit
 
     return SemanticCatalog.model_validate(
         {
@@ -590,7 +620,7 @@ def native_catalog(
                     "variable": str(v["Id"]) + suffix(cat),
                     "fact": fact,
                     "column": "v" + str(v["Id"]) + suffix(cat),
-                    "unit": v["UnidadeMedida"],
+                    "unit": measure_unit(v, cat),
                     "additivity": "additive"
                     if v.get("PermiteSomaUnidadesTerritoriais")
                     else "non_additive",
@@ -1000,8 +1030,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             selected_descriptor = select_categories(
                 selected_descriptor, reviewed.get(tid, {}).get("categories_only")
             )
+            category_unit_classifications = tuple(
+                reviewed.get(tid, {}).get("category_unit_classifications", ())
+            )
             selected_descriptor = resolve_category_units(
-                selected_descriptor, reviewed.get(tid, {}).get("measure_classifications")
+                selected_descriptor,
+                reviewed.get(tid, {}).get("measure_classifications"),
+                varying=bool(category_unit_classifications),
             )
             discontinued = reviewed.get(tid, {}).get("discontinued")
             period_units = reviewed.get(tid, {}).get("period_units")
@@ -1030,6 +1065,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 variable_calendar=variable_calendar,
                 official_percentages=official_percentages,
                 include_basics=not percentages_only,
+                category_unit_classifications=category_unit_classifications,
             )
             catalog = native_catalog(
                 selected_descriptor,
@@ -1040,6 +1076,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 restricted=frozenset(reviewed.get(tid, {}).get("categories_only") or {}),
                 official_percentages=official_percentages,
                 percentages_only=percentages_only,
+                category_unit_classifications=category_unit_classifications,
             )
             catalog = categorical_catalog(
                 catalog, reviewed.get(tid, {}).get("categorical_values", {})

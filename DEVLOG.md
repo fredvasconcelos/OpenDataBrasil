@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Unidades por produto — em desenvolvimento
+
+- Produtos agrícolas e florestais podem manter suas unidades oficiais em medidas separadas.
+- Totais que a fonte marca como não aplicáveis continuam sem valor numérico.
+- Valores, sigilo e origem são preservados na integração das novas tabelas.
+
 ## 10/12/2026 — Abertura de links e universos — em teste local
 
 - Links antigos de famílias e opções fora do catálogo usam os níveis e períodos da própria ficha desde a abertura.
