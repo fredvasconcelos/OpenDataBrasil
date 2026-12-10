@@ -22,6 +22,7 @@ assuntos = [
   "Língua falada",
   "Migração",
   "Migração e deslocamento",
+  "Deslocamento",  # Censo: mobilidade para escola/trabalho; descritores 3596–3605 (10/12).
   "Mortalidade",
   "Nupcialidade",
   "Nupcialidade e fecundidade",
@@ -99,6 +100,7 @@ id = "trabalho"
 label = "Trabalho e rendimento"
 assuntos = [
   "Características adicionais do mercado de trabalho",
+  "Atividade",  # Censos: condição de atividade, ocupação e rendimento (10/12).
   "Erradicação da pobreza",
   "Igualdade de gênero",
   "Igualdade Étnico-Racial",
@@ -325,6 +327,8 @@ assuntos = [
   "Comitês de Bacias Hidrográficas",
   "Desenvolvimento sustentável",
   "Desertificação e arenização",
+  "Desmatamento do Cerrado",  # Descritor 603 (10/12).
+  "Desmatamento nos Biomas",  # Descritores 3913–3917 e 5613 (10/12).
   "Emissões de origem antrópica dos gases associados ao efeito estufa",
   "Espécies extintas e ameaçadas de extinção",
   "Espécies invasoras",
@@ -365,3 +369,6 @@ assunto = "Geral"
 "Projeção da População" = "populacao"  # 08/12 (ADR-0053)
 "Contas Nacionais Anuais" = "contas"
 "Contribuição dos Polinizadores para as Produções Agrícola e Extrativista do Brasil" = "agro"
+
+# Cartografia da cobertura física urbana, em km²; descritor 8418 (10/12).
+"Áreas Urbanizadas do Brasil" = "meio_ambiente"

@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Novos assuntos no catálogo — em teste local
+
+- Áreas urbanizadas e desmatamento passam a integrar Meio ambiente.
+- Novas tabelas dos censos ficam em Trabalho e rendimento ou População e demografia, conforme o assunto publicado.
+- Percentuais oficiais se distinguem no nome da medida; unidades permanecem fora dos qualificadores.
+
 ## 10/12/2026 — Respostas textuais com códigos rastreáveis — em desenvolvimento
 
 - Respostas Sim/Não e outras categorias podem receber códigos estáveis com o texto original preservado.

@@ -90,6 +90,22 @@ def native_table(kpi_id: str) -> str | None:
     return m.group(1) if m else None
 
 
+def native_measure_label(kpi: dict[str, Any], indicator: dict[str, Any]) -> str:
+    """Distingue a derivada oficial no objetivo; unidade não vira qualificador.
+
+    Só a combinação validada da D-5 (% e nota do contrato explícito) recebe o prefixo.
+    O nome da variável de origem permanece na Gold e na ficha de proveniência.
+    """
+    label = str(kpi["label"])
+    official = indicator.get("unit") == "%" and any(
+        c.startswith("Percentual oficial publicado pelo SIDRA (D-5);")
+        for c in indicator.get("caveats", [])
+    )
+    if official and not re.match(r"^Percentual\b", label, re.I):
+        return "Percentual oficial: " + label
+    return label
+
+
 def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatório
     p = argparse.ArgumentParser()
     p.add_argument("--curado", required=True)
@@ -106,6 +122,8 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     superseded = load_superseded(args.substituidas)
     cur = load_portal(args.curado, "demografia").model_dump(mode="json")
     ond = json.loads(Path(args.onda).read_text())
+    semantic = json.loads(Path(args.semantica).read_text())
+    indicators = {i["id"]: i for i in semantic["indicators"]}
     with open(args.pares, newline="") as f:
         pairs = list(csv.DictReader(f))
     alias: dict[str, str] = {}
@@ -158,6 +176,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     if unused:
         raise SystemExit(f"série sem tema nativo: {sorted(unused)}")
     themes = []
+    report["percentuais_com_rotulo_explicito"] = []
     for theme in ond["themes"]:
         subs = []
         for sub in theme["subthemes"]:
@@ -175,7 +194,10 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
                     continue
                 if k["id"] in cur_kpis:
                     raise SystemExit(f"KPI nos dois lados sem par registrado: {k['id']}")
-                kpis.append({**k, "category_shares": False})
+                label = native_measure_label(k, indicators.get(k["indicator"], {}))
+                if label != k["label"]:
+                    report["percentuais_com_rotulo_explicito"].append(k["id"])
+                kpis.append({**k, "label": label, "category_shares": False})
             if not kpis:
                 report["subtemas_sem_kpi"] += 1
                 continue
@@ -206,7 +228,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
     # portal (a navegação com panorama segue a taxonomia dele, ADR-0010).
     research = {
         i["id"]: (i["path"][1] if len(i["path"]) > 1 else i["path"][0])
-        for i in json.loads(Path(args.semantica).read_text())["indicators"]
+        for i in semantic["indicators"]
     }
     pan = pan_cur
     for theme in themes:

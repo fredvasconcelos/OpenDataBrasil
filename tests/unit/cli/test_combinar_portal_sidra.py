@@ -84,3 +84,20 @@ def test_tabela_do_kpi_nativo() -> None:
     assert MODULE.native_table("populacao_estimada") is None
     assert MODULE.native_table("sidra_t9395_v151_x") is None
     assert MODULE.native_table("sidra_t8688_v11623_m56726") == "8688"  # medida por categoria
+
+
+def test_percentual_oficial_tem_objetivo_explicito_sem_reescrever_origem() -> None:
+    kpi = {"label": "População residente"}
+    indicator = {
+        "unit": "%",
+        "name": "População residente",
+        "caveats": ["Percentual oficial publicado pelo SIDRA (D-5); valor e denominador da fonte."],
+    }
+    assert MODULE.native_measure_label(kpi, indicator) == "Percentual oficial: População residente"
+    assert indicator["name"] == "População residente"
+    assert kpi["label"] == "População residente"
+    assert MODULE.native_measure_label(kpi, {"unit": "%"}) == "População residente"
+    assert (
+        MODULE.native_measure_label({"label": "Percentual de pessoas"}, indicator)
+        == "Percentual de pessoas"
+    )

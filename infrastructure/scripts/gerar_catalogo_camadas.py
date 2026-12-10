@@ -384,7 +384,8 @@ def qualifiers(
     trecho é nome de variável) junto com os recortes completos ("por …", com todas as
     classificações da tabela; revisão do mantenedor de 08/12), cada um só quando varia;
     edição (sufixo do título),
-    periodicidade, unidade e, por último, "tabela N". O ano nunca é qualificador
+    periodicidade e, por último, "tabela N". Unidade não qualifica (08/12).
+    O ano nunca é qualificador
     sozinho: se só os anos distinguem, o membro leva "tabela N" com os anos e entra em
     ``flags`` como candidato a série única (ADR-0052); sem nenhuma diferença, como irmãs
     idênticas (famílias da ADR-0046). Cada critério é calculado só entre os membros ainda
@@ -436,7 +437,6 @@ def qualifiers(
         universe_and_cuts,
         lambda ix: [split[i][2] for i in ix],
         lambda ix: [_periodicity(members[i]["periods"]) for i in ix],
-        lambda ix: [members[i]["unit"] or "" for i in ix],
     ]
     parts: list[list[str]] = [[] for _ in members]
 

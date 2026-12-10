@@ -598,3 +598,18 @@ def test_rotulos_agrupam_so_os_temas_nativos() -> None:
     )
     assert subs[0]["kpis"][0]["label"] == "Número de informantes"
     assert (report["grupos"], report["sozinhos"]) == (1, 1)
+
+
+def test_unidade_nunca_e_usada_como_qualificador_residual() -> None:
+    first = {
+        "title": "População",
+        "table": "10",
+        "survey": "Censo",
+        "periods": ["2022"],
+        "unit": "Pessoas",
+        "dims": [],
+    }
+    second = {**first, "table": "20", "unit": "Mil pessoas"}
+    qualifiers = MODULE.qualifiers([first, second], "População")
+    assert qualifiers == ["tabela 10", "tabela 20"]
+    assert all("pessoas" not in q.casefold() for q in qualifiers)
