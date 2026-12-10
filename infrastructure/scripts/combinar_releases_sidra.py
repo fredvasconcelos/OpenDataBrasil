@@ -47,6 +47,8 @@ import pyarrow.parquet as pq
 
 from odb_modeling import contracts
 from odb_processing.quality import check_contract, check_required, check_unique
+from odb_semantics import SemanticCatalog
+from odb_semantics.capture_notes import merge_scope_notes
 
 SHARED = (
     "indicator_observation",
@@ -71,6 +73,19 @@ class MergeError(RuntimeError):
 def require(cond: bool, msg: str) -> None:
     if not cond:
         raise MergeError(msg)
+
+
+def require_disjoint(
+    base: pl.LazyFrame, additional: pl.LazyFrame, keys: list[str], label: str
+) -> None:
+    """Recusa qualquer coordenada repetida, inclusive com o mesmo valor."""
+    common = (
+        base.select(keys)
+        .join(additional.select(keys), on=keys, how="semi")
+        .head(1)
+        .collect(engine="streaming")
+    )
+    require(common.is_empty(), f"{label}: coordenadas já presentes; não sobrescrever a base")
 
 
 def sha256(path: Path) -> str:
@@ -153,10 +168,29 @@ def combine_observation(cur: dict, ond: dict, args: argparse.Namespace, evid: Pa
     ca = sa.group_by("dataset_id").agg(pl.len().alias("n")).collect(engine="streaming")
     cb = sb.group_by("dataset_id").agg(pl.len().alias("n")).collect(engine="streaming")
     common = set(ca["dataset_id"]) & set(cb["dataset_id"])
-    require(not common, f"Datasets nos dois lados: {sorted(common)[:5]}")
+    append = getattr(args, "append_coordinates", False)
+    require(append or not common, f"Datasets nos dois lados: {sorted(common)[:5]}")
     ia = set(sa.select("indicator_id").unique().collect(engine="streaming")["indicator_id"])
     ib = set(sb.select("indicator_id").unique().collect(engine="streaming")["indicator_id"])
-    require(not ia & ib, "Indicadores nos dois lados")
+    require(append or not ia & ib, "Indicadores nos dois lados")
+    shared_ids = sorted(ia & ib)
+    if shared_ids:
+        maps = [
+            source.filter(pl.col("indicator_id").is_in(shared_ids))
+            .select("indicator_id", "dataset_id")
+            .unique()
+            .sort("indicator_id", "dataset_id")
+            .collect(engine="streaming")
+            for source in (sa, sb)
+        ]
+        require(maps[0].equals(maps[1]), "Indicador com dataset diferente no acréscimo")
+        datasets = maps[0]["dataset_id"].unique().to_list()
+        require_disjoint(
+            sa.filter(pl.col("dataset_id").is_in(datasets)),
+            sb.filter(pl.col("dataset_id").is_in(datasets)),
+            list(contract(name).key),
+            name,
+        )
     dst = Path(args.saida) / name
     # Os dois escritores gravaram strings Arrow diferentes; vale o schema físico da onda.
     target = pq.read_schema(b.file_uris()[0]).remove_metadata()
@@ -172,7 +206,7 @@ def combine_observation(cur: dict, ond: dict, args: argparse.Namespace, evid: Pa
     )
     out = pl.scan_delta(str(dst), version=0)
     co = out.group_by("dataset_id").agg(pl.len().alias("n")).collect(engine="streaming")
-    expected = pl.concat([ca, cb]).sort("dataset_id")
+    expected = pl.concat([ca, cb]).group_by("dataset_id").agg(pl.col("n").sum()).sort("dataset_id")
     require(co.sort("dataset_id").equals(expected), "Contagem por dataset diverge")
     return {
         "files": files,
@@ -181,7 +215,44 @@ def combine_observation(cur: dict, ond: dict, args: argparse.Namespace, evid: Pa
         "rows_onda": int(cb["n"].sum()),
         "datasets": co.height,
         "indicators": len(ia | ib),
+        "indicadores_comuns": len(ia & ib),
+        "coordenadas_disjuntas": True,
     }
+
+
+def combine_indicator_metadata(base: pl.DataFrame, additional: pl.DataFrame) -> pl.DataFrame:
+    """Amplia só cobertura e contagem; nomes, unidades e métodos devem coincidir."""
+    key = "indicator_id"
+    both = base.join(additional, on=key, how="inner", suffix="_o")
+    mutable = {"available_levels", "periods", "observation_count", "caveats"}
+    fixed = [c for c in base.columns if c != key and c not in mutable]
+    require(
+        both.filter(
+            pl.any_horizontal([~pl.col(c).eq_missing(pl.col(c + "_o")) for c in fixed])
+        ).is_empty(),
+        "dim_indicator: identidade, unidade ou método divergente no acréscimo",
+    )
+    rank = {"brasil": 0, "regiao": 1, "uf": 2, "municipio": 3}
+    updated = []
+    for row in both.iter_rows(named=True):
+        levels = set(row["available_levels"]) | set(row["available_levels_o"])
+        require(levels <= rank.keys(), "dim_indicator: nível fora do contrato de acréscimo")
+        record = {c: row[c] for c in base.columns}
+        record.update(
+            available_levels=sorted(levels, key=rank.__getitem__),
+            periods=sorted(set(row["periods"]) | set(row["periods_o"])),
+            observation_count=row["observation_count"] + row["observation_count_o"],
+            caveats=merge_scope_notes(row["caveats"], row["caveats_o"]),
+        )
+        updated.append(record)
+    keys = both.select(key)
+    return pl.concat(
+        [
+            base.join(keys, on=key, how="anti"),
+            pl.DataFrame(updated, schema=base.schema),
+            additional.join(base.select(key), on=key, how="anti"),
+        ]
+    )
 
 
 def combine_breakdown_on_base(cur: dict, ond: dict, args: argparse.Namespace) -> dict:
@@ -286,6 +357,14 @@ def combine_small(
     a = pl.read_delta(local(cur[name]["uri"]), version=cur[name]["version"])
     b = pl.read_delta(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
     require(a.schema == b.schema, f"{name}: schema diferente")
+    if name == "dim_indicator" and getattr(args, "append_coordinates", False):
+        combined = combine_indicator_metadata(a, b)
+        return combined, {
+            "curado": a.height,
+            "onda": b.height,
+            "comuns": a.join(b.select(key), on=key, how="semi").height,
+            "combinado": combined.height,
+        }
     both = a.join(b, on=key, how="inner", suffix="_o")
     cols = [c for c in a.columns if c not in key]
     diff = (
@@ -354,11 +433,13 @@ def combine_small(
     return out, info
 
 
-def promote_facts(ond: dict, args: argparse.Namespace, evid: Path) -> list[dict]:
+def promote_facts(
+    ond: dict, args: argparse.Namespace, evid: Path, excluded: set[str] | None = None
+) -> list[dict]:
     out = []
     nativo = Path(args.nativo)
     nativo.mkdir(parents=True, exist_ok=True)
-    facts = sorted(t for t in ond if t.startswith("fact_onda_t"))
+    facts = sorted(t for t in ond if t.startswith("fact_onda_t") and t not in (excluded or set()))
     for i, name in enumerate(facts):
         src = Path(local(ond[name]["uri"], args.onda_raiz))
         dst = nativo / name
@@ -393,6 +474,60 @@ def promote_facts(ond: dict, args: argparse.Namespace, evid: Path) -> list[dict]
     return out
 
 
+def combine_fact(
+    name: str,
+    cur: dict,
+    ond: dict,
+    args: argparse.Namespace,
+    catalog: SemanticCatalog,
+) -> tuple[dict, dict]:
+    """Acrescenta linhas de fato com mesmo grão e schema, sem coordenadas comuns."""
+    ct = contracts.fact_contract(catalog, catalog.fact(name), flags=False)
+    require(cur[name]["contract"] == ond[name]["contract"] == ct.version, f"{name}: contrato mudou")
+    pa_base = local(cur[name]["uri"])
+    pa_additional = local(ond[name]["uri"], args.onda_raiz)
+    base = pl.scan_delta(pa_base, version=cur[name]["version"])
+    additional = pl.scan_delta(pa_additional, version=ond[name]["version"])
+    for frame in (base, additional):
+        empty = frame.head(0).collect()
+        result = check_contract(empty, ct)
+        require(result.status.value == "pass", f"{name}: schema incompatível: {result}")
+    require_disjoint(base, additional, list(ct.key), name)
+    a = dl.DeltaTable(pa_base, version=cur[name]["version"])
+    b = dl.DeltaTable(pa_additional, version=ond[name]["version"])
+    require(
+        a.protocol().min_reader_version == b.protocol().min_reader_version == 1,
+        f"{name}: protocolo Delta fora do contrato",
+    )
+    require(
+        a.metadata().partition_columns == b.metadata().partition_columns == [],
+        f"{name}: partição física fora do contrato",
+    )
+    dst = Path(args.saida) / name
+    schema = pq.read_schema(b.file_uris()[0].removeprefix("file://")).remove_metadata()
+    files = copy_files(b, pa_additional, dst) + copy_files(a, pa_base, dst, cast_to=schema)
+    dl.convert_to_deltalake(str(dst), collect_stats=True)
+    counts = [f.select(pl.len()).collect(engine="streaming").item() for f in (base, additional)]
+    rows = pl.scan_delta(str(dst), version=0).select(pl.len()).collect(engine="streaming").item()
+    require(rows == sum(counts), f"{name}: linhas perdidas no acréscimo")
+    info = {
+        "rows": rows,
+        "rows_curado": counts[0],
+        "rows_onda": counts[1],
+        "coordenadas_disjuntas": True,
+        "key": list(ct.key),
+        "files": files,
+    }
+    ref = {
+        "table_id": name,
+        "uri": f"file://{args.saida_uri}/{name}",
+        "version": 0,
+        "contract": ct.version,
+        "quality": "passed",
+    }
+    return ref, info
+
+
 def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     p = argparse.ArgumentParser()
     p.add_argument("--curado", required=True)
@@ -403,6 +538,13 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     p.add_argument("--nativo", required=True)
     p.add_argument("--nativo-uri", help="URI publicada dos fatos nativos (padrão: --nativo)")
     p.add_argument("--evidencias", required=True)
+    p.add_argument(
+        "--acrescentar-coordenadas",
+        dest="append_coordinates",
+        action="store_true",
+        help="aceita indicadores existentes apenas em coordenadas novas, sem substituir células",
+    )
+    p.add_argument("--semantica-onda", help="catálogo necessário ao acréscimo de fatos existentes")
     p.add_argument(
         "--curado-combinado",
         action="store_true",
@@ -417,13 +559,32 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     require(set(SHARED) <= set(cur) and set(SHARED) <= set(ond), "Tabela compartilhada ausente")
     others_cur = sorted(set(cur) - set(SHARED))
     others_ond = sorted(set(ond) - set(SHARED))
-    require(not set(others_cur) & set(others_ond), "Fato temático nos dois releases")
+    common_facts = set(others_cur) & set(others_ond)
+    require(args.append_coordinates or not common_facts, "Fato temático nos dois releases")
     require(all(t.startswith("fact_onda_t") for t in others_ond), "Tabela nativa inesperada")
+    if args.append_coordinates and not args.curado_combinado:
+        p.error("--acrescentar-coordenadas exige --curado-combinado")
+    if common_facts and not args.semantica_onda:
+        p.error("fatos existentes exigem --semantica-onda")
+    catalog = (
+        SemanticCatalog.model_validate_json(Path(args.semantica_onda).read_text())
+        if args.semantica_onda
+        else None
+    )
+    # Identidade/método são conferidos antes de copiar a observação inteira.
+    indicator_frame = (
+        combine_small("dim_indicator", cur, ond, args) if args.append_coordinates else None
+    )
     out_root = Path(args.saida)
     require(not out_root.exists(), f"Saída já existe: {out_root}")
     out_root.mkdir(parents=True)
     t0 = time.time()
-    report: dict[str, Any] = {"curado": args.curado, "onda": args.onda, "tabelas": {}}
+    report: dict[str, Any] = {
+        "curado": args.curado,
+        "onda": args.onda,
+        "tabelas": {},
+        "acrescimo_coordenadas": args.append_coordinates,
+    }
     report["tabelas"]["indicator_observation"] = combine_observation(cur, ond, args, evid)
     log(
         evid,
@@ -436,7 +597,11 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     for name in SHARED:
         if name in COPIED:
             continue
-        frame, info = combine_small(name, cur, ond, args)
+        frame, info = (
+            indicator_frame
+            if name == "dim_indicator" and indicator_frame is not None
+            else combine_small(name, cur, ond, args)
+        )
         ct = contract(name)
         results = [check_contract(frame, ct), check_required(frame, ct), check_unique(frame, ct)]
         require(all(r.status.value == "pass" for r in results), f"{name}: {results}")
@@ -460,7 +625,13 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
         report["tabelas"][name]["ordem_fisica_igual_ao_contrato"] = list(empty.columns) == list(
             expected
         )
-    facts = promote_facts(ond, args, evid)
+    facts = promote_facts(ond, args, evid, excluded=common_facts)
+    combined_facts = []
+    for name in sorted(common_facts):
+        require(catalog is not None, f"{name}: catálogo do fato não informado")
+        ref, info = combine_fact(name, cur, ond, args, catalog)
+        combined_facts.append(ref)
+        report["tabelas"][name] = info
     log(evid, "fatos_ok", total=len(facts))
     manifest = [
         {
@@ -472,7 +643,8 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
         }
         for name in SHARED
     ]
-    manifest += [cur[name] for name in others_cur]
+    manifest += [cur[name] for name in others_cur if name not in common_facts]
+    manifest += combined_facts
     manifest += [{k: v for k, v in f.items() if k != "tree_sha256"} for f in facts]
     report["fatos_nativos"] = facts
     report["checks"] = checks

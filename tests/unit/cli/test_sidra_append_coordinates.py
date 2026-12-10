@@ -1,0 +1,259 @@
+"""Acréscimos conservam identidades, células e linhagem; sobreposição é recusada."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import runpy
+from pathlib import Path
+from typing import Any
+
+import deltalake as dl
+import polars as pl
+import pytest
+from polars.testing import assert_frame_equal
+
+from odb_modeling import contracts
+from odb_processing.quality import CheckStatus
+from odb_semantics import SemanticCatalog
+from odb_semantics.capture_notes import merge_scope_notes
+
+SCRIPTS = Path(__file__).resolve().parents[3] / "infrastructure/scripts"
+MERGE = runpy.run_path(str(SCRIPTS / "combinar_releases_sidra.py"))
+CAPTURE = runpy.run_path(str(SCRIPTS / "carga_sidra_contratos.py"))
+PREPARE = runpy.run_path(str(SCRIPTS / "registrar_release_combinado.py"))
+CATALOG = runpy.run_path(str(SCRIPTS / "juntar_catalogos_sidra.py"))
+
+
+def descriptor(variable: int = 1) -> dict[str, Any]:
+    return {
+        "Id": 10,
+        "Nome": "Volume",
+        "Pesquisa": "Teste",
+        "TipoPeriodo": "Ano",
+        "Variaveis": [
+            {
+                "Id": variable,
+                "Nome": "Volume",
+                "Tipo": "Básica",
+                "UnidadeMedida": "Hectômetros cúbicos",
+            }
+        ],
+        "Classificacoes": [],
+    }
+
+
+def materialize(
+    folder: Path, level: str, *, variable: int = 1
+) -> tuple[dict[str, Any], SemanticCatalog]:
+    desc = descriptor(variable)
+    data = CAPTURE["native_catalog"](desc).model_dump(mode="json")
+    data["indicators"][0]["caveats"].append(
+        "Escopo nacional nativo: 2020 a 2021, 2 períodos publicados. "
+        "Demais níveis pendentes; sem harmonização territorial."
+        if level == "1"
+        else "Escopo nativo: Grande Região: 5 unidades; 2020 a 2021, 2 períodos publicados. "
+        "Demais níveis pendentes; sem harmonização territorial."
+    )
+    catalog = SemanticCatalog.model_validate(data)
+    header = {
+        "NC": "Nível Territorial (Código)",
+        "NN": "Nível Territorial",
+        "MC": "Unidade de Medida (Código)",
+        "MN": "Unidade de Medida",
+        "V": "Valor",
+        "D1C": "Território (Código)",
+        "D1N": "Território",
+        "D2C": "Variável (Código)",
+        "D2N": "Variável",
+        "D3C": "Ano (Código)",
+        "D3N": "Ano",
+    }
+    rows = [
+        {
+            "NC": level,
+            "NN": "Brasil" if level == "1" else "Grande Região",
+            "MC": "1",
+            "MN": "Hectômetros cúbicos",
+            "V": value,
+            "D1C": "1",
+            "D1N": "Brasil" if level == "1" else "Norte",
+            "D2C": str(variable),
+            "D2N": "Volume",
+            "D3C": period,
+            "D3N": period,
+        }
+        for period, value in [("2020", "0.0000000000001"), ("2021", "X" if level == "1" else "-")]
+    ]
+    raw = json.dumps([header, *rows]).encode()
+    source = folder / "values.json"
+    folder.mkdir()
+    source.write_bytes(raw)
+    result = CAPTURE["materialize"](
+        desc,
+        catalog,
+        [
+            {
+                "raw_path": str(source),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "url": f"https://apisidra.ibge.gov.br/values/t/10/n{level}/all/v/{variable}",
+                "retrieved_at": "2026-12-10T00:00:00+00:00",
+            }
+        ],
+        folder / "candidate",
+    )
+    return {
+        name: {
+            "uri": ref["uri"],
+            "version": ref["delta_version"],
+            "contract": ref["contract_version"],
+            "quality": "passed",
+        }
+        for name, ref in result["versions"].items()
+        if ref["layer"] == "gold"
+    }, catalog
+
+
+def options(tmp_path: Path, append: bool = True) -> argparse.Namespace:
+    return argparse.Namespace(
+        saida=str(tmp_path / "combined"),
+        saida_uri=str(tmp_path / "combined"),
+        onda_raiz=None,
+        append_coordinates=append,
+        curado_combinado=True,
+    )
+
+
+def read(refs: dict[str, Any], name: str) -> pl.DataFrame:
+    return pl.read_delta(refs[name]["uri"], version=refs[name]["version"])
+
+
+def test_une_coordenadas_novas_preservando_todas_as_colunas_e_versoes(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1")
+    extra, catalog = materialize(tmp_path / "extra", "2")
+    args = options(tmp_path)
+    report = MERGE["combine_observation"](base, extra, args, tmp_path)
+    assert (
+        report["rows"],
+        report["datasets"],
+        report["indicators"],
+        report["indicadores_comuns"],
+    ) == (4, 1, 1, 1)
+    original = read(base, "indicator_observation")
+    additional = read(extra, "indicator_observation")
+    actual = pl.read_delta(Path(args.saida) / "indicator_observation").select(original.columns)
+    keys = list(contracts.INDICATOR_OBSERVATION.key)
+    assert_frame_equal(actual.sort(keys), pl.concat([original, additional]).sort(keys))
+    ref, info = MERGE["combine_fact"]("fact_onda_t10", base, extra, args, catalog)
+    assert info["rows"] == 4
+    assert info["coordenadas_disjuntas"]
+    fact_base = read(base, "fact_onda_t10")
+    fact_extra = read(extra, "fact_onda_t10")
+    fact = pl.read_delta(ref["uri"]).select(fact_base.columns)
+    fact_keys = ["geography_key", "period"]
+    assert_frame_equal(fact.sort(fact_keys), pl.concat([fact_base, fact_extra]).sort(fact_keys))
+    assert_frame_equal(read(base, "indicator_observation"), original)
+    assert dl.DeltaTable(base["indicator_observation"]["uri"]).version() == 0
+    ct = contracts.fact_contract(catalog, catalog.facts[0], flags=False)
+    assert all(
+        r.status is CheckStatus.PASS
+        for r in PREPARE["table_checks"](
+            "fact_onda_t10", ref["uri"], native_contract=ct, coordinates_disjoint=True
+        )
+    )
+
+
+def test_modo_antigo_continua_recusando_dataset_repetido(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1")
+    extra, _ = materialize(tmp_path / "extra", "2")
+    with pytest.raises(MERGE["MergeError"], match="Datasets nos dois lados"):
+        MERGE["combine_observation"](base, extra, options(tmp_path, False), tmp_path)
+    assert not (tmp_path / "combined").exists()
+
+
+def test_recusa_mesma_coordenada_mesmo_quando_valor_e_igual(tmp_path: Path) -> None:
+    base, catalog = materialize(tmp_path / "base", "1")
+    with pytest.raises(MERGE["MergeError"], match="coordenadas já presentes"):
+        MERGE["combine_observation"](base, base, options(tmp_path), tmp_path)
+    with pytest.raises(MERGE["MergeError"], match="coordenadas já presentes"):
+        MERGE["combine_fact"]("fact_onda_t10", base, base, options(tmp_path), catalog)
+    assert not (tmp_path / "combined").exists()
+
+
+def test_recusa_troca_do_dataset_de_indicador_existente(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1")
+    extra, _ = materialize(tmp_path / "extra", "2")
+    target = tmp_path / "other-dataset"
+    read(extra, "indicator_observation").with_columns(
+        pl.lit("outro").alias("dataset_id")
+    ).write_delta(str(target), delta_write_options={"partition_by": ["dataset_id"]})
+    extra["indicator_observation"]["uri"] = target.as_uri()
+    with pytest.raises(MERGE["MergeError"], match="dataset diferente"):
+        MERGE["combine_observation"](base, extra, options(tmp_path), tmp_path)
+
+
+def test_fato_com_medidas_diferentes_nao_ganha_schema_por_inferencia(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1")
+    extra, catalog = materialize(tmp_path / "extra", "2", variable=2)
+    with pytest.raises(MERGE["MergeError"], match="schema incompatível"):
+        MERGE["combine_fact"]("fact_onda_t10", base, extra, options(tmp_path), catalog)
+
+
+def test_cobertura_cresce_sem_mudar_identidade_notas_ou_unidade(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1")
+    extra, _ = materialize(tmp_path / "extra", "2")
+    a, b = read(base, "dim_indicator"), read(extra, "dim_indicator")
+    out = MERGE["combine_indicator_metadata"](a, b).row(0, named=True)
+    assert out["available_levels"] == ["brasil", "regiao"]
+    assert out["observation_count"] == 4
+    assert out["periods"] == ["2020", "2021"]
+    assert out["unit"] == "Hectômetros cúbicos"
+    assert all("Demais níveis pendentes" not in c for c in out["caveats"])
+    assert sum(c.startswith("Recorte publicado") for c in out["caveats"]) == 2
+    with pytest.raises(MERGE["MergeError"], match="unidade ou método"):
+        MERGE["combine_indicator_metadata"](a, b.with_columns(pl.lit("Litros").alias("unit")))
+    with pytest.raises(ValueError, match="Notas metodológicas"):
+        MERGE["combine_indicator_metadata"](
+            a,
+            b.with_columns(pl.concat_list("caveats", pl.lit("Nova metodologia")).alias("caveats")),
+        )
+
+
+def test_catalogo_so_concilia_escopos_com_opcao_explicita() -> None:
+    base = CAPTURE["native_catalog"](descriptor()).model_dump(mode="json")
+    extra = copy.deepcopy(base)
+    base["indicators"][0]["caveats"].append(
+        "Escopo nacional nativo: 2020. Demais níveis pendentes; sem harmonização."
+    )
+    extra["indicators"][0]["caveats"].append(
+        "Escopo nativo: Grande Região; 2020. Demais níveis pendentes; sem harmonização."
+    )
+    with pytest.raises(ValueError, match="contrato divergente"):
+        CATALOG["merge_semantics"](base, extra)
+    result = CATALOG["merge_semantics"](base, extra, append_coordinates=True)
+    assert len(result["indicators"]) == 1
+    assert result["indicators"][0]["caveats"] == merge_scope_notes(
+        base["indicators"][0]["caveats"], extra["indicators"][0]["caveats"]
+    )
+
+
+def test_registro_recusa_acrescimo_sem_prova_e_nao_revalida_fato_herdado() -> None:
+    with pytest.raises(SystemExit, match="sem prova"):
+        PREPARE["combined_table_checks"](
+            [], {"acrescimo_coordenadas": True, "tabelas": {"indicator_observation": {}}}, None
+        )
+    assert (
+        PREPARE["combined_table_checks"](
+            [
+                {
+                    "table_id": "fact_onda_t10",
+                    "uri": "file:///lakehouse/gold/combinado/anterior/fact_onda_t10",
+                }
+            ],
+            {"tabelas": {}},
+            None,
+        )
+        == []
+    )

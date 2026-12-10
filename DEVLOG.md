@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 10/12/2026 — Ampliação dos recortes existentes — em desenvolvimento
+
+- Tabelas já presentes podem receber novos recortes territoriais e períodos oficiais, com a mesma identificação.
+- A integração preserva valores, precisão, sigilo e origem das células anteriores.
+- Coordenadas repetidas ou mudanças de unidade e método interrompem a integração para revisão.
+
 ## 10/12/2026 — Inovação e população quilombola no catálogo — em teste local
 
 - A Pesquisa de Inovação fica em Empresas e organizações, junto das informações de P&D.

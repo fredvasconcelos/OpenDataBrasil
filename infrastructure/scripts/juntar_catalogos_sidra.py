@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from odb_semantics import SemanticCatalog
+from odb_semantics.capture_notes import merge_scope_notes
 from odb_semantics.portal import PortalConfig
 
 
@@ -23,6 +24,7 @@ def merge_records(
     *,
     context: str,
     dataset_union: bool = False,
+    scope_union: bool = False,
 ) -> list[dict[str, Any]]:
     """Preserva a ordem e recusa um identificador comum com contrato diferente."""
     out = copy.deepcopy(base)
@@ -43,12 +45,20 @@ def merge_records(
             if a != b:
                 raise ValueError(f"{context}.{key}: contrato de classificação divergente")
             previous["datasets"] = list(dict.fromkeys([*previous["datasets"], *row["datasets"]]))
+        elif scope_union:
+            a = {k: v for k, v in previous.items() if k != "caveats"}
+            b = {k: v for k, v in row.items() if k != "caveats"}
+            if a != b:
+                raise ValueError(f"{context}.{key}: contrato divergente no acréscimo")
+            previous["caveats"] = merge_scope_notes(previous["caveats"], row["caveats"])
         elif previous != row:
             raise ValueError(f"{context}.{key}: contrato divergente")
     return out
 
 
-def merge_semantics(base: dict[str, Any], additional: dict[str, Any]) -> dict[str, Any]:
+def merge_semantics(
+    base: dict[str, Any], additional: dict[str, Any], *, append_coordinates: bool = False
+) -> dict[str, Any]:
     """Une configurações semânticas; apenas datasets de classificações podem crescer."""
     out = copy.deepcopy(base)
     lists = {
@@ -64,7 +74,11 @@ def merge_semantics(base: dict[str, Any], additional: dict[str, Any]) -> dict[st
     for key, value in base.items():
         if key in lists:
             out[key] = merge_records(
-                value, additional[key], context=key, dataset_union=key == "classifications"
+                value,
+                additional[key],
+                context=key,
+                dataset_union=key == "classifications",
+                scope_union=append_coordinates and key == "indicators",
             )
         elif key == "content_sha256":
             out[key] = ""
@@ -118,12 +132,17 @@ def main() -> None:
     parser.add_argument("--base", type=Path, required=True)
     parser.add_argument("--acrescimo", type=Path, required=True)
     parser.add_argument("--saida", type=Path, required=True)
+    parser.add_argument("--acrescentar-coordenadas", action="store_true")
     args = parser.parse_args()
     outputs = {}
     for name, merge in [("portal", merge_portal), ("semantic", merge_semantics)]:
-        outputs[name] = merge(
-            json.loads((args.base / f"{name}.json").read_text()),
-            json.loads((args.acrescimo / f"{name}.json").read_text()),
+        inputs = [
+            json.loads((root / f"{name}.json").read_text()) for root in (args.base, args.acrescimo)
+        ]
+        outputs[name] = (
+            merge_semantics(*inputs, append_coordinates=args.acrescentar_coordenadas)
+            if name == "semantic"
+            else merge(*inputs)
         )
     args.saida.mkdir(parents=True, exist_ok=False)
     for name, payload in outputs.items():

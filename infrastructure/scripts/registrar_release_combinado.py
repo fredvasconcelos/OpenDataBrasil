@@ -18,6 +18,7 @@ import json
 import uuid
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 
@@ -28,6 +29,7 @@ from odb_common.settings import Settings
 from odb_lakehouse.tables import DeltaReader
 from odb_modeling import contracts
 from odb_modeling.builder import GoldBuild, GoldTable
+from odb_processing.contracts import Contract
 from odb_processing.quality import (
     CheckResult,
     CheckStatus,
@@ -35,6 +37,7 @@ from odb_processing.quality import (
     check_required,
     check_unique,
 )
+from odb_semantics import SemanticCatalog
 
 COPIED = ("indicator_observation", "dim_breakdown")
 SCOPE = "demografia"
@@ -48,10 +51,16 @@ def prefixed(name: str, result: CheckResult) -> CheckResult:
     return replace(result, check_id=f"{name}.{result.check_id}")
 
 
-def table_checks(name: str, uri: str) -> list[CheckResult]:
-    ct = getattr(contracts, name.upper())
+def table_checks(
+    name: str,
+    uri: str,
+    *,
+    native_contract: Contract | None = None,
+    coordinates_disjoint: bool = False,
+) -> list[CheckResult]:
+    ct = native_contract or getattr(contracts, name.upper())
     path = uri.removeprefix("file://")
-    if name not in COPIED:
+    if name not in COPIED and native_contract is None:
         frame = pl.read_delta(path, version=0)
         return [
             prefixed(name, check_contract(frame, ct)),
@@ -78,16 +87,30 @@ def table_checks(name: str, uri: str) -> list[CheckResult]:
             f"chave ['breakdown_key']: {n} linhas, {u} distintas",
             observed=n,
         )
-    else:
-        # A chave inclui indicator_id; as origens tinham chave única (checks dos releases de
-        # origem) e os conjuntos de indicadores são disjuntos, provado na combinação.
+    elif name == "indicator_observation" or coordinates_disjoint:
+        # As origens já tinham chave única. A combinação prova indicadores disjuntos
+        # no modo antigo ou a ausência de coordenadas comuns no acréscimo explícito.
         n = lazy.select(pl.len()).collect(engine="streaming").item()
         unique = CheckResult(
             "unique.key",
             CheckStatus.PASS,
-            "chave única nas origens e indicadores disjuntos entre as origens",
+            "chave única nas origens e coordenadas disjuntas entre as origens"
+            if coordinates_disjoint
+            else "chave única nas origens e indicadores disjuntos entre as origens",
             observed=n,
             details={"key": list(ct.key), "prova": "combinar-relatorio.json"},
+        )
+    else:
+        n, u = (
+            lazy.select(pl.len().alias("n"), pl.struct(list(ct.key)).n_unique().alias("u"))
+            .collect(engine="streaming")
+            .row(0)
+        )
+        unique = CheckResult(
+            "unique.key",
+            CheckStatus.PASS if n == u else CheckStatus.FAIL,
+            f"{name}: {n} linhas, {u} chaves distintas",
+            observed=n,
         )
     return [
         prefixed(name, check_contract(empty, ct)),
@@ -96,10 +119,42 @@ def table_checks(name: str, uri: str) -> list[CheckResult]:
     ]
 
 
+def combined_table_checks(
+    manifest: list[dict[str, Any]], report: dict[str, Any], catalog: SemanticCatalog | None
+) -> list[CheckResult]:
+    """Revalida as tabelas produzidas; referências herdadas mantêm suas versões aprovadas."""
+    append = report.get("acrescimo_coordenadas", False)
+    if append and not report["tabelas"]["indicator_observation"].get("coordenadas_disjuntas"):
+        raise SystemExit("Acréscimo sem prova de coordenadas disjuntas; não registrar")
+    checks: list[CheckResult] = []
+    for t in manifest:
+        name = t["table_id"]
+        if (
+            not t["uri"].startswith("file:///lakehouse/gold/combinado/")
+            or name not in report["tabelas"]
+        ):
+            continue
+        native_contract = None
+        disjoint = append and report["tabelas"][name].get("coordenadas_disjuntas", False)
+        if name.startswith("fact_onda_t"):
+            if catalog is None or not disjoint:
+                raise SystemExit(f"{name}: catálogo ou prova de acréscimo ausente")
+            native_contract = contracts.fact_contract(catalog, catalog.fact(name), flags=False)
+        checks += table_checks(
+            name,
+            t["uri"],
+            native_contract=native_contract,
+            coordinates_disjoint=disjoint,
+        )
+        print(name, [c.status.value for c in checks[-3:]], flush=True)
+    return checks
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--evidencias", required=True)
     p.add_argument("--code-version", required=True)
+    p.add_argument("--semantica-onda", help="catálogo dos fatos nativos ampliados nesta combinação")
     p.add_argument("--release-curado", default="f1b77232-3f14-4e63-b943-82fed4fa2886")
     p.add_argument("--release-onda", default="a422cd33-0f45-425a-b3b4-26d33fa0f998")
     p.add_argument("--rotulo", default="combinado-m1", help="nome do build e do ator")
@@ -110,16 +165,12 @@ def main() -> None:
     report = json.loads((evid / "combinar-relatorio.json").read_text())
     verification = json.loads((evid / "verificacao-combinado.json").read_text())
     pairs = json.loads((evid / "pares-d3.json").read_text())
-    shared = {
-        t["table_id"]: t
-        for t in manifest
-        if t["uri"].startswith("file:///lakehouse/gold/combinado/")
-    }
-
-    checks: list[CheckResult] = []
-    for name, t in sorted(shared.items()):
-        checks += table_checks(name, t["uri"])
-        print(name, [c.status.value for c in checks[-3:]], flush=True)
+    catalog = (
+        SemanticCatalog.model_validate_json(Path(args.semantica_onda).read_text())
+        if args.semantica_onda
+        else None
+    )
+    checks = combined_table_checks(manifest, report, catalog)
     checks.append(
         CheckResult(
             "merge.verificacao_independente",
