@@ -494,6 +494,7 @@ def native_catalog(
     percentages_only: bool = False,
     nominal_only: bool = False,
     category_unit_classifications: tuple[str, ...] = (),
+    measure_category_labels: bool = False,
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -508,6 +509,12 @@ def native_catalog(
     variant = "percentuais" if percentages_only else "nominais" if nominal_only else ""
     dataset = "ibge-onda-t" + table + ("-" + variant if variant else "")
     measure = measure_split(descriptor, measure_classifications)
+    if not isinstance(measure_category_labels, bool) or (
+        measure_category_labels and measure is None
+    ):
+        raise ValueError(
+            "Rótulo por categoria exige opção booleana e classificação de medida contratada"
+        )
     if category_unit_classifications:
         if set(category_unit_classifications) != set(measure_classifications or []):
             raise ValueError("Unidade por produto exige um indicador por categoria de medida")
@@ -624,7 +631,14 @@ def native_catalog(
             "indicators": [
                 {
                     "id": f"sidra_t{table}_v{v['Id']}{suffix(cat)}",
-                    "name": v["Nome"] if cat is None else f"{v['Nome']} - {cat['Nome']}",
+                    # A 1236 mistura municípios, cooperativas e catadores na mesma
+                    # variável. O contrato D-R2 pode usar o nome literal da medida,
+                    # conservando variável e contexto completos na descrição/origem.
+                    "name": str(cat["Nome"])
+                    if measure_category_labels and cat is not None
+                    else v["Nome"]
+                    if cat is None
+                    else f"{v['Nome']} - {cat['Nome']}",
                     "description": v["Nome"] if cat is None else f"{v['Nome']} - {cat['Nome']}",
                     "dataset": dataset,
                     # Com classificação de medida, a variável da modelagem é a de origem
@@ -1210,6 +1224,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 percentages_only=percentages_only,
                 nominal_only=nominal_only,
                 category_unit_classifications=category_unit_classifications,
+                measure_category_labels=reviewed.get(tid, {}).get("measure_category_labels", False),
             )
             catalog = categorical_catalog(
                 catalog,

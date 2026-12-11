@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Contagens distintas identificadas pelo nome — em desenvolvimento
+
+- Medidas publicadas como categorias podem conservar seu próprio nome no catálogo.
+- Contagens de municípios, cooperativas e catadores permanecem independentes, com a origem preservada.
+
 ## 11/12/2026 — Códigos e significados na tabela — em desenvolvimento
 
 - Indicadores nominais apresentam o código e seu significado juntos, sem escalas de quantidade, classificação por valor ou percentuais dos códigos.

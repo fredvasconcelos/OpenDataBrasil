@@ -7,6 +7,20 @@ A unidade descreve o valor e não é usada como qualificador. Ano isolado també
 identifica um recorte: diferenças apenas de edição continuam pendentes de prova de série.
 Os títulos completos e os nomes oficiais permanecem na fonte, na ficha e na busca.
 
+## Medidas representadas por categorias — 11/12
+
+Uma classificação contratada como tipo de medida pode usar o nome literal da
+categoria como título do indicador (`measure_category_labels: true`, D-R2 caso 2).
+A descrição conserva variável e categoria completas; IDs, unidade e origem permanecem.
+O comportamento anterior continua quando essa opção não foi explicitamente contratada.
+
+Na tabela SIDRA 1236, a variável 2594 tem contexto municipal, mas a classificação
+12978 contém contagens de municípios (121020–121023), cooperativas/associações
+(121024) e catadores (121025). Cada categoria é uma medida independente, sem soma
+ou codificação nominal de quantidades. O título literal identifica o que foi contado;
+não transforma cooperativas ou pessoas em municípios. Não se cria um Total entre
+essas medidas, nem uma família por semelhança dos códigos.
+
 O SIDRA pode dar o mesmo nome à variável básica e à derivada percentual. Quando o contrato
 D-5 comprova a derivada oficial com unidade %, o rótulo de consulta usa `Percentual oficial:`
 antes do nome original, quando o nome ainda não identifica o percentual. É identificação da medida,

@@ -211,6 +211,55 @@ def test_cada_variavel_e_categoria_de_medida_vira_um_indicador() -> None:
     assert fato.classifications == {}
 
 
+def test_rotulo_literal_da_medida_distingue_municipios_cooperativas_e_catadores() -> None:
+    desc = pmc()
+    desc.update(Id=1236, Nome="Existência e número de cooperativas ou associações de catadores")
+    desc["Variaveis"] = [
+        {
+            "Id": 2594,
+            "Nome": "Municípios com manejo de residuos sólidos",
+            "Tipo": "Básica",
+            "UnidadeMedida": "Unidades",
+        }
+    ]
+    nomes = {
+        121020: "Total geral de municípios",
+        121021: "Total de municípios com manejo de resíduos sólidos",
+        121022: "Total de municípios onde existem cooperativas ou associações de catadores",
+        121023: "Total de municípios onde não existem cooperativas ou associações de catadores",
+        121024: "Número de cooperativas ou associações de catadores",
+        121025: "Número de catadores ligados à cooperativas ou associações",
+    }
+    desc["Classificacoes"] = [
+        {
+            "Id": 12978,
+            "Nome": "Existência e número de cooperativas ou associações de catadores",
+            "Categorias": [{"Id": k, "Nome": v, "NivelIdentacao": 0} for k, v in nomes.items()],
+        }
+    ]
+    catalogo = CAPTURA["native_catalog"](
+        desc, measure_classifications=["12978"], measure_category_labels=True
+    )
+    assert len(catalogo.indicators) == 6
+    assert not catalogo.classifications
+    for indicador in catalogo.indicators:
+        categoria = int(indicador.id.rsplit("_m", 1)[1])
+        assert indicador.name == nomes[categoria]
+        assert (
+            indicador.description
+            == f"Municípios com manejo de residuos sólidos - {nomes[categoria]}"
+        )
+        assert indicador.variable == f"2594_m{categoria}"
+        assert indicador.unit == "Unidades"
+        assert indicador.additivity == "non_additive"
+        assert any("variável de origem 2594" in c for c in indicador.caveats)
+
+
+def test_rotulo_por_categoria_sem_contrato_de_medida_recusa() -> None:
+    with pytest.raises(ValueError, match="classificação de medida contratada"):
+        CAPTURA["native_catalog"](pmc(), measure_category_labels=True)
+
+
 @pytest.mark.parametrize("medidas", [["11046", "2"], ["999"]])
 def test_classificacao_de_medida_exige_exatamente_uma_publicada(medidas: list[str]) -> None:
     with pytest.raises(ValueError, match="exatamente uma"):
