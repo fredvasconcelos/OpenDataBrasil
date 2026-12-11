@@ -24,6 +24,7 @@ from odb_processing.categorical import (
     SIGNIFICANCE_LABELS,
     SIGNIFICANCE_MEANINGS,
     SIGNIFICANCE_POLICY,
+    SIGNIFICANCE_SOURCE_POLICY,
     encode_values,
     extend_labels,
 )
@@ -213,8 +214,10 @@ def test_namespace_nominal_conserva_fato_numerico_e_classificacao() -> None:
         CAPTURE["native_catalog"](desc, nominal_only=True, percentages_only=True)
 
 
-@pytest.fixture
-def coded(tmp_path: Path) -> tuple[pl.DataFrame, dict[str, Any], dict[str, Any]]:
+@pytest.fixture(params=[SIGNIFICANCE_POLICY, SIGNIFICANCE_SOURCE_POLICY])
+def coded(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> tuple[pl.DataFrame, dict[str, Any], dict[str, Any]]:
     """Bronze, Silver e Gold reais em diretório isolado, sem rede."""
     desc = descriptor()
     selected = CAPTURE["select_basic_variables"](desc, ["9130"])
@@ -257,7 +260,17 @@ def coded(tmp_path: Path) -> tuple[pl.DataFrame, dict[str, Any], dict[str, Any]]
     raw = json.dumps(body).encode()
     source = tmp_path / "values.json"
     source.write_bytes(raw)
-    contract = origins()
+    contract = (
+        origins()
+        if request.param == SIGNIFICANCE_POLICY
+        else CAPTURE["nominal_origin_contracts"](
+            desc, {"9130": {"policy": SIGNIFICANCE_SOURCE_POLICY}}, "a" * 64, LABELS
+        )
+    )
+    if request.param == SIGNIFICANCE_SOURCE_POLICY:
+        assert contract["9130"]["comparison_variable_id"] is None
+        assert contract["9130"]["comparison_variable_name"] is None
+        assert contract["9130"]["comparison_unit"] is None
     CAPTURE["materialize"](
         desc,
         catalog,
@@ -412,3 +425,35 @@ def test_planejamento_nominal_exige_selecao_completa_e_explicita(
     queue = json.loads((out / "queue.json").read_text())["6468"]
     assert queue["state"] == "impedido_contrato_ou_orcamento"
     assert "Suplemento nominal" in queue["reason"]
+
+
+def test_contrato_da_variavel_nominal_nao_inventa_vinculo_quantitativo() -> None:
+    desc = descriptor()
+    desc["Variaveis"] = [desc["Variaveis"][1]]
+    declaration = {"9130": {"policy": SIGNIFICANCE_SOURCE_POLICY}}
+    contract = CAPTURE["nominal_origin_contracts"](desc, declaration, "a" * 64, LABELS)
+    source = pl.DataFrame({"variable_id": ["9130"], "value_raw": ["Z"]}).with_columns(
+        *classify_sidra_values()
+    )
+    result = encode_values(source, LABELS, origin_contracts=contract)
+    assert result["value"].to_list() == [Decimal(3)]
+    assert contract["9130"]["comparison_variable_id"] is None
+    with pytest.raises(ValueError, match="origem não reconhecido"):
+        CAPTURE["nominal_origin_contracts"](
+            desc,
+            {"9130": {"policy": SIGNIFICANCE_SOURCE_POLICY, "comparison_variable_id": "9402"}},
+            "a" * 64,
+            LABELS,
+        )
+    for key, value in [
+        ("comparison_variable_id", "9402"),
+        ("comparison_variable_name", "Comparação não comprovada"),
+        ("comparison_unit", "Pessoas"),
+    ]:
+        invalid = copy.deepcopy(contract)
+        invalid["9130"][key] = value
+        with pytest.raises(ValueError, match="comparação não determinada"):
+            encode_values(source, LABELS, origin_contracts=invalid)
+    desc["Nota"] = "A e Z: significado não documentado"
+    with pytest.raises(ValueError, match="Nota oficial"):
+        CAPTURE["nominal_origin_contracts"](desc, declaration, "a" * 64, LABELS)

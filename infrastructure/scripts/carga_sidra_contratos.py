@@ -49,6 +49,7 @@ from odb_processing.categorical import (
     ORIGIN_CAVEAT_PREFIX,
     SIGNIFICANCE_MEANINGS,
     SIGNIFICANCE_POLICY,
+    SIGNIFICANCE_SOURCE_POLICY,
     encode_values,
     validate_labels,
 )
@@ -678,9 +679,12 @@ def nominal_origin_contracts(
     text = " ".join(" ".join(official_notes(descriptor)).split()).casefold()
     result = {}
     for variable, declaration in declarations.items():
-        if set(declaration) != {"policy", "comparison_variable_id"} or (
-            declaration["policy"] != SIGNIFICANCE_POLICY
-        ):
+        bound = declaration.get("policy") == SIGNIFICANCE_POLICY
+        expected_keys = {"policy", *(["comparison_variable_id"] if bound else [])}
+        if set(declaration) != expected_keys or declaration.get("policy") not in {
+            SIGNIFICANCE_POLICY,
+            SIGNIFICANCE_SOURCE_POLICY,
+        }:
             raise ValueError("Contrato nominal de origem não reconhecido")
         if any(
             phrase not in text
@@ -690,32 +694,32 @@ def nominal_origin_contracts(
             ]
         ):
             raise ValueError("Nota oficial não comprova o significado de A/Z a 95%")
-        comparison_id = declaration["comparison_variable_id"]
-        current, comparison = variables.get(variable), variables.get(comparison_id)
-        if (
-            current is None
-            or comparison is None
-            or (
-                current.get("Tipo") != "Básica"
-                or current.get("UnidadeMedida") != "Nenhuma"
-                or current.get("PermiteSomaPeriodos") is not False
-                or current.get("PermiteSomaUnidadesTerritoriais") is not False
-                or not current["Nome"].casefold().startswith("situação da ")
-                or current["Nome"][len("Situação da ") :].casefold()
-                != comparison["Nome"].casefold()
-                or comparison.get("Tipo") != "Básica"
-                or comparison.get("UnidadeMedida") == "Nenhuma"
-            )
+        comparison_id = declaration["comparison_variable_id"] if bound else None
+        current = variables.get(variable)
+        comparison = variables.get(comparison_id) if bound else None
+        if current is None or (
+            current.get("Tipo") != "Básica"
+            or current.get("UnidadeMedida") != "Nenhuma"
+            or current.get("PermiteSomaPeriodos") is not False
+            or current.get("PermiteSomaUnidadesTerritoriais") is not False
+            or not current["Nome"].casefold().startswith("situação da ")
+        ):
+            raise ValueError("Variáveis de situação/comparação não comprovadas no descritor")
+        if bound and (
+            comparison is None
+            or current["Nome"][len("Situação da ") :].casefold() != comparison["Nome"].casefold()
+            or comparison.get("Tipo") != "Básica"
+            or comparison.get("UnidadeMedida") == "Nenhuma"
         ):
             raise ValueError("Variáveis de situação/comparação não comprovadas no descritor")
         contract = {
-            "policy": SIGNIFICANCE_POLICY,
+            "policy": declaration["policy"],
             "table_id": str(descriptor["Id"]),
             "variable_id": variable,
             "variable_name": current["Nome"],
             "comparison_variable_id": comparison_id,
-            "comparison_variable_name": comparison["Nome"],
-            "comparison_unit": comparison["UnidadeMedida"],
+            "comparison_variable_name": comparison["Nome"] if comparison is not None else None,
+            "comparison_unit": comparison["UnidadeMedida"] if comparison is not None else None,
             "descriptor_sha256": descriptor_sha256,
             "notes_sha256": fingerprint(official_notes(descriptor)),
             "confidence_level": "95%",

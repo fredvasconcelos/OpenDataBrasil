@@ -16,8 +16,8 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 ## 11/12/2026 — Significância oficial com significado preservado — em desenvolvimento
 
-- Os símbolos de significância publicados pelo IBGE podem receber códigos reversíveis, acompanhados do significado e da variável de comparação.
-- Esses códigos identificam categorias e não permitem somas ou médias.
+- Os símbolos de significância publicados pelo IBGE podem receber códigos reversíveis, acompanhados do significado e da origem oficiais.
+- Esses códigos identificam categorias e não permitem somas ou médias. O vínculo com uma medida de comparação aparece somente quando está comprovado.
 
 ## 11/12/2026 — Células indisponíveis preservadas — em desenvolvimento
 

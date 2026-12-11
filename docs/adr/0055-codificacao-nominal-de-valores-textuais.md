@@ -67,3 +67,20 @@ o vínculo com a variável de comparação, os significados e os hashes da fonte
 Testes cobrem o percurso Bronze → Silver → Gold e os quatro formatos. A captura real
 e sua reconciliação continuam necessárias antes de incluir esses códigos num release.
 O contrato não amplia por inferência calendários, geografia ou famílias de tabelas.
+
+### Variável nominal sem vínculo quantitativo individual comprovado
+
+Em outras tabelas trimestrais, a fonte publica uma situação A/Z e medidas separadas
+de variação absoluta e percentual. O nome da situação não coincide com o de uma única
+medida quantitativa. Isso não apaga o significado A/Z explicitamente declarado na nota.
+
+A política adicional `sidra-significance-95-source/1` exige a mesma prova da nota,
+variável básica sem unidade e sem permissão de soma, IDs, hashes e códigos A=2/Z=3.
+Ela registra os três campos da comparação quantitativa como `null`: não escolhe uma
+medida por semelhança, não afirma equivalência entre variações e não calcula um teste.
+A situação mantém seu nome oficial, que identifica o contraste e a população.
+
+A política anterior permanece inalterada para contratos com vínculo individual
+comprovado. Nenhum contrato antigo é convertido ou recodificado. As duas políticas
+preservam estados especiais, namespace separado, não aditividade, raw e metadados nos
+quatro formatos. O calendário Trimestre Móvel continua fora deste contrato.

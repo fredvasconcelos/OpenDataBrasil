@@ -13,6 +13,7 @@ from odb_processing.values import VALUE_DTYPE
 ENCODING_CAVEAT_PREFIX = "Codificação nominal (ADR-0055): "
 ORIGIN_CAVEAT_PREFIX = "Contrato nominal de origem (ADR-0055): "
 SIGNIFICANCE_POLICY = "sidra-significance-95/1"
+SIGNIFICANCE_SOURCE_POLICY = "sidra-significance-95-source/1"
 SIGNIFICANCE_LABELS = {"A": 2, "Z": 3}
 SIGNIFICANCE_MEANINGS = {
     "A": "Ausência de significância estatística a 95% de confiança",
@@ -51,22 +52,30 @@ def validate_origin_contract(contract: Mapping[str, Any]) -> None:
     if (
         not isinstance(contract, Mapping)
         or set(contract) != expected
-        or contract.get("policy") != SIGNIFICANCE_POLICY
+        or contract.get("policy") not in {SIGNIFICANCE_POLICY, SIGNIFICANCE_SOURCE_POLICY}
         or contract.get("confidence_level") != "95%"
         or contract.get("meanings") != SIGNIFICANCE_MEANINGS
     ):
         raise ValueError("Contrato nominal de origem sem significado oficial comprovado")
-    for key in ["table_id", "variable_id", "comparison_variable_id"]:
+    bound = contract["policy"] == SIGNIFICANCE_POLICY
+    for key in ["table_id", "variable_id", *(["comparison_variable_id"] if bound else [])]:
         if not isinstance(contract[key], str) or not re.fullmatch(r"[0-9]{1,12}", contract[key]):
             raise ValueError("Contrato nominal exige IDs oficiais explícitos")
     for key in ["descriptor_sha256", "notes_sha256"]:
         if not isinstance(contract[key], str) or not re.fullmatch(r"[0-9a-f]{64}", contract[key]):
             raise ValueError("Contrato nominal exige hashes do descritor e da nota")
-    if contract["variable_id"] == contract["comparison_variable_id"] or any(
-        not isinstance(contract[k], str) or not contract[k].strip()
-        for k in ["variable_name", "comparison_variable_name", "comparison_unit"]
+    names = ["variable_name", *(["comparison_variable_name", "comparison_unit"] if bound else [])]
+    if any(not isinstance(contract[k], str) or not contract[k].strip() for k in names) or (
+        bound and contract["variable_id"] == contract["comparison_variable_id"]
     ):
         raise ValueError("Contrato nominal exige variável de comparação e nomes da fonte")
+    if not bound and any(
+        contract[k] is not None
+        for k in ["comparison_variable_id", "comparison_variable_name", "comparison_unit"]
+    ):
+        raise ValueError(
+            "Contrato nominal sem vínculo quantitativo exige comparação não determinada"
+        )
 
 
 def validate_labels(
