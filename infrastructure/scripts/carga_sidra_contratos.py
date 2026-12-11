@@ -1235,7 +1235,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                         + str(discontinued["reason"])
                     )
                 catalog = SemanticCatalog.model_validate(payload)
-            elif basic_variables is not None:
+            elif basic_variables is not None and not nominal_only:
                 payload = catalog.model_dump(mode="json")
                 for indicator in payload["indicators"]:
                     indicator["caveats"].append(
