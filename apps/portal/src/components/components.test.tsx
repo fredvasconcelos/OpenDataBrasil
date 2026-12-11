@@ -724,6 +724,21 @@ describe("KpiInfo", () => {
     expect(pct.textContent).toContain("como a fonte publicou, sem conversão nem abreviação");
   });
 
+  it("ADR-0055: ficha nominal explica a codificação reversível sem prometer valores sem conversão", () => {
+    const kpi = {
+      kpi_id: "sidra_t6468_v9130", label: "Situação da variação", description: "Significância oficial.",
+      unit: "Nenhuma", periods: ["2026T3"], caveats: [],
+      value_encoding: { labels: { A: 2, Z: 3 }, meanings: {}, ordered: false, aggregatable: false },
+      source: { dataset_id: "d", source_table_id: "6468", source_variable_id: "9130", reference_url: null, license_id: "ibge" },
+    };
+    const { container } = wrap(<KpiInfo kpi={kpi as unknown as Kpi} releaseId="r" />);
+    expect(container.textContent).toContain("códigos numéricos reversíveis");
+    expect(container.textContent).toContain("textos originais e os estados dos valores permanecem preservados");
+    expect(container.textContent).toContain("ADR-0055");
+    expect(container.textContent).not.toContain("sem conversão nem abreviação");
+    expect(container.textContent).not.toContain("Unidade na fonte:");
+  });
+
   it("ADR-0052: série unificada lista as fases e o que muda em cada uma", () => {
     const kpi = {
       kpi_id: "pia_produto_valor_producao",

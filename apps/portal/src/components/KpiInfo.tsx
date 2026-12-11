@@ -38,7 +38,7 @@ export function KpiInfo({
   const t = useTranslations("meta");
   const tc = useTranslations("citation");
   // ADR-0047: escala de exibição da unidade (D7, nota junto da fonte; D8.1, seção da ficha).
-  const display = unitDisplay(kpi.unit);
+  const display = kpi.value_encoding ? null : unitDisplay(kpi.unit);
   const more = useRef<HTMLDetailsElement>(null);
   const inUse = tablesInUse(kpi, dimensions, t("tableTotal"));
   const all = allSourceTables(kpi, t("tableTotal"));
@@ -164,7 +164,9 @@ export function KpiInfo({
         </dl>
         <h3>{t("display.title")}</h3>
         <p className="small">
-          {display
+          {kpi.value_encoding
+            ? t("display.nominal")
+            : display
             ? t("display.abbreviated", {
                 unit: kpi.unit.toLowerCase(),
                 factor: display.factor.toLocaleString("pt-BR"),

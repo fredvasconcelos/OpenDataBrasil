@@ -359,6 +359,7 @@
       "title": "Exibição dos valores",
       "abbreviated": "A fonte publica em {unit} (fator {factor}). Na tela, o portal mostra o valor real em {base}, abreviado em mil, milhão, bilhão ou trilhão, com até 3 algarismos significativos e nunca mais precisão do que a fonte publicou. Eixos e legendas usam uma escala só, informada no título. A API e as exportações trazem o valor integral, na unidade da fonte. Regra {rule} (ADR-0047).",
       "asPublished": "Os valores deste indicador aparecem como a fonte publicou, sem conversão nem abreviação. Regra {rule} (ADR-0047).",
+      "nominal": "Os textos da fonte recebem códigos numéricos reversíveis, acompanhados do dicionário e dos significados disponíveis. Os códigos identificam categorias, sem ordem ou magnitude; somas e médias não se aplicam. Os textos originais e os estados dos valores permanecem preservados (ADR-0055).",
       "note": "Valores abreviados para leitura. Unidade na fonte: {unit}. A API e as exportações trazem o valor integral."
     }
   },
