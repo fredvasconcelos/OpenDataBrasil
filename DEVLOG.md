@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Significância oficial com significado preservado — em desenvolvimento
+
+- Os símbolos de significância publicados pelo IBGE podem receber códigos reversíveis, acompanhados do significado e da variável de comparação.
+- Esses códigos identificam categorias e não permitem somas ou médias.
+
 ## 11/12/2026 — Células indisponíveis preservadas — em desenvolvimento
 
 - Células que a fonte publica sem valor e sem unidade conservam essa ausência, com o original e sua situação preservados.

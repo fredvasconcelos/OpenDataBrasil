@@ -29,7 +29,11 @@ from odb_api.display_units import EXPORT_FIELDS, RULE_TEXT, RULE_VERSION, UNCHAN
 from odb_api.export_workbook import WorkbookLimitError, render_workbook
 from odb_api.kpis import Observation
 from odb_api.schemas import ExportFormat, Provenance, TableVersionOut
-from odb_processing.categorical import ENCODING_CAVEAT_PREFIX, validate_labels
+from odb_processing.categorical import (
+    ENCODING_CAVEAT_PREFIX,
+    ORIGIN_CAVEAT_PREFIX,
+    validate_labels,
+)
 from odb_semantics import SemanticError
 
 MEDIA_TYPES: dict[str, str] = {
@@ -184,8 +188,21 @@ def metadata(
     if len(encoded) > 1:
         raise ValueError("Indicador com mais de um dicionário nominal; revisar o release")
     labels = json.loads(encoded[0]) if encoded else None
+    origins = [
+        json.loads(c.removeprefix(ORIGIN_CAVEAT_PREFIX))
+        for c in indicator.get("caveats", ()) or ()
+        if c.startswith(ORIGIN_CAVEAT_PREFIX)
+    ]
+    if len(origins) > 1 or (origins and labels is None):
+        raise ValueError("Contrato nominal de origem sem dicionário único; revisar o release")
+    origin = origins[0] if origins else None
     if labels is not None:
-        validate_labels(labels)
+        validate_labels(labels, origin_contract=origin)
+    if origin is not None and (
+        origin["table_id"] != str(indicator.get("source_table_id"))
+        or origin["variable_id"] != str(indicator.get("source_variable_id"))
+    ):
+        raise ValueError("Contrato nominal de origem pertence a outro indicador")
     presentation = export_block(str(indicator.get("unit") or ""), display)
     if labels is not None:
         presentation.update(
@@ -332,6 +349,7 @@ def metadata(
                     "labels": labels,
                     "ordered": False,
                     "aggregatable": False,
+                    **({"origin_contract": origin} if origin is not None else {}),
                     "original_text": "value_raw preservado na Gold; "
                     "rótulo recuperável pelo dicionário",
                 }

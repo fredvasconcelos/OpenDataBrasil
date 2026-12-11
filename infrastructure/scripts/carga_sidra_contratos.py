@@ -44,7 +44,14 @@ from odb_ingestion.sidra_batch import (
 from odb_lakehouse.locking import InProcessLock
 from odb_lakehouse.tables import DeltaReader, DeltaWriter
 from odb_modeling import contracts, model
-from odb_processing.categorical import ENCODING_CAVEAT_PREFIX, encode_values, validate_labels
+from odb_processing.categorical import (
+    ENCODING_CAVEAT_PREFIX,
+    ORIGIN_CAVEAT_PREFIX,
+    SIGNIFICANCE_MEANINGS,
+    SIGNIFICANCE_POLICY,
+    encode_values,
+    validate_labels,
+)
 from odb_processing.contracts import SIDRA_OBSERVATION, Contract
 from odb_processing.parsers import Lineage, parse_sidra
 from odb_processing.quality import CheckStatus, check_contract, check_required, check_unique
@@ -484,6 +491,7 @@ def native_catalog(
     restricted: frozenset[str] = frozenset(),
     official_percentages: tuple[str, ...] = (),
     percentages_only: bool = False,
+    nominal_only: bool = False,
     category_unit_classifications: tuple[str, ...] = (),
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
@@ -494,7 +502,10 @@ def native_catalog(
     table = str(descriptor["Id"])
     # D-5 suplementar: namespace físico próprio evita recapturar básicas ou trocar
     # seus fatos e sua linhagem. O indicador conserva tabela e variável originais.
-    dataset = "ibge-onda-t" + table + ("-percentuais" if percentages_only else "")
+    if percentages_only and nominal_only:
+        raise ValueError("Suplementos percentuais e nominais têm contratos separados")
+    variant = "percentuais" if percentages_only else "nominais" if nominal_only else ""
+    dataset = "ibge-onda-t" + table + ("-" + variant if variant else "")
     measure = measure_split(descriptor, measure_classifications)
     if category_unit_classifications:
         if set(category_unit_classifications) != set(measure_classifications or []):
@@ -552,7 +563,7 @@ def native_catalog(
     variables = native_variables(
         descriptor, official_percentages, include_basics=not percentages_only
     )
-    fact = "fact_onda_t" + table + ("_percentuais" if percentages_only else "")
+    fact = "fact_onda_t" + table + ("_" + variant if variant else "")
     pairs: list[tuple[dict[str, Any], dict[str, Any] | None]] = (
         [(v, None) for v in variables]
         if measure is None
@@ -650,30 +661,126 @@ def native_catalog(
     )
 
 
+def nominal_origin_contracts(
+    descriptor: dict[str, Any],
+    declarations: dict[str, dict[str, str]],
+    descriptor_sha256: str,
+    dictionaries: dict[str, dict[str, int]],
+) -> dict[str, dict[str, Any]]:
+    """Vincula A/Z à nota oficial, à variável e à comparação declaradas (ADR-0055).
+
+    Não calcula teste, p-valor ou confiança. A reserva genérica de letras permanece;
+    só este contrato explícito e íntegro permite os dois símbolos de significância.
+    """
+    if not set(declarations) <= dictionaries.keys():
+        raise ValueError("Contrato nominal de origem sem dicionário correspondente")
+    variables = {str(v["Id"]): v for v in descriptor["Variaveis"]}
+    text = " ".join(" ".join(official_notes(descriptor)).split()).casefold()
+    result = {}
+    for variable, declaration in declarations.items():
+        if set(declaration) != {"policy", "comparison_variable_id"} or (
+            declaration["policy"] != SIGNIFICANCE_POLICY
+        ):
+            raise ValueError("Contrato nominal de origem não reconhecido")
+        if any(
+            phrase not in text
+            for phrase in [
+                "'z' indica significância estatística considerando 95% de confiança",
+                "'a' indica ausência de significância estatística considerando 95% de confiança",
+            ]
+        ):
+            raise ValueError("Nota oficial não comprova o significado de A/Z a 95%")
+        comparison_id = declaration["comparison_variable_id"]
+        current, comparison = variables.get(variable), variables.get(comparison_id)
+        if (
+            current is None
+            or comparison is None
+            or (
+                current.get("Tipo") != "Básica"
+                or current.get("UnidadeMedida") != "Nenhuma"
+                or current.get("PermiteSomaPeriodos") is not False
+                or current.get("PermiteSomaUnidadesTerritoriais") is not False
+                or not current["Nome"].casefold().startswith("situação da ")
+                or current["Nome"][len("Situação da ") :].casefold()
+                != comparison["Nome"].casefold()
+                or comparison.get("Tipo") != "Básica"
+                or comparison.get("UnidadeMedida") == "Nenhuma"
+            )
+        ):
+            raise ValueError("Variáveis de situação/comparação não comprovadas no descritor")
+        contract = {
+            "policy": SIGNIFICANCE_POLICY,
+            "table_id": str(descriptor["Id"]),
+            "variable_id": variable,
+            "variable_name": current["Nome"],
+            "comparison_variable_id": comparison_id,
+            "comparison_variable_name": comparison["Nome"],
+            "comparison_unit": comparison["UnidadeMedida"],
+            "descriptor_sha256": descriptor_sha256,
+            "notes_sha256": fingerprint(official_notes(descriptor)),
+            "confidence_level": "95%",
+            "meanings": dict(SIGNIFICANCE_MEANINGS),
+        }
+        validate_labels(dictionaries[variable], origin_contract=contract)
+        result[variable] = contract
+    return result
+
+
 def categorical_catalog(
-    catalog: SemanticCatalog, dictionaries: dict[str, dict[str, int]]
+    catalog: SemanticCatalog,
+    dictionaries: dict[str, dict[str, int]],
+    *,
+    origin_contracts: dict[str, dict[str, Any]] | None = None,
 ) -> SemanticCatalog:
     """Registra a codificação e impede agregação dos identificadores nominais (ADR-0055)."""
+    origins = origin_contracts or {}
+    if not set(origins) <= dictionaries.keys():
+        raise ValueError("Contrato nominal sem dicionário na configuração")
     available = {i.variable for i in catalog.indicators}
     if not set(dictionaries) <= available:
         raise ValueError("Codificação cita variável ausente ou categoria de medida sem contrato")
     payload = catalog.model_dump(mode="json")
+    code_note = (
+        "Códigos identificam categorias sem ordem ou magnitude; texto original em value_raw."
+    )
     for variable, labels in dictionaries.items():
-        validate_labels(labels)
+        origin = origins.get(variable)
+        validate_labels(labels, origin_contract=origin)
+        if origin is not None and origin["variable_id"] != variable:
+            raise ValueError("Contrato nominal pertence a outra variável")
         note = ENCODING_CAVEAT_PREFIX + json.dumps(labels, ensure_ascii=False, sort_keys=True)
         for indicator in payload["indicators"]:
             if indicator["variable"] == variable:
                 indicator.update(
                     additivity="non_additive", time_aggregation=None, derived_levels=[]
                 )
-                indicator["caveats"] = [
-                    c for c in indicator["caveats"] if not c.startswith(ENCODING_CAVEAT_PREFIX)
-                ] + [
-                    note,
-                    "Códigos identificam categorias sem ordem ou magnitude; "
-                    "texto original em value_raw.",
-                ]
+                indicator["caveats"] = (
+                    [
+                        c
+                        for c in indicator["caveats"]
+                        if not c.startswith((ENCODING_CAVEAT_PREFIX, ORIGIN_CAVEAT_PREFIX))
+                        and c != code_note
+                    ]
+                    + [
+                        note,
+                        code_note,
+                    ]
+                    + (
+                        [
+                            ORIGIN_CAVEAT_PREFIX
+                            + json.dumps(origin, ensure_ascii=False, sort_keys=True)
+                        ]
+                        if origin is not None
+                        else []
+                    )
+                )
     return SemanticCatalog.model_validate(payload)
+
+
+def check_pinned_catalog(pinned: SemanticCatalog, requested: SemanticCatalog) -> None:
+    """Recusa troca de namespace, dicionário ou contrato na retomada do mesmo diretório."""
+    if pinned.model_dump(mode="json") != requested.model_dump(mode="json"):
+        raise ValueError("Contrato fixado diverge da seleção; iniciar nova rodada isolada")
 
 
 def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferência antes de cada escrita
@@ -685,6 +792,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
     reference_geography: set[str] | None = None,
     measure: dict[str, Any] | None = None,
     categorical_values: dict[str, dict[str, int]] | None = None,
+    origin_contracts: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Concilia todas as coordenadas e grava Silver, observações e fato temático.
 
@@ -692,7 +800,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
     de medida como parte da variável, e a Gold volta a guardar a variável de origem.
     """
     categorical_values = categorical_values or {}
-    catalog = categorical_catalog(catalog, categorical_values)
+    catalog = categorical_catalog(catalog, categorical_values, origin_contracts=origin_contracts)
     start = time.monotonic()
     layout = LakehouseLayout((folder / "lakehouse").as_uri())
     reader, writer = DeltaReader(), DeltaWriter(layout, InProcessLock())
@@ -724,7 +832,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
             datetime.fromisoformat(ctx["processed_at"]),
         )
         frames.append(parse_sidra(raw, table_id=str(descriptor["Id"]), lineage=lineage))
-    silver = encode_values(pl.concat(frames), categorical_values)
+    silver = encode_values(pl.concat(frames), categorical_values, origin_contracts=origin_contracts)
     for raw, value in silver.select("value_raw", "value").iter_rows():
         if re.fullmatch(r"-?\d+(\.\d+)?", raw) and Decimal(raw) != value:
             raise ValueError("Precisão numérica da fonte não cabe no contrato; preservar raw")
@@ -919,6 +1027,7 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
                 "version": "nominal/1",
                 "table": str(descriptor["Id"]),
                 "variables": categorical_values,
+                **({"origin_contracts": origin_contracts} if origin_contracts else {}),
                 "ordered": False,
                 "aggregatable": False,
             },
@@ -1015,6 +1124,25 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             if not isinstance(percentages_only, bool):
                 raise ValueError("official_percentages_only exige booleano explícito")
             basic_variables = reviewed.get(tid, {}).get("basic_variables")
+            nominal_only = reviewed.get(tid, {}).get("nominal_only", False)
+            if not isinstance(nominal_only, bool) or (
+                nominal_only
+                and (
+                    percentages_only
+                    or official_percentages
+                    or not basic_variables
+                    or set(basic_variables) != set(reviewed[tid].get("categorical_values", {}))
+                )
+            ):
+                raise ValueError(
+                    "Suplemento nominal exige seleção explícita e dicionários de todas as variáveis"
+                )
+            origins = nominal_origin_contracts(
+                descriptor,
+                reviewed.get(tid, {}).get("categorical_origin_policies", {}),
+                checksum,
+                reviewed.get(tid, {}).get("categorical_values", {}),
+            )
             if percentages_only and basic_variables is not None:
                 raise ValueError("Captura exclusiva de percentuais não admite seleção de básicas")
             selected_descriptor = select_basic_variables(
@@ -1076,10 +1204,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 restricted=frozenset(reviewed.get(tid, {}).get("categories_only") or {}),
                 official_percentages=official_percentages,
                 percentages_only=percentages_only,
+                nominal_only=nominal_only,
                 category_unit_classifications=category_unit_classifications,
             )
             catalog = categorical_catalog(
-                catalog, reviewed.get(tid, {}).get("categorical_values", {})
+                catalog,
+                reviewed.get(tid, {}).get("categorical_values", {}),
+                origin_contracts=origins,
             )
             if period_units:
                 payload = catalog.model_dump(mode="json")
@@ -1147,7 +1278,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 max_table_values=args.max_table_values,
                 max_url_chars=args.max_url_chars - 100 if args.max_url_chars else None,
             )
-            eligible.append((tid, descriptor, plan, catalog))
+            eligible.append((tid, descriptor, plan, catalog, origins))
             queue[tid] = {
                 "state": "planejado_basicas",
                 "partitions": len(plan),
@@ -1233,7 +1364,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
     # Um único cliente síncrono em toda a onda: nenhuma concorrência contra a fonte.
     reference_geography: set[str] | None = None
     with HttpClient(policy) as http:
-        for tid, descriptor, planned_parts, planned_catalog in eligible:
+        for tid, descriptor, planned_parts, planned_catalog, origins in eligible:
             plan, catalog = planned_parts, planned_catalog
             if args.tables and tid not in args.tables:
                 continue
@@ -1242,8 +1373,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             folder = args.out / ("t" + tid + tag)
             if (folder / "semantic.json").exists():
                 pinned = SemanticCatalog.model_validate_json((folder / "semantic.json").read_text())
-                if {i.id for i in pinned.indicators} != {i.id for i in catalog.indicators}:
-                    raise ValueError("Contrato fixado diverge da seleção; iniciar nova rodada")
+                check_pinned_catalog(pinned, catalog)
                 catalog = pinned
             try:
                 saved_plan = folder / "plan.json"
@@ -1321,6 +1451,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                         descriptor, reviewed.get(tid, {}).get("measure_classifications")
                     ),
                     categorical_values=reviewed.get(tid, {}).get("categorical_values", {}),
+                    origin_contracts=origins,
                 )
                 result["http_partitions"] = len(captures)
                 result["downloaded_bytes"] = sum(c["downloaded_bytes"] for c in captures)

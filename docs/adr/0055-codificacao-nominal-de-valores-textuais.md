@@ -41,3 +41,29 @@ ajustado de novo a cada lote. Não se reprocessam tabelas numéricas já preserv
 Testes cobrem estabilidade incremental, Sim/Não, manutenção de estados especiais,
 recusa de colisões/ausências, Bronze → Silver → Gold e os quatro formatos de exportação.
 A preparação e os testes não significam ativação ou publicação na beta.
+
+## Aplicação de 11/12/2026 — situação oficial da variação
+
+A autorização de codificação também permite guardar rótulos oficiais de suporte
+estatístico. A política `sidra-significance-95/1` exige contrato explícito por variável:
+A = 2 significa ausência de significância estatística a 95% de confiança; Z = 3
+significa significância estatística a 95% de confiança. Os códigos 0/1 continuam
+reservados a Não/Sim. Não se calcula teste, p-valor ou intervalo de confiança.
+
+A referência é o descritor oficial da tabela 6468: variáveis 9130 e 9131, situações
+das variações publicadas nas variáveis 9402 e 9405. A nota precisa declarar os dois
+significados, e o contrato verifica nomes, tipo, unidade, proibição de soma, IDs e
+hashes do descritor e da nota. A permissão não libera letras genéricas de precisão.
+Outro símbolo ou número interrompe a transformação; X, ... e .. preservam somente
+os estados oficiais de sigilo, indisponibilidade e não aplicável.
+
+Um suplemento nominal usa dataset `ibge-onda-t6468-nominais` e fato
+`fact_onda_t6468_nominais`, com seleção explícita das variáveis e dicionários.
+As medidas numéricas existentes permanecem no fato anterior; não se preenchem colunas
+de uma chave já integrada. A retomada recusa mudança do catálogo fixado, incluindo
+namespace, dicionário e contrato. A ficha e os quatro formatos de exportação conservam
+o vínculo com a variável de comparação, os significados e os hashes da fonte.
+
+Testes cobrem o percurso Bronze → Silver → Gold e os quatro formatos. A captura real
+e sua reconciliação continuam necessárias antes de incluir esses códigos num release.
+O contrato não amplia por inferência calendários, geografia ou famílias de tabelas.

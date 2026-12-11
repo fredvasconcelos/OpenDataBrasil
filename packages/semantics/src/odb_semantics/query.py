@@ -425,6 +425,7 @@ def meta_from_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, IndicatorMeta
             in (
                 (f"ibge-onda-t{table}", f"fact_onda_t{table}"),
                 (f"ibge-onda-t{table}-percentuais", f"fact_onda_t{table}_percentuais"),
+                (f"ibge-onda-t{table}-nominais", f"fact_onda_t{table}_nominais"),
             )
             and re.fullmatch(rf"sidra_t{table}_v[0-9]+", str(r["indicator_id"]))
             and all(re.fullmatch(rf"{prefix}[0-9]+", c) for c in r["classification_ids"] or ())
