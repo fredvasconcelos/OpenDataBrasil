@@ -2391,6 +2391,7 @@ a.kpi-link:hover { text-decoration: underline; }
 
 /* ADR-0055: códigos nominais são consultados na tabela, sem escala quantitativa. */
 .dash-grid.is-nominal {
+  flex: none; align-content: start;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "maphead" "datahead" "table" "meta";
   grid-template-rows: auto auto auto auto;
