@@ -2388,3 +2388,11 @@ a.kpi-link:hover { text-decoration: underline; }
 @media (min-width: 1600px) {
   .area-meta .meta-seal { flex: 1 1 auto; }
 }
+
+/* ADR-0055: códigos nominais são consultados na tabela, sem escala quantitativa. */
+.dash-grid.is-nominal {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "maphead" "datahead" "table" "meta";
+  grid-template-rows: auto auto auto auto;
+}
+.dash-grid.is-nominal :is(.area-map, .area-chart, .area-picked, .area-views) { display: none; }

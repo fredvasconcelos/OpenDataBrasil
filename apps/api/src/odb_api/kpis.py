@@ -49,6 +49,7 @@ from odb_api.schemas import (
     MapOut,
     MapValueOut,
     NavigationOut,
+    NominalEncodingOut,
     PivotFieldOut,
     PivotHeaderOut,
     PivotOut,
@@ -74,6 +75,7 @@ from odb_api.schemas import (
     ThemeOut,
     TimeGrainOut,
 )
+from odb_processing.categorical import read_encoding
 from odb_semantics import (
     IndicatorQuery,
     Panorama,
@@ -447,7 +449,20 @@ class KpiService:
         levels = list(meta["available_levels"] or ())
         temporal = self._temporal(ctx, kpi)
         policy = next((p for p in self._portal.temporal_sums if p.kpi == kpi.id), None)
+        encoded = read_encoding(
+            meta.get("caveats") or (),
+            table_id=meta.get("source_table_id"),
+            variable_id=meta.get("source_variable_id"),
+        )
         return KpiOut(
+            value_encoding=(
+                NominalEncodingOut(
+                    labels=encoded[0],
+                    meanings=encoded[1]["meanings"] if encoded[1] is not None else {},
+                )
+                if encoded is not None
+                else None
+            ),
             display=DisplayOut(**block) if (block := self.display(meta["unit"])) else None,
             kpi_id=kpi.id,
             label=kpi.label,
@@ -459,7 +474,8 @@ class KpiService:
             unit=meta["unit"],
             additivity=meta["additivity"],
             category_shares=(
-                kpi.category_shares
+                encoded is None
+                and kpi.category_shares
                 and allows_category_shares(str(meta["unit"]), str(meta["additivity"]))
             ),
             periods=list(meta["periods"] or ()),

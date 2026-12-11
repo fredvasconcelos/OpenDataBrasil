@@ -550,6 +550,14 @@
     }
   },
   "pivot": {
+    "nominal": {
+      "title": "Dicionário de categorias",
+      "trueZero": "O símbolo - publicado pela fonte é zero absoluto. Permanece com esse estado e não é um código de categoria.",
+      "note": "Os valores são códigos de categorias, sem ordem ou magnitude. Consulte o significado de cada código; somas e médias não se aplicam.",
+      "unit": "códigos de categoria",
+      "entry": "{code} = {label}",
+      "entryWithMeaning": "{code} = {label}: {meaning}"
+    },
     "rows": "Linhas",
     "cols": "Colunas",
     "addField": "+ campo",

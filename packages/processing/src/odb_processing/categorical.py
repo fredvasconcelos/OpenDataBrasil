@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -158,6 +159,7 @@ def encode_values(
                 ((raw == "X") & (pl.col("value_status") == "suppressed"))
                 | ((raw == "...") & (pl.col("value_status") == "not_available"))
                 | ((raw == "..") & (pl.col("value_status") == "not_applicable"))
+                | ((raw == "-") & (pl.col("value_status") == "true_zero") & (pl.col("value") == 0))
             )
             unknown = result.filter(
                 selected & ~(raw.is_in(list(labels)) | special).fill_null(False)
@@ -188,3 +190,34 @@ def encode_values(
             .alias("value_decimals"),
         )
     return result
+
+
+def read_encoding(
+    caveats: Iterable[str], *, table_id: str | None, variable_id: str | None
+) -> tuple[dict[str, int], dict[str, Any] | None] | None:
+    """Lê o mesmo contrato nominal para a ficha e os formatos de exportação."""
+    notes = list(caveats)
+    encoded = [
+        n.removeprefix(ENCODING_CAVEAT_PREFIX)
+        for n in notes
+        if n.startswith(ENCODING_CAVEAT_PREFIX)
+    ]
+    origins = [
+        n.removeprefix(ORIGIN_CAVEAT_PREFIX) for n in notes if n.startswith(ORIGIN_CAVEAT_PREFIX)
+    ]
+    if len(encoded) > 1:
+        raise ValueError("Indicador com mais de um dicionário nominal; revisar o release")
+    if len(origins) > 1 or (origins and not encoded):
+        raise ValueError("Contrato nominal de origem sem dicionário único; revisar o release")
+    if not encoded:
+        return None
+    labels = json.loads(encoded[0])
+    origin = json.loads(origins[0]) if origins else None
+    if not isinstance(labels, dict) or (origin is not None and not isinstance(origin, dict)):
+        raise ValueError("Contrato nominal com estrutura inválida; revisar o release")
+    validate_labels(labels, origin_contract=origin)
+    if origin is not None and (
+        origin["table_id"] != str(table_id) or origin["variable_id"] != str(variable_id)
+    ):
+        raise ValueError("Contrato nominal de origem pertence a outro indicador")
+    return labels, origin

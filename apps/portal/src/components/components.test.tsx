@@ -1290,6 +1290,29 @@ describe("Tabela dinâmica (DS 2.9): % por, linha de totais e aviso no botão i"
     expect(alert.textContent).toContain("c2: a fonte não publica este detalhe por Município");
   });
 
+  it("códigos nominais mostram o dicionário sem escala ou percentuais", async () => {
+    const { PivotTable } = await import("./PivotTable");
+    const data = {
+      ...base, unit: "Mil pessoas",
+      col_fields: [{ id: "c2", label: "Sexo" }],
+      rows: [{ keys: ["brasil:1"], labels: ["Brasil"] }],
+      columns: [{ keys: ["c2:4"], labels: ["Homens"] }, { keys: ["c2:5"], labels: ["Mulheres"] }, { keys: ["c2:0"], labels: ["Total"] }],
+      cells: [[{ value: 2, status: "valid" }, { value: 3, status: "valid" }, { value: 0, status: "true_zero" }]],
+    } as unknown as Pivot;
+    wrap(<PivotTable data={data} totals={{ c2: "c2:0" }} sharePolicies={{ c2: "displayed_sum" }} shares selected={null} onSelect={vi.fn()}
+      valueDisplay={unitDisplay("Mil pessoas")} onFullValues={vi.fn()}
+      valueEncoding={{ ordered: false, aggregatable: false, labels: { A: 2, Z: 3 }, meanings: { A: "Ausência de significância", Z: "Significância" } }} />);
+    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual(["2", "3", "-"]);
+    const dictionary = screen.getByRole("note", { name: "Dicionário de categorias" });
+    expect(dictionary.textContent).toContain("2 = A: Ausência de significância");
+    expect(dictionary.textContent).toContain("3 = Z: Significância");
+    expect(dictionary.textContent).toContain("sem ordem ou magnitude");
+    expect(dictionary.textContent).toContain("não é um código de categoria");
+    expect(dictionary.textContent).not.toContain("0 =");
+    expect(screen.queryByRole("combobox", { name: "Calcular % por" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Valores completos" })).toBeNull();
+  });
+
   it("o aviso de ausência lista só os períodos sem valor informados pela API", async () => {
     const { PivotTable } = await import("./PivotTable");
     const data = {

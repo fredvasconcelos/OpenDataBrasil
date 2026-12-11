@@ -7645,6 +7645,16 @@
               }
             ]
           },
+          "value_encoding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NominalEncodingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "family": {
             "anyOf": [
               {
@@ -8409,6 +8419,42 @@
         ],
         "title": "NavigationOut",
         "description": "Navegação do portal no release ativo."
+      },
+      "NominalEncodingOut": {
+        "properties": {
+          "labels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Labels"
+          },
+          "meanings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Meanings"
+          },
+          "ordered": {
+            "type": "boolean",
+            "const": false,
+            "title": "Ordered",
+            "default": false
+          },
+          "aggregatable": {
+            "type": "boolean",
+            "const": false,
+            "title": "Aggregatable",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "labels"
+        ],
+        "title": "NominalEncodingOut",
+        "description": "Dicionário reversível de categorias, sem ordem ou magnitude (ADR-0055)."
       },
       "OrganTotalOut": {
         "properties": {

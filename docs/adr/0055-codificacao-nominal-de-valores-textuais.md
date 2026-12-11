@@ -54,7 +54,7 @@ A referência é o descritor oficial da tabela 6468: variáveis 9130 e 9131, sit
 das variações publicadas nas variáveis 9402 e 9405. A nota precisa declarar os dois
 significados, e o contrato verifica nomes, tipo, unidade, proibição de soma, IDs e
 hashes do descritor e da nota. A permissão não libera letras genéricas de precisão.
-Outro símbolo ou número interrompe a transformação; X, ... e .. preservam somente
+Outro rótulo ou número não contratado interrompe a transformação; X, ... e .. preservam somente
 os estados oficiais de sigilo, indisponibilidade e não aplicável.
 
 Um suplemento nominal usa dataset `ibge-onda-t6468-nominais` e fato
@@ -84,3 +84,18 @@ A política anterior permanece inalterada para contratos com vínculo individual
 comprovado. Nenhum contrato antigo é convertido ou recodificado. As duas políticas
 preservam estados especiais, namespace separado, não aditividade, raw e metadados nos
 quatro formatos. O calendário Trimestre Móvel continua fora deste contrato.
+
+## Consulta nominal no portal
+
+A ficha da API expõe `value_encoding` com dicionário, significados oficiais disponíveis
+e as restrições de ordem/agregação. O portal consulta os códigos na tabela, com seu
+dicionário; não representa esses códigos em escalas de mapa ou eixos quantitativos.
+A tabela não aplica fatores de unidade nem oferece percentuais dos códigos. A unidade
+original e os valores continuam na fonte, na Gold e nas exportações rastreáveis.
+
+O marcador literal `-` conserva valor zero, estado `true_zero` e raw `-`, conforme
+a legenda geral do SIDRA. Não entra no dicionário nominal nem equivale a Não, A ou Z.
+Nos indicadores nominais a tabela mostra o símbolo original com essa explicação;
+as exportações conservam valor e estado. A permissão exige simultaneamente raw `-`,
+estado `true_zero` e valor zero: um número não contratado ou estado divergente continua
+recusado. Não se atribui a esse zero um resultado do teste de significância.

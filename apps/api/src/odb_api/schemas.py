@@ -316,6 +316,15 @@ class UniversesOut(_Out):
     options: list[UniverseOptionOut]
 
 
+class NominalEncodingOut(_Out):
+    """Dicionário reversível de categorias, sem ordem ou magnitude (ADR-0055)."""
+
+    labels: dict[str, int]
+    meanings: dict[str, str] = Field(default_factory=dict)
+    ordered: Literal[False] = False
+    aggregatable: Literal[False] = False
+
+
 class KpiOut(_Out):
     """KPI do portal com os metadados do indicador no release."""
 
@@ -355,6 +364,8 @@ class KpiOut(_Out):
     phases: list[SeriesPhaseOut] | None = None
     # Escala de exibição da unidade (ADR-0047, D8.2); None sem entrada na tabela.
     display: DisplayOut | None = None
+    # Códigos nominais: a tabela conserva o código e apresenta o dicionário.
+    value_encoding: NominalEncodingOut | None = None
     # Família de tabelas irmãs (ADR-0046); None num KPI de uma tabela só.
     family: FamilyOut | None = None
     # Variações de universo do conceito (ADR-0054); None fora de conceito. Cada universo

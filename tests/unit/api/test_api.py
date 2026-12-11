@@ -1477,3 +1477,41 @@ def test_indice_de_metadados_da_fabrica_equivale_ao_calculado(
             assert gold.observed_category_keys(ctx, ind, cid) == keys
     with pytest.raises(RuntimeError, match="outro release"):
         read_metadata_index(folder / METADATA_INDEX_FILE, "outro")
+
+
+def test_ficha_nominal_publica_dicionario_e_recusa_percentuais_de_codigos(
+    stack: dict[str, Any],
+) -> None:
+    """A ficha expõe o contrato nominal sem alterar os valores da Gold."""
+    service = KpiService(stack["gold"], load_portal(PORTAL_DIR, "demografia"), page_max=100)
+    ctx = ReleaseContext(stack["state"]["release"])
+    kpi = service.kpi(ctx, "populacao_residente")
+    original = stack["gold"].indicators(ctx)
+
+    class Nominal:
+        """Gold de teste com o dicionário fixado nas ressalvas do indicador."""
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(stack["gold"], name)
+
+        def indicators(self, _ctx: Any) -> Any:
+            return {
+                **original,
+                kpi.indicator: {
+                    **original[kpi.indicator],
+                    "additivity": "non_additive",
+                    "caveats": ['Codificação nominal (ADR-0055): {"Não": 0, "Sim": 1}'],
+                },
+            }
+
+    service._gold = Nominal()  # type: ignore[assignment]
+    result = service.describe(ctx, kpi, "t", "s")
+    assert result.value_encoding is not None
+    assert result.value_encoding.model_dump() == {
+        "labels": {"Não": 0, "Sim": 1},
+        "meanings": {},
+        "ordered": False,
+        "aggregatable": False,
+    }
+    assert result.category_shares is False
+    assert original[kpi.indicator]["caveats"] != Nominal().indicators(ctx)[kpi.indicator]["caveats"]

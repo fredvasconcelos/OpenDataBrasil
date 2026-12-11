@@ -211,7 +211,8 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
     [state, pathname, kpi],
   );
 
-  const hasMap = Boolean(kpi?.map_levels.includes(state.level));
+  const nominal = Boolean(kpi?.value_encoding);
+  const hasMap = !nominal && Boolean(kpi?.map_levels.includes(state.level));
   const kpiId = kpi?.kpi_id ?? null;
   const focus = state.focus;
   // Períodos das consultas (ADR-0026): seleção, Isolar e Acumular.
@@ -231,7 +232,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
     retry,
   );
   const values = useAsync(
-    kpiId
+    kpiId && !nominal
       ? () =>
           api.map(kpiId, {
             level: state.level,
@@ -244,7 +245,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
             accumulate: pq.map.accumulate,
           })
       : null,
-    [kpiId, state.level, pqKey, focus, state.correction, state.categories.join()],
+    [kpiId, nominal, state.level, pqKey, focus, state.correction, state.categories.join()],
     retry,
   );
   // Trilha do recorte (ex.: Norte › Amazonas), pelos territórios pais publicados na Gold.
@@ -289,7 +290,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
     year_from: Number(seasonalYears[0]), year_to: Number(seasonalYears.at(-1)),
   }) : null, [kpiId, state.geography, state.dimensions.join(), state.categories.join(), state.grain, state.correction, pqKey], retry);
   const series = useAsync(
-    kpiId && !seasonalMode
+    kpiId && !nominal && !seasonalMode
       ? () =>
           api.series(kpiId, {
             geography: state.geography,
@@ -301,7 +302,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
             accumulate: pq.series.accumulate,
           })
       : null,
-    [kpiId, state.geography, state.dimensions.join(), state.categories.join(), state.grain, state.correction, pqKey],
+    [kpiId, nominal, state.geography, state.dimensions.join(), state.categories.join(), state.grain, state.correction, pqKey],
     retry,
   );
   // Detalhes ativos que existem no nível (os demais viram aviso no botão i da tabela).
@@ -533,7 +534,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
     state.geography !== home ? values.data?.values.find((v) => v.geography_key === state.geography) : undefined;
   const legendKey = legendTitleKey(kpi.unit);
   // ADR-0047: escala da unidade publicada na legenda e no tooltip (o percentual do mapa não tem).
-  const valueDisplay = values.data?.measure === "share" ? null : unitDisplay(kpi.unit);
+  const valueDisplay = nominal || values.data?.measure === "share" ? null : unitDisplay(kpi.unit);
   // D8.4: a imagem do mapa leva a nota da D7 quando algum valor foi convertido ou abreviado.
   const imageNote =
     valueDisplay && (values.data?.values ?? []).some((v) => isConverted(v.value, valueDisplay))
@@ -638,7 +639,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
       />
       </div>
       <main className="main">
-        <div className="dash-grid" data-view={view} data-picked={selectedValue && values.data ? "true" : undefined}>
+        <div className={`dash-grid${nominal ? " is-nominal" : ""}`} data-view={nominal ? "table" : view} data-picked={selectedValue && values.data ? "true" : undefined}>
           <div className="area-maphead">
             <div className="page-title">
               <p className="crumb">
@@ -752,7 +753,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
             )}
           </section>
 
-          {selectedValue && values.data ? (
+          {!nominal && selectedValue && values.data ? (
             // Cartão-resumo do território (canvas do painel, proposta 1): em todas as larguras.
             <TerritorySummary
               kpi={kpi}
@@ -781,7 +782,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
 
 
           <div className="area-datahead">
-            <h2 className="data-title">{t("dashboard.chartAndTable")}</h2>
+            <h2 className="data-title">{t(nominal ? "dashboard.tableTitle" : "dashboard.chartAndTable")}</h2>
             <DataExport
               key={kpi.kpi_id}
               kpi={kpi}
@@ -795,6 +796,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
             />
           </div>
 
+          {!nominal ? (
           <section className={`card area-chart${seasonalMode ? " is-seasonal" : ""}`} aria-labelledby="series-title">
             {!seasonalMode || !seasonal.data || seasonal.error ? chartHeading : null}
             {seasonalMode ? (seasonal.error ? <Failure error={seasonal.error} onRetry={() => setRetry((r) => r + 1)} />
@@ -814,6 +816,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
               <p className="muted">{t("dashboard.loading")}</p>
             )}
           </section>
+          ) : null}
 
           <section
             className={`card area-table${tableWide && !mobile ? " is-wide" : ""}`}
@@ -842,6 +845,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
               ) : pivot.data ? (
                 <PivotTable
                   data={pivot.data}
+                  valueEncoding={kpi.value_encoding}
                   totals={Object.fromEntries(kpi.dimensions.map((d) => [d.classification_id, d.total_category_key]))}
                   shares={kpi.category_shares && unitShort(kpi.unit) !== "%"}
                   sharePolicies={Object.fromEntries(kpi.dimensions.map((d) => [d.classification_id, d.share_basis ?? (kpi.category_shares ? "published_total" : "none")]))}
@@ -877,7 +881,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
           {activeFilters ? <span className="mobile-bar-count">{activeFilters}</span> : null}
         </button>
       </div>
-      {!coarse && hover && drawn.has(hover.key) ? (
+      {!nominal && !coarse && hover && drawn.has(hover.key) ? (
         <DetailTooltip
           valueDisplay={valueDisplay}
           name={hover.name}

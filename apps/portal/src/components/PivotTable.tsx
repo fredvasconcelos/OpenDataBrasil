@@ -159,6 +159,7 @@ interface Props {
   controls?: ReactNode;
   /** Escala da unidade (ADR-0047, D5): com ela, uma escala única no cabeçalho. */
   valueDisplay?: UnitDisplay | null;
+  valueEncoding?: Kpi["value_encoding"];
   /** "Valores completos" (D5/D6): mostra a unidade da fonte; fica na URL. */
   fullValues?: boolean;
   onFullValues?: (full: boolean) => void;
@@ -190,22 +191,27 @@ export function columnGroups(columns: Pivot["columns"], level: number): { start:
   return out.map(({ start, span, label }) => ({ start, span, label }));
 }
 
-export function PivotTable({ data, totals, shares, selected, onSelect, sources = [], notes = [], sharePolicies = {}, dimensionOrder, controls, valueDisplay = null, fullValues = false, onFullValues }: Props) {
+export function PivotTable({ data, totals, shares: requestedShares, valueEncoding = null, selected, onSelect, sources = [], notes = [], sharePolicies: requestedSharePolicies = {}, dimensionOrder, controls, valueDisplay = null, fullValues = false, onFullValues }: Props) {
   const t = useTranslations("pivot");
   const tt = useTranslations("table");
   const tl = useTranslations("levels");
   // ADR-0047, D5: escala única da tabela pela mediana dos valores visíveis, salvo em
   // "Valores completos", que mostra a unidade da fonte (D6).
-  const scaled = valueDisplay && !fullValues
+  const shares = requestedShares && !valueEncoding;
+  const sharePolicies = valueEncoding ? {} : requestedSharePolicies;
+  const scaled = !valueEncoding && valueDisplay && !fullValues
     ? tableScale(data.cells.flat().map((c) => c?.value), valueDisplay)
     : null;
-  const unit = scaled
+  const unit = valueEncoding ? t("nominal.unit") : scaled
     ? scaled.label
     : data.provenance.price_base
       ? `${unitShort(data.unit)} de ${data.provenance.price_base}`
       : unitShort(data.unit);
   // Valor da célula: na escala da tabela, com o valor completo na unidade da fonte no title (D9).
   const cellValue = (cell: Cell | undefined) => {
+    if (valueEncoding && cell?.status === "true_zero") {
+      return <span className="cell-value" title={t("nominal.trueZero")}>-</span>;
+    }
     if (!cell || cell.value === null || cell.value === undefined || !scaled) {
       return <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>;
     }
@@ -398,6 +404,23 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
 
   return (
     <div className="table-box">
+      {valueEncoding ? (
+        <div className="caption" role="note" aria-label={t("nominal.title")}>
+          <p>{t("nominal.note")}</p>
+          {data.cells.some((row) => row.some((cell) => cell?.status === "true_zero"))
+            ? <p>{t("nominal.trueZero")}</p> : null}
+          <details open>
+            <summary>{t("nominal.title")}</summary>
+            <ul>
+              {Object.entries(valueEncoding.labels).sort((a, b) => a[1] - b[1]).map(([label, code]) => (
+                <li key={label}>{valueEncoding.meanings?.[label]
+                  ? t("nominal.entryWithMeaning", { code, label, meaning: valueEncoding.meanings?.[label] ?? "" })
+                  : t("nominal.entry", { code, label })}</li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ) : null}
       {normalized ? <p className="composition-note">{tt("compositionNote")}</p> : null}
       {grouped ? <p className="composition-note">{tt("groupBaseNote")}</p> : null}
       <div className="pivot-toolbar">
@@ -416,7 +439,7 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
           </label>
         ) : null}
         <span className="pivot-unit">{tt("unitShort", { unit: base !== "none" ? `${unit} (%)` : unit })}</span>
-        {valueDisplay && onFullValues ? (
+        {!valueEncoding && valueDisplay && onFullValues ? (
           <button type="button" className="pivot-full" aria-pressed={fullValues} onClick={() => onFullValues(!fullValues)}>
             {tt("fullValues")}
           </button>

@@ -457,3 +457,20 @@ def test_contrato_da_variavel_nominal_nao_inventa_vinculo_quantitativo() -> None
     desc["Nota"] = "A e Z: significado não documentado"
     with pytest.raises(ValueError, match="Nota oficial"):
         CAPTURE["nominal_origin_contracts"](desc, declaration, "a" * 64, LABELS)
+
+
+def test_zero_absoluto_literal_permanece_especial_sem_virar_categoria() -> None:
+    source = pl.DataFrame({"variable_id": ["9130", "9130"], "value_raw": ["-", "A"]})
+    source = source.with_columns(*classify_sidra_values())
+    result = encode_values(source, LABELS, origin_contracts=origins())
+    assert result["value_raw"].to_list() == ["-", "A"]
+    assert result["value"].to_list() == [Decimal(0), Decimal(2)]
+    assert result["value_status"].to_list() == ["true_zero", "valid"]
+    assert LABELS["9130"] == {"A": 2, "Z": 3}
+    for wrong in [
+        source.with_columns(pl.lit("valid").alias("value_status")),
+        source.with_columns(pl.lit(1).cast(pl.Decimal(38, 13)).alias("value")),
+        source.with_columns(pl.lit("0").alias("value_raw")),
+    ]:
+        with pytest.raises(ValueError, match="fora do dicionário"):
+            encode_values(wrong, LABELS, origin_contracts=origins())

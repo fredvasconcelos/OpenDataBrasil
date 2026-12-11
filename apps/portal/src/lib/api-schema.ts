@@ -1811,6 +1811,7 @@ export interface components {
             /** Phases */
             phases?: components["schemas"]["SeriesPhaseOut"][] | null;
             display?: components["schemas"]["DisplayOut"] | null;
+            value_encoding?: components["schemas"]["NominalEncodingOut"] | null;
             family?: components["schemas"]["FamilyOut"] | null;
             universes?: components["schemas"]["UniversesOut"] | null;
         };
@@ -2107,6 +2108,32 @@ export interface components {
             dimension_order: string[];
             /** Themes */
             themes: components["schemas"]["ThemeOut"][];
+        };
+        /**
+         * NominalEncodingOut
+         * @description Dicionário reversível de categorias, sem ordem ou magnitude (ADR-0055).
+         */
+        NominalEncodingOut: {
+            /** Labels */
+            labels: {
+                [key: string]: number;
+            };
+            /** Meanings */
+            meanings?: {
+                [key: string]: string;
+            };
+            /**
+             * Ordered
+             * @default false
+             * @constant
+             */
+            ordered: false;
+            /**
+             * Aggregatable
+             * @default false
+             * @constant
+             */
+            aggregatable: false;
         };
         /**
          * OrganTotalOut
