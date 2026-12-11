@@ -4,6 +4,10 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Territórios quilombolas no catálogo — em desenvolvimento
+
+- A população residente em territórios quilombolas fica em População e demografia, com residência e pertencimento quilombola distintos.
+
 ## 11/12/2026 — Continuidade das escolhas de universo — em desenvolvimento
 
 - Novas tabelas conservam as escolhas de universo e os links já existentes.

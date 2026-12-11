@@ -42,3 +42,11 @@ já cadastrados. É o assunto literal dos descritores das tabelas 9953, 10213,
 e unidades de conservação mantêm seus nomes e notas oficiais. O enquadramento
 não transforma pertencimento territorial em autodeclaração, não soma unidades
 de conservação sobrepostas e não equipara os universos de 2010 e 2022.
+
+## Assunto acrescentado em 11/12 — territórios quilombolas
+
+`Territórios quilombolas` entra em População e demografia. O descritor da tabela
+9765 identifica população residente nesses territórios, total e quilombola, por
+grupo de idade e sexo. Residência no território e pertencimento quilombola
+continuam conceitos distintos: o catálogo não transforma um no outro nem soma
+territórios ou percentuais. Os rótulos e denominadores oficiais são preservados.
