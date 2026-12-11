@@ -1490,7 +1490,11 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                         table_complete=False,
                         basic_variables=basic_variables,
                         scope_priority=1,
-                        scope="Básicas numéricas selecionadas; demais variáveis pendentes",
+                        scope=(
+                            "Variáveis nominais selecionadas; demais variáveis pendentes"
+                            if nominal_only
+                            else "Básicas numéricas selecionadas; demais variáveis pendentes"
+                        ),
                     )
                     save_json(folder / "candidate.json", result)
                 queue[tid].update(result)
