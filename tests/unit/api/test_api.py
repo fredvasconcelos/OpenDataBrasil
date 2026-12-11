@@ -1515,3 +1515,41 @@ def test_ficha_nominal_publica_dicionario_e_recusa_percentuais_de_codigos(
     }
     assert result.category_shares is False
     assert original[kpi.indicator]["caveats"] != Nominal().indicators(ctx)[kpi.indicator]["caveats"]
+
+
+def test_ficha_por_medida_cita_codigo_oficial_preservando_identidade_interna(
+    stack: dict[str, Any],
+) -> None:
+    """D-R2: o código oficial difere da chave usada para separar as medidas."""
+    service = KpiService(stack["gold"], load_portal(PORTAL_DIR, "demografia"), page_max=100)
+    ctx = ReleaseContext(stack["state"]["release"])
+    kpi = service.kpi(ctx, "populacao_residente")
+    original = stack["gold"].indicators(ctx)
+
+    class Measure:
+        """Conserva as consultas reais e substitui apenas a identificação da origem."""
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(stack["gold"], name)
+
+        def indicators(self, _ctx: Any) -> Any:
+            return {
+                **original,
+                kpi.indicator: {
+                    **original[kpi.indicator],
+                    "indicator_id": "sidra_t1236_v2594_m121024",
+                    "dataset_id": "ibge-onda-t1236",
+                    "source_table_id": "1236",
+                    "source_variable_id": "2594_m121024",
+                    "source_variable_name": "Municípios com manejo de residuos sólidos",
+                    "concept": "sidra_t1236_v2594",
+                },
+            }
+
+    service._gold = Measure()  # type: ignore[assignment]
+    result = service.describe(ctx, kpi, "t", "s")
+    assert result.source.source_variable_id == "2594"
+    assert result.source.source_variable_name == "Municípios com manejo de residuos sólidos"
+    assert result.indicator_id == kpi.indicator
+    assert result.unit == original[kpi.indicator]["unit"]
+    assert Measure().indicators(ctx)[kpi.indicator]["source_variable_id"] == "2594_m121024"

@@ -29,6 +29,12 @@ ou codificação nominal de quantidades. O título literal identifica o que foi 
 não transforma cooperativas ou pessoas em municípios. Não se cria um Total entre
 essas medidas, nem uma família por semelhança dos códigos.
 
+Na serialização do catálogo, da ficha e das exportações, `source_variable_id` cita
+a variável oficial (`2594`), enquanto o indicador conserva a chave da medida
+(`sidra_t1236_v2594_m121024`). A resolução exige o namespace nativo, a tabela,
+o indicador e o conceito exatos do contrato D-R2. Os metadados internos e as
+observações Delta permanecem preservados; outros identificadores não são reescritos.
+
 O SIDRA pode dar o mesmo nome à variável básica e à derivada percentual. Quando o contrato
 D-5 comprova a derivada oficial com unidade %, o rótulo de consulta usa `Percentual oficial:`
 antes do nome original, quando o nome ainda não identifica o percentual. É identificação da medida,

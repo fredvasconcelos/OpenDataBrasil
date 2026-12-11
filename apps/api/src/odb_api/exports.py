@@ -29,6 +29,7 @@ from odb_api.display_units import EXPORT_FIELDS, RULE_TEXT, RULE_VERSION, UNCHAN
 from odb_api.export_workbook import WorkbookLimitError, render_workbook
 from odb_api.kpis import Observation
 from odb_api.schemas import ExportFormat, Provenance, TableVersionOut
+from odb_api.source_identifiers import official_variable_id
 from odb_processing.categorical import read_encoding
 from odb_semantics import SemanticError
 
@@ -351,7 +352,8 @@ def metadata(
                 "caveats",
                 "time_aggregation",
             )
-        },
+        }
+        | {"source_variable_id": official_variable_id(indicator)},
         "fonte": dict(dataset) if dataset else None,
         "filtros": dict(filters),
         "release": provenance.model_dump(),

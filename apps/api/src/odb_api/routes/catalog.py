@@ -17,6 +17,7 @@ from odb_api.schemas import (
     TableVersionOut,
     TreeNodeOut,
 )
+from odb_api.source_identifiers import official_variable_id
 
 router = APIRouter(prefix="/api/v1", tags=["catálogo"], responses=ERRORS)
 
@@ -82,6 +83,7 @@ def dataset(d: Deps, dataset_id: Annotated[str, Path(pattern=r"^[a-z0-9\-]{1,80}
 def _indicator(row: dict[str, object]) -> IndicatorOut:
     return IndicatorOut.model_validate(
         {k: row.get(k) for k in IndicatorOut.model_fields}
+        | {"source_variable_id": official_variable_id(row)}
         | {
             k: list(row.get(k) or [])  # type: ignore[call-overload]
             for k in ("theme_path", "classification_ids", "available_levels", "periods", "caveats")

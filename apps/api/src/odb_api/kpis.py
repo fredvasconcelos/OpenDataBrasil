@@ -75,6 +75,7 @@ from odb_api.schemas import (
     ThemeOut,
     TimeGrainOut,
 )
+from odb_api.source_identifiers import official_variable_id
 from odb_processing.categorical import read_encoding
 from odb_semantics import (
     IndicatorQuery,
@@ -506,7 +507,7 @@ class KpiService:
             source=KpiSourceOut(
                 dataset_id=meta["dataset_id"],
                 source_table_id=meta["source_table_id"],
-                source_variable_id=meta["source_variable_id"],
+                source_variable_id=official_variable_id(meta) or meta["source_variable_id"],
                 source_variable_name=meta.get("source_variable_name"),
                 reference_url=meta.get("reference_url"),
                 license_id=meta.get("license_id"),

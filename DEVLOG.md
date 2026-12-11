@@ -8,6 +8,7 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 - Medidas publicadas como categorias podem conservar seu próprio nome no catálogo.
 - Contagens de municípios, cooperativas e catadores permanecem independentes, com a origem preservada.
+- A ficha e os arquivos identificam a variável oficial, conservando o código próprio de cada medida.
 
 ## 11/12/2026 — Códigos e significados na tabela — em desenvolvimento
 
