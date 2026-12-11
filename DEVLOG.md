@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Continuidade das escolhas de universo — em desenvolvimento
+
+- Novas tabelas conservam as escolhas de universo e os links já existentes.
+- Quando uma tabela passa a integrar uma família, o catálogo oferece seus recortes sem converter valores ou misturar universos.
+
 ## 11/12/2026 — Ampliação dos dados SIDRA — em validação local
 
 - Acervo em revisão com 409,7 milhões de observações, incluindo percentuais oficiais e novos recortes dos censos e da agropecuária.

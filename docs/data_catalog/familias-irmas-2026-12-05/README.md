@@ -35,3 +35,18 @@ c1ae6c98b9acc3d206dd1d123e1cc20d092db2000c96288c782840b07eb7bb61  docs/data_cata
 ```
 
 Para reproduzir o inventário: `ODB_ROOT=<raiz do ops> python3 scripts/inventario.py <pasta com portal_navigation.json>`.
+
+## Continuidade dos universos — 11/12/2026
+
+Ao ampliar o acervo, novos homônimos com o mesmo qualificador ficam independentes:
+não apagam as opções de universo já conferidas. O gerador confere a chave V2,
+o rótulo original, o qualificador e a permanência das tabelas anteriores. Uma
+perda ou mudança de significado interrompe a geração.
+
+Se uma opção avulsa ingressa numa família comprovada pela ADR-0046, sua identidade
+permanece no registro, com `target_kpi_id` indicando a família atual. Esse destino
+é interno ao registro: a API mantém o contrato das opções. No catálogo abre a
+família; num link antigo conserva o membro original selecionado. As consultas
+e exportações continuam usando o KPI pedido, sem mudar os identificadores da Gold.
+A nota metodológica anterior é preservada. Os CSVs selados desta pasta permanecem
+como evidência histórica.

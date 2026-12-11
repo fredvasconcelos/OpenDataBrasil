@@ -260,17 +260,33 @@ class FamilyKpiService:
         """
         out: dict[str, dict[str, Any]] = {}
         for concept in self._families.universes:
-            options = [o for o in concept["options"] if o["kpi_id"] in bodies]
+            options = [
+                o
+                for o in concept["options"]
+                if o["kpi_id"] in bodies and o.get("target_kpi_id", o["kpi_id"]) in bodies
+            ]
             if len(options) < 2:  # noqa: PLR2004
                 continue
-            block = {**concept, "options": options}
-            for o in options:
-                body = bodies[o["kpi_id"]]
-                body["universes"] = block
-                note = concept.get("note")
-                if note and note not in body.get("caveats", []):
-                    body["caveats"] = [note, *body.get("caveats", [])]
-                out[o["kpi_id"]] = block
+            resolved = [
+                {
+                    **{k: v for k, v in o.items() if k != "target_kpi_id"},
+                    "kpi_id": o.get("target_kpi_id", o["kpi_id"]),
+                }
+                for o in options
+            ]
+            for index, option in enumerate(options):
+                for kid in {option["kpi_id"], option.get("target_kpi_id", option["kpi_id"])}:
+                    # No link antigo, o próprio membro segue selecionado; no catálogo,
+                    # a família oferece os recortes novos. As consultas não mudam.
+                    choices = [dict(o) for o in resolved]
+                    choices[index]["kpi_id"] = kid
+                    block = {**concept, "options": choices}
+                    body = bodies[kid]
+                    body["universes"] = block
+                    note = concept.get("note")
+                    if note and note not in body.get("caveats", []):
+                        body["caveats"] = [note, *body.get("caveats", [])]
+                    out[kid] = block
         return out
 
     @staticmethod

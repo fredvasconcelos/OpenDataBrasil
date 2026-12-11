@@ -305,3 +305,42 @@ def test_alias_repetido_e_recusado_no_registro() -> None:
     registry["familias"][0]["legacy_families"] = [copy.deepcopy(REGISTRO["familias"][0])]
     with pytest.raises(ValueError, match="repetido"):
         Families(registry)
+
+
+def test_universo_que_entra_em_familia_preserva_link_e_selecao_do_original() -> None:
+    registry = copy.deepcopy(REGISTRO)
+    registry["universos"] = [
+        {
+            "concept_id": "uni_x",
+            "label": "Conceito",
+            "note": "Nota preservada",
+            "options": [
+                {
+                    "kpi_id": "sidra_t4311_v4319",
+                    "target_kpi_id": "fam_abc",
+                    "label": "Total",
+                    "full_label": "Original",
+                    "table_ids": ["4311", "4314"],
+                },
+                {
+                    "kpi_id": "outro",
+                    "label": "Indígenas",
+                    "full_label": "Outro",
+                    "table_ids": ["1"],
+                },
+            ],
+        }
+    ]
+    inner = Inner()
+    service = FamilyKpiService(inner, Families(registry))
+    nav_raw, bodies = service.serialized(CTX)
+    items = json.loads(nav_raw)["themes"][0]["subthemes"][0]["kpis"]
+    assert [(k["kpi_id"], k["label"]) for k in items] == [("fam_abc", "Conceito")]
+    for kid in ["fam_abc", "sidra_t4311_v4319"]:
+        body = json.loads(bodies[kid])
+        assert body["universes"]["options"][0]["kpi_id"] == kid
+        assert body["caveats"][0] == "Nota preservada"
+        assert "target_kpi_id" not in body["universes"]["options"][0]
+    assert json.loads(bodies["outro"])["universes"]["options"][0]["kpi_id"] == "fam_abc"
+    assert service.kpi(CTX, "sidra_t4311_v4319") == "sidra_t4311_v4319"
+    assert inner.calls == []

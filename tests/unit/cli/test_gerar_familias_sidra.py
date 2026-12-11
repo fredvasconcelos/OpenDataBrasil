@@ -244,3 +244,66 @@ def test_fusao_com_alias_preserva_membros_opcoes_e_expansao_seguinte() -> None:
     )
     assert expanded["legacy_families"] == [legacy]
     assert expanded["options"][0]["id"] == "t20c2"
+
+
+def universos_anteriores() -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Dois universos já conferidos, com idades e nota metodológica distintas."""
+    units = [
+        unidade("t1", "Pessoas de 10 anos ou mais de idade", ["2010"]),
+        unidade("t2", "Pessoas de 14 anos ou mais de idade", ["2022"]),
+    ]
+    concepts, _ = MOD["build_universes"](units)
+    return units, {"universos": concepts}
+
+
+def test_novo_homonimo_nao_apaga_universo_aprovado() -> None:
+    units, previous = universos_anteriores()
+    homonym = unidade("t3", units[0]["label"], ["2022"])
+    concepts, skipped = MOD["build_universes"]([*units, homonym], previous=previous)
+    assert concepts == previous["universos"]
+    assert skipped == ["Pessoas"]
+
+
+def test_kpi_que_entra_em_familia_conserva_escolha_e_registra_destino() -> None:
+    units, previous = universos_anteriores()
+    family = {**units[0], "kpi_id": "fam_1", "tables": ["1", "3"]}
+    concepts, _ = MOD["build_universes"](
+        [family, units[1]], previous=previous, raw_units=units, targets={"t1": "fam_1"}
+    )
+    option = concepts[0]["options"][0]
+    assert option["kpi_id"] == "t1"
+    assert option["target_kpi_id"] == "fam_1"
+    assert option["table_ids"] == ["1", "3"]
+    assert concepts[0]["note"] == previous["universos"][0]["note"]
+    again, _ = MOD["build_universes"](
+        [family, units[1]],
+        previous={"universos": concepts},
+        raw_units=units,
+        targets={"t1": "fam_1"},
+    )
+    assert again == concepts
+
+
+@pytest.mark.parametrize("drift", ["ausente", "rotulo", "unidade", "qualificador"])
+def test_universo_anterior_ausente_ou_alterado_interrompe(drift: str) -> None:
+    units, previous = universos_anteriores()
+    changed = copy.deepcopy(units)
+    if drift == "ausente":
+        changed.pop(0)
+    elif drift == "rotulo":
+        changed[0]["label"] = "Pessoas de 10 anos ou mais de idade ocupadas"
+    elif drift == "unidade":
+        changed[0]["unidade"] = "%"
+    else:
+        changed[0]["label"] = "Pessoas de 15 anos ou mais de idade"
+    with pytest.raises(ValueError, match="universo anterior"):
+        MOD["build_universes"](changed, previous=previous)
+
+
+def test_novo_qualificador_ambiguo_fica_fora_sem_descartar_os_antigos() -> None:
+    units, previous = universos_anteriores()
+    extra = [
+        unidade(f"t{i}", "Pessoas indígenas de 10 anos ou mais de idade", ["2022"]) for i in [3, 4]
+    ]
+    concepts, _ = MOD["build_universes"]([*units, *extra], previous=previous)
+    assert concepts == previous["universos"]

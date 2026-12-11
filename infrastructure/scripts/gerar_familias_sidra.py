@@ -199,7 +199,7 @@ def build_registry(
     return out
 
 
-def preserve_registry_ids(
+def preserve_registry_ids(  # noqa: PLR0912 - guardas D5 por etapa
     registry: list[dict[str, Any]], previous: dict[str, Any], *, allow_merges: bool = False
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """D5: acrescentar membros conserva IDs de famílias e opções já publicadas.
@@ -331,59 +331,128 @@ def _methodology(members: list[tuple[dict[str, Any], dict[str, Any]]]) -> str | 
     )
 
 
-def build_universes(units: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
-    """Conceitos com variações de universo (ADR-0054), do mais amplo ao mais específico.
+def _universe_key(unit: dict[str, Any]) -> tuple[str, ...]:
+    """Chave V2 da ADR-0054, sem ampliar a lista aprovada de qualificadores."""
+    return (
+        unit["pesquisa"],
+        unit["assunto"],
+        unit["unidade"],
+        unit["tipo_periodo"],
+        universe_of(unit["label"])[0].casefold(),
+    )
 
-    ``units``: famílias e KPIs avulsos, com rótulo, pesquisa, assunto, unidade, tipo de
-    período, tabelas e períodos. Um grupo com dois membros de mesmos qualificadores fica
-    de fora (não é variação de universo) e vai para o relatório.
+
+def _concept_id(key: tuple[str, ...]) -> str:
+    return "uni_" + hashlib.sha256("|".join(key).encode()).hexdigest()[:10]
+
+
+def _previous_universes(
+    units: list[dict[str, Any]],
+    previous: dict[str, Any],
+    raw_units: list[dict[str, Any]],
+    targets: dict[str, str],
+) -> dict[str, dict[str, Any]]:
+    """Confere os universos anteriores antes de aceitar novas opções.
+
+    A entrada numa família conserva a identidade da escolha e registra seu destino.
+    O KPI original continua respondendo pelo próprio membro; nenhum valor é convertido.
     """
-    groups: dict[tuple[str, ...], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
-    names: dict[tuple[str, ...], str] = {}
-    for u in units:
-        stripped, sig = universe_of(u["label"])
-        key: tuple[str, ...] = (
-            u["pesquisa"],
-            u["assunto"],
-            u["unidade"],
-            u["tipo_periodo"],
-            stripped.casefold(),
-        )
-        names[key] = stripped
-        groups[key].append((u, sig))
+    available = {u["kpi_id"]: u for u in [*raw_units, *units]}
+    result = copy.deepcopy({c["concept_id"]: c for c in previous.get("universos", [])})
+    for cid, concept in result.items():
+        for option in concept["options"]:
+            kid = option["kpi_id"]
+            target = targets.get(kid, targets.get(option.get("target_kpi_id"), kid))
+            original, current = available.get(kid), available.get(target)
+            if original is None or current is None:
+                raise ValueError(f"{cid}: universo anterior ausente: {kid}")
+            if (
+                _concept_id(_universe_key(original)) != cid
+                or _universe_key(current) != _universe_key(original)
+                or original["label"] != option["full_label"]
+                or universe_of(current["label"])[1] != universe_of(original["label"])[1]
+                or not set(option["table_ids"]) <= set(current["tables"])
+            ):
+                raise ValueError(f"{cid}: universo anterior mudou de significado: {kid}")
+            option.update(
+                label=_option_label(universe_of(current["label"])[1], current["periods"]),
+                table_ids=current["tables"],
+            )
+            if target != kid:
+                option["target_kpi_id"] = target
+    return result
+
+
+def build_universes(
+    units: list[dict[str, Any]],
+    *,
+    previous: dict[str, Any] | None = None,
+    raw_units: list[dict[str, Any]] | None = None,
+    targets: dict[str, str] | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Agrupa universos V2 e conserva escolhas anteriores quando há novos homônimos.
+
+    Qualificadores repetidos novos ficam independentes. Não apagam um conceito já
+    conferido, nem substituem seu membro por outro denominador de percentual oficial.
+    """
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
+    for unit in units:
+        groups[_universe_key(unit)].append(unit)
+    old = _previous_universes(units, previous or {}, raw_units or [], targets or {})
     out, skipped = [], []
-    for key, members in groups.items():
-        if len(members) < 2 or not any(any(sig.values()) for _, sig in members):  # noqa: PLR2004
+    for key, candidates in groups.items():
+        cid = _concept_id(key)
+        prior = old.pop(cid, None)
+        name = prior["label"] if prior else universe_of(candidates[0]["label"])[0]
+        approved = copy.deepcopy(prior["options"]) if prior else []
+        used = {o.get("target_kpi_id", o["kpi_id"]) for o in approved}
+        known = {tuple(sorted(universe_of(o["full_label"])[1].items())) for o in approved}
+        fresh = [u for u in candidates if u["kpi_id"] not in used]
+        sigs = [tuple(sorted(universe_of(u["label"])[1].items())) for u in fresh]
+        counts = Counter(sigs)
+        ambiguous = any(n > 1 or sig in known for sig, n in counts.items())
+        if ambiguous:
+            skipped.append(name)
+            if not prior:
+                continue
+        for unit, sig in zip(fresh, sigs, strict=True):
+            if counts[sig] > 1 or sig in known:
+                continue
+            approved.append(
+                {
+                    "kpi_id": unit["kpi_id"],
+                    "label": _option_label(dict(sig), unit["periods"]),
+                    "full_label": unit["label"],
+                    "table_ids": unit["tables"],
+                }
+            )
+        if len(approved) < 2 or not any(  # noqa: PLR2004
+            any(universe_of(o["full_label"])[1].values()) for o in approved
+        ):
             continue
-        sigs = [tuple(sorted(sig.items())) for _, sig in members]
-        if len(set(sigs)) < len(sigs):
-            skipped.append(names[key])
-            continue
-        members.sort(
-            key=lambda us: (
-                us[1]["territory"] is not None,
-                us[1]["group"] is not None,
-                us[1]["age"] or 0,
-                us[0]["kpi_id"],
+        approved.sort(
+            key=lambda o: (
+                (sig := universe_of(o["full_label"])[1])["territory"] is not None,
+                sig["group"] is not None,
+                sig["age"] or 0,
+                o["kpi_id"],
             )
         )
-        digest = hashlib.sha256("|".join(key).encode()).hexdigest()[:10]
+        by_id = {u["kpi_id"]: u for u in [*(raw_units or []), *units]}
+        members = [
+            (by_id[o.get("target_kpi_id", o["kpi_id"])], universe_of(o["full_label"])[1])
+            for o in approved
+        ]
         out.append(
             {
-                "concept_id": f"uni_{digest}",
-                "label": names[key],
-                "note": _methodology(members),
-                "options": [
-                    {
-                        "kpi_id": u["kpi_id"],
-                        "label": _option_label(sig, u["periods"]),
-                        "full_label": u["label"],
-                        "table_ids": u["tables"],
-                    }
-                    for u, sig in members
-                ],
+                "concept_id": cid,
+                "label": name,
+                "note": (prior or {}).get("note") or _methodology(members),
+                "options": approved,
             }
         )
+    if old:
+        raise ValueError(f"Conceitos anteriores ausentes: {sorted(old)}")
     return out, skipped
 
 
@@ -624,15 +693,29 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - etapas sequenciais com relatóri
             if k["kpi_id"].startswith("sidra_t")
         }
         registry = build_registry(families, kpis)
+        previous = (
+            json.loads(a.registro_anterior.read_text(encoding="utf-8"))
+            if a.registro_anterior
+            else {}
+        )
         if a.registro_anterior:
             registry, preserved = preserve_registry_ids(
                 registry,
-                json.loads(a.registro_anterior.read_text(encoding="utf-8")),
+                previous,
                 allow_merges=a.aliases_de_fusao,
             )
             for family in families:
                 family["familia"] = preserved.get(family["familia"], family["familia"])
-        universes, skipped = build_universes(_units(registry, kpis, desc))
+        targets = {m["kpi_id"]: f["kpi_id"] for f in registry for m in f["members"]}
+        targets.update(
+            {old["kpi_id"]: f["kpi_id"] for f in registry for old in f.get("legacy_families", [])}
+        )
+        universes, skipped = build_universes(
+            _units(registry, kpis, desc),
+            previous=previous,
+            raw_units=_units([], kpis, desc),
+            targets=targets,
+        )
         (a.saida / "universos-relatorio.json").write_text(
             json.dumps(
                 {"conceitos": len(universes), "fora_por_qualificador_repetido": skipped},
