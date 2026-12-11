@@ -6,7 +6,7 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 ## 11/12/2026 — Códigos e significados na tabela — em desenvolvimento
 
-- Indicadores nominais apresentam o código e seu significado juntos, sem escalas de quantidade ou percentuais dos códigos.
+- Indicadores nominais apresentam o código e seu significado juntos, sem escalas de quantidade, classificação por valor ou percentuais dos códigos.
 - Filtros, períodos e exportações conservam os dados e os dicionários oficiais.
 
 ## 11/12/2026 — Aviso com os períodos indisponíveis — em desenvolvimento

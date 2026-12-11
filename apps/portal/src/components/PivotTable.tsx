@@ -320,7 +320,8 @@ export function PivotTable({ data, totals, shares: requestedShares, valueEncodin
     return (totalsOnly.at(-1) ?? { j: data.columns.length - 1 }).j;
   })();
   const [sortState, setSortState] = useState<{ shape: string; by: number | null; desc: boolean } | null>(null);
-  const sort = sortState?.shape === shape ? sortState : { shape, by: mainCol, desc: true };
+  const sort = valueEncoding ? { shape, by: null, desc: false }
+    : sortState?.shape === shape ? sortState : { shape, by: mainCol, desc: true };
   const order = data.rows.map((_, i) => i);
   if (sort.by !== null) {
     const col = sort.by;
@@ -492,7 +493,7 @@ export function PivotTable({ data, totals, shares: requestedShares, valueEncodin
                 {level === nc - 1 ? (
                   data.row_fields.map((rf, k) => (
                     <th scope="col" key={rf.id} className="pivot-corner" aria-sort={k === 0 && sort.by === null ? "ascending" : undefined}>
-                      {k === 0 ? (
+                      {k === 0 && !valueEncoding ? (
                         <button type="button" onClick={() => sortBy(null)} aria-label={t("sortByLabel", { field: rf.label })}>
                           {rf.label}
                         </button>
@@ -514,10 +515,10 @@ export function PivotTable({ data, totals, shares: requestedShares, valueEncodin
                     ))
                   : data.columns.map((c, j) => (
                       <th scope="col" key={`${level}-${c.keys.join("|")}`} aria-sort={ariaSort(j)} className={groupStart.has(j) ? "pivot-start" : undefined}>
-                        <button type="button" onClick={() => sortBy(j)} aria-label={t("sortByColumn", { column: c.labels.join(" · ") })}>
+                        {valueEncoding ? c.labels[level] : <button type="button" onClick={() => sortBy(j)} aria-label={t("sortByColumn", { column: c.labels.join(" · ") })}>
                           {c.labels[level]}
                           {arrow(j)}
-                        </button>
+                        </button>}
                       </th>
                     ))}
               </tr>

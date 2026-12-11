@@ -1313,6 +1313,20 @@ describe("Tabela dinâmica (DS 2.9): % por, linha de totais e aviso no botão i"
     expect(screen.queryByRole("button", { name: "Valores completos" })).toBeNull();
   });
 
+  it("códigos nominais conservam a ordem da fonte sem classificação por valor", async () => {
+    const { PivotTable } = await import("./PivotTable");
+    const data = { ...base,
+      col_fields: [{ id: "periodo", label: "Período" }],
+      rows: [{ keys: ["uf:12"], labels: ["Acre"] }, { keys: ["uf:35"], labels: ["São Paulo"] }],
+      columns: [{ keys: ["2024"], labels: ["2024"] }],
+      cells: [[{ value: 2, status: "valid" }], [{ value: 3, status: "valid" }]],
+    } as unknown as Pivot;
+    wrap(<PivotTable data={data} totals={{}} shares={false} selected={null} onSelect={vi.fn()}
+      valueEncoding={{ labels: { A: 2, Z: 3 }, ordered: false, aggregatable: false }} />);
+    expect(screen.getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Acre", "São Paulo"]);
+    expect(screen.queryByRole("button", { name: "Ordenar por 2024" })).toBeNull();
+  });
+
   it("o aviso de ausência lista só os períodos sem valor informados pela API", async () => {
     const { PivotTable } = await import("./PivotTable");
     const data = {
