@@ -46,6 +46,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from odb_modeling import contracts
+from odb_processing.contracts import Contract
 from odb_processing.quality import check_contract, check_required, check_unique
 from odb_semantics import SemanticCatalog
 from odb_semantics.capture_notes import merge_scope_notes
@@ -149,7 +150,15 @@ def copy_files(
                 "sha256_origem": sha256(src),
                 "sha256": sha256(target),
                 "bytes": target.stat().st_size,
-                "regravado": "string_view→large_string",
+                "regravado": "schema Arrow físico conferido por igualdade",
+                "conversoes_schema": {
+                    field.name: {
+                        "origem": str(field.type),
+                        "destino": str(cast_to.field(field.name).type),
+                    }
+                    for field in pq.read_schema(src)
+                    if field.name in cast_to.names and field.type != cast_to.field(field.name).type
+                },
                 "linhas": original.num_rows,
             }
         )
@@ -474,6 +483,65 @@ def promote_facts(
     return out
 
 
+def fact_frame(
+    path: str, version: int, ct: Contract, *, upgrade_legacy_precision: bool = False
+) -> tuple[pl.LazyFrame, list[str]]:
+    """Admite só a elevação exata 38,6 → 38,13 da ADR-0053, quando explícita."""
+    frame = pl.scan_delta(path, version=version)
+    actual = frame.collect_schema()
+    legacy = [
+        column
+        for column, dtype in ct.frame_schema().items()
+        if dtype == pl.Decimal(38, 13) and actual.get(column) == pl.Decimal(38, 6)
+    ]
+    if upgrade_legacy_precision and legacy:
+        frame = frame.with_columns(pl.col(column).cast(pl.Decimal(38, 13)) for column in legacy)
+    return frame, legacy if upgrade_legacy_precision else []
+
+
+def check_legacy_values(
+    name: str, cur: dict, frame: pl.LazyFrame, catalog: SemanticCatalog, columns: list[str]
+) -> list[str]:
+    """Exige igualdade do fato legado com as observações antes de elevar a escala."""
+    require(
+        not catalog.fact(name).classifications,
+        f"{name}: fato legado com classificações exige reconciliação própria antes do acréscimo",
+    )
+    indicators = [i for i in catalog.indicators if i.fact == name and i.column in columns]
+    require({i.column for i in indicators} == set(columns), f"{name}: medida legada sem indicador")
+    keys = ["geography_key", "period"]
+    source = cur["indicator_observation"]
+    for indicator in indicators:
+        observation = (
+            pl.scan_delta(local(source["uri"]), version=source["version"])
+            .filter(
+                (pl.col("dataset_id") == indicator.dataset)
+                & (pl.col("indicator_id") == indicator.id)
+            )
+            .select(*keys, "value", "breakdown_key")
+            .collect(engine="streaming")
+        )
+        require(
+            not observation.is_empty() and (observation["breakdown_key"] == "none").all(),
+            f"{name}: observação legada ausente ou com recortes; exige reconciliação própria",
+        )
+        fact = frame.select(*keys, pl.col(indicator.column).alias("_value")).collect(
+            engine="streaming"
+        )
+        joined = observation.with_columns(pl.lit(True).alias("_observation")).join(
+            fact.with_columns(pl.lit(True).alias("_fact")), on=keys, how="full", coalesce=True
+        )
+        require(
+            joined.filter(
+                pl.col("_observation").is_null()
+                | pl.col("_fact").is_null()
+                | ~pl.col("value").eq_missing(pl.col("_value"))
+            ).is_empty(),
+            f"{name}: valor legado diverge das observações; não elevar por inferência",
+        )
+    return [i.id for i in indicators]
+
+
 def combine_fact(
     name: str,
     cur: dict,
@@ -486,12 +554,18 @@ def combine_fact(
     require(cur[name]["contract"] == ond[name]["contract"] == ct.version, f"{name}: contrato mudou")
     pa_base = local(cur[name]["uri"])
     pa_additional = local(ond[name]["uri"], args.onda_raiz)
-    base = pl.scan_delta(pa_base, version=cur[name]["version"])
+    base, upgraded = fact_frame(
+        pa_base,
+        cur[name]["version"],
+        ct,
+        upgrade_legacy_precision=getattr(args, "upgrade_legacy_precision", False),
+    )
     additional = pl.scan_delta(pa_additional, version=ond[name]["version"])
     for frame in (base, additional):
         empty = frame.head(0).collect()
         result = check_contract(empty, ct)
         require(result.status.value == "pass", f"{name}: schema incompatível: {result}")
+    checked_legacy = check_legacy_values(name, cur, base, catalog, upgraded) if upgraded else []
     require_disjoint(base, additional, list(ct.key), name)
     a = dl.DeltaTable(pa_base, version=cur[name]["version"])
     b = dl.DeltaTable(pa_additional, version=ond[name]["version"])
@@ -516,6 +590,8 @@ def combine_fact(
         "rows_onda": counts[1],
         "coordenadas_disjuntas": True,
         "key": list(ct.key),
+        "precisao_legada_elevada": upgraded,
+        "indicadores_legados_reconciliados": checked_legacy,
         "files": files,
     }
     ref = {
@@ -546,6 +622,12 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     )
     p.add_argument("--semantica-onda", help="catálogo necessário ao acréscimo de fatos existentes")
     p.add_argument(
+        "--elevar-precisao-legada",
+        dest="upgrade_legacy_precision",
+        action="store_true",
+        help="no acréscimo, admite só Decimal(38,6) → Decimal(38,13), sem mudar valores ou versões",
+    )
+    p.add_argument(
         "--curado-combinado",
         action="store_true",
         help="o lado curado já é um release combinado (traz recortes nativos de outra onda)",
@@ -564,6 +646,8 @@ def main() -> None:  # noqa: PLR0915 - etapas sequenciais com provas explícitas
     require(all(t.startswith("fact_onda_t") for t in others_ond), "Tabela nativa inesperada")
     if args.append_coordinates and not args.curado_combinado:
         p.error("--acrescentar-coordenadas exige --curado-combinado")
+    if args.upgrade_legacy_precision and not args.append_coordinates:
+        p.error("--elevar-precisao-legada exige --acrescentar-coordenadas")
     if common_facts and not args.semantica_onda:
         p.error("fatos existentes exigem --semantica-onda")
     catalog = (

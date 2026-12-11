@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Precisão na ampliação de recortes — em desenvolvimento
+
+- Novos recortes podem manter valores históricos de tabelas legadas com precisão de 13 casas.
+- A conferência exige que os números antigos coincidam com as observações já preservadas.
+- Diferenças interrompem a integração; as versões anteriores continuam disponíveis.
+
 ## 10/12/2026 — Ampliação dos recortes existentes — em desenvolvimento
 
 - Tabelas já presentes podem receber novos recortes territoriais e períodos oficiais, com a mesma identificação.

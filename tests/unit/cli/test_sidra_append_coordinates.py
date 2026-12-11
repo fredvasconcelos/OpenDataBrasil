@@ -46,7 +46,7 @@ def descriptor(variable: int = 1) -> dict[str, Any]:
 
 
 def materialize(
-    folder: Path, level: str, *, variable: int = 1
+    folder: Path, level: str, *, variable: int = 1, first_value: str = "0.0000000000001"
 ) -> tuple[dict[str, Any], SemanticCatalog]:
     desc = descriptor(variable)
     data = CAPTURE["native_catalog"](desc).model_dump(mode="json")
@@ -85,7 +85,7 @@ def materialize(
             "D3C": period,
             "D3N": period,
         }
-        for period, value in [("2020", "0.0000000000001"), ("2021", "X" if level == "1" else "-")]
+        for period, value in [("2020", first_value), ("2021", "X" if level == "1" else "-")]
     ]
     raw = json.dumps([header, *rows]).encode()
     source = folder / "values.json"
@@ -199,6 +199,63 @@ def test_fato_com_medidas_diferentes_nao_ganha_schema_por_inferencia(tmp_path: P
     extra, catalog = materialize(tmp_path / "extra", "2", variable=2)
     with pytest.raises(MERGE["MergeError"], match="schema incompatível"):
         MERGE["combine_fact"]("fact_onda_t10", base, extra, options(tmp_path), catalog)
+
+
+def test_fato_legado_so_eleva_seis_casas_com_opcao_explicita(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1", first_value="0.123456")
+    extra, catalog = materialize(tmp_path / "extra", "2")
+    legacy_path = tmp_path / "legacy"
+    original = read(base, "fact_onda_t10").with_columns(pl.col("v1").cast(pl.Decimal(38, 6)))
+    original.write_delta(str(legacy_path))
+    base["fact_onda_t10"]["uri"] = legacy_path.as_uri()
+    args = options(tmp_path)
+    with pytest.raises(MERGE["MergeError"], match="schema incompatível"):
+        MERGE["combine_fact"]("fact_onda_t10", base, extra, args, catalog)
+    args.upgrade_legacy_precision = True
+    ref, report = MERGE["combine_fact"]("fact_onda_t10", base, extra, args, catalog)
+    expected = pl.concat(
+        [
+            original.with_columns(pl.col("v1").cast(pl.Decimal(38, 13))),
+            read(extra, "fact_onda_t10").select(original.columns),
+        ]
+    )
+    actual = pl.read_delta(ref["uri"]).select(original.columns)
+    assert_frame_equal(
+        actual.sort("geography_key", "period"), expected.sort("geography_key", "period")
+    )
+    assert report["precisao_legada_elevada"] == ["v1"]
+    assert report["indicadores_legados_reconciliados"] == ["sidra_t10_v1"]
+    assert_frame_equal(read(base, "fact_onda_t10"), original)
+    assert dl.DeltaTable(str(legacy_path)).version() == 0
+
+
+def test_fato_legado_de_outra_escala_continua_recusado(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1", first_value="0.12345")
+    extra, catalog = materialize(tmp_path / "extra", "2")
+    target = tmp_path / "unsupported"
+    read(base, "fact_onda_t10").with_columns(pl.col("v1").cast(pl.Decimal(38, 5))).write_delta(
+        str(target)
+    )
+    base["fact_onda_t10"]["uri"] = target.as_uri()
+    args = options(tmp_path)
+    args.upgrade_legacy_precision = True
+    with pytest.raises(MERGE["MergeError"], match="schema incompatível"):
+        MERGE["combine_fact"]("fact_onda_t10", base, extra, args, catalog)
+
+
+def test_fato_legado_divergente_da_observacao_nao_e_promovido(tmp_path: Path) -> None:
+    base, _ = materialize(tmp_path / "base", "1", first_value="0.1234567")
+    extra, catalog = materialize(tmp_path / "extra", "2")
+    target = tmp_path / "rounded"
+    read(base, "fact_onda_t10").with_columns(pl.col("v1").cast(pl.Decimal(38, 6))).write_delta(
+        str(target)
+    )
+    base["fact_onda_t10"]["uri"] = target.as_uri()
+    args = options(tmp_path)
+    args.upgrade_legacy_precision = True
+    with pytest.raises(MERGE["MergeError"], match="valor legado diverge"):
+        MERGE["combine_fact"]("fact_onda_t10", base, extra, args, catalog)
+    assert not (tmp_path / "combined").exists()
 
 
 def test_cobertura_cresce_sem_mudar_identidade_notas_ou_unidade(tmp_path: Path) -> None:

@@ -27,6 +27,24 @@ células de uma linha já existente exige outra conciliação e é recusado aqui
 Ausência, zero verdadeiro, sigilo, valor textual original e todas as demais
 colunas acompanham as células de origem.
 
+## Precisão de fatos legados
+
+Uma referência fixada pode apontar para um fato anterior à adoção das 13 casas,
+mesmo quando a observação compartilhada já usa o contrato atual. A opção
+`--elevar-precisao-legada` aplica somente `Decimal(38,6)` → `Decimal(38,13)` da
+ADR-0053, na nova cópia do fato; versões e arquivos anteriores são preservados.
+A opção exige `--acrescentar-coordenadas` e não altera as outras exigências de schema.
+
+Esse primeiro caso fica restrito a fatos sem classificações. Cada medida legada
+deve coincidir integralmente com as observações da base, por indicador, dataset,
+território e período, incluindo valores nulos. Divergência, coordenada ausente,
+outra escala ou fato legado com classificações interrompe o acréscimo. A cópia
+confere todas as colunas e registra as conversões físicas por arquivo.
+
+Isso acrescenta casas a números preservados; não recupera precisão já perdida e
+não homologa a candidata N5. Fatos legados com classificações continuam exigindo
+reconciliação própria antes da elevação.
+
 ## Integração e conferência
 
 Os scripts `combinar_releases_sidra.py` e `juntar_catalogos_sidra.py` exigem
