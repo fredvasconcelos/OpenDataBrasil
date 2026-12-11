@@ -7,6 +7,14 @@ A unidade descreve o valor e não é usada como qualificador. Ano isolado també
 identifica um recorte: diferenças apenas de edição continuam pendentes de prova de série.
 Os títulos completos e os nomes oficiais permanecem na fonte, na ficha e na busca.
 
+## Precisão dos fatos classificados — 11/12
+
+Na elevação exata de fatos legados de seis para treze casas, a reconciliação usa
+território, período e todas as classificações da célula, com a mesma extração de
+categorias do modelador. Troca de categorias, recortes incompletos, duplicações
+ou valores diferentes interrompem a integração. Igualdade de somas não substitui
+essa prova; não há preenchimento de células ou mudança de valor.
+
 ## Medidas representadas por categorias — 11/12
 
 Uma classificação contratada como tipo de medida pode usar o nome literal da

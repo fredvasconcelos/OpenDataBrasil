@@ -61,7 +61,7 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 - Novos recortes podem manter valores históricos de tabelas legadas com precisão de 13 casas.
 - A conferência exige que os números antigos coincidam com as observações já preservadas.
-- Diferenças interrompem a integração; as versões anteriores continuam disponíveis.
+- A conferência distingue cada categoria. Diferenças interrompem a integração; as versões anteriores continuam disponíveis.
 
 ## 10/12/2026 — Ampliação dos recortes existentes — em desenvolvimento
 

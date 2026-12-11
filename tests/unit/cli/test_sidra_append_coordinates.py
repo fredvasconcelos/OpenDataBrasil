@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import runpy
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -256,6 +257,64 @@ def test_fato_legado_divergente_da_observacao_nao_e_promovido(tmp_path: Path) ->
     with pytest.raises(MERGE["MergeError"], match="valor legado diverge"):
         MERGE["combine_fact"]("fact_onda_t10", base, extra, args, catalog)
     assert not (tmp_path / "combined").exists()
+
+
+@pytest.mark.parametrize("defeito", [None, "troca", "ausente", "repetida", "extra"])
+def test_reconciliacao_legada_compara_cada_categoria_sem_usar_totais(
+    tmp_path: Path, defeito: str | None
+) -> None:
+    desc = descriptor()
+    desc["Classificacoes"] = [
+        {
+            "Id": 2,
+            "Nome": "Sexo",
+            "Categorias": [
+                {"Id": 0, "Nome": "Total", "NivelIdentacao": 0},
+                {"Id": 4, "Nome": "Masculino", "NivelIdentacao": 1},
+                {"Id": 5, "Nome": "Feminino", "NivelIdentacao": 1},
+            ],
+        }
+    ]
+    catalog = CAPTURE["native_catalog"](desc)
+    facts = pl.DataFrame(
+        {
+            "geography_key": ["brasil:1", "brasil:1"],
+            "period": ["2020", "2020"],
+            "t10c2_key": ["t10c2:4", "t10c2:5"],
+            "v1": [Decimal("1.123456"), Decimal("2.123456")],
+        },
+        schema_overrides={"v1": pl.Decimal(38, 6)},
+    )
+    observation = facts.select(
+        "geography_key",
+        "period",
+        pl.col("t10c2_key").alias("breakdown_key"),
+        pl.col("v1").cast(pl.Decimal(38, 13)).alias("value"),
+    ).with_columns(
+        pl.lit("ibge-onda-t10").alias("dataset_id"), pl.lit("sidra_t10_v1").alias("indicator_id")
+    )
+    if defeito == "troca":
+        # A soma continua igual; trocar as categorias deve impedir a promoção.
+        observation = observation.with_columns(pl.col("value").reverse())
+    elif defeito == "ausente":
+        observation = observation.with_columns(pl.lit("none").alias("breakdown_key"))
+    elif defeito == "repetida":
+        observation = pl.concat([observation, observation.head(1)])
+    elif defeito == "extra":
+        observation = observation.with_columns(
+            (pl.col("breakdown_key") + "|t10c9:99").alias("breakdown_key")
+        )
+    target = tmp_path / "observations"
+    observation.write_delta(str(target))
+    refs = {"indicator_observation": {"uri": target.as_uri(), "version": 0}}
+    upgraded = facts.lazy().with_columns(pl.col("v1").cast(pl.Decimal(38, 13)))
+    if defeito:
+        with pytest.raises(MERGE["MergeError"]):
+            MERGE["check_legacy_values"]("fact_onda_t10", refs, upgraded, catalog, ["v1"])
+    else:
+        assert MERGE["check_legacy_values"]("fact_onda_t10", refs, upgraded, catalog, ["v1"]) == [
+            "sidra_t10_v1"
+        ]
 
 
 def test_cobertura_cresce_sem_mudar_identidade_notas_ou_unidade(tmp_path: Path) -> None:

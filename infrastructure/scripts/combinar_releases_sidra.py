@@ -46,6 +46,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from odb_modeling import contracts
+from odb_modeling.model import category_column
 from odb_processing.contracts import Contract
 from odb_processing.quality import check_contract, check_required, check_unique
 from odb_semantics import SemanticCatalog
@@ -503,13 +504,10 @@ def check_legacy_values(
     name: str, cur: dict, frame: pl.LazyFrame, catalog: SemanticCatalog, columns: list[str]
 ) -> list[str]:
     """Exige igualdade do fato legado com as observações antes de elevar a escala."""
-    require(
-        not catalog.fact(name).classifications,
-        f"{name}: fato legado com classificações exige reconciliação própria antes do acréscimo",
-    )
+    classifications = catalog.fact(name).classifications
     indicators = [i for i in catalog.indicators if i.fact == name and i.column in columns]
     require({i.column for i in indicators} == set(columns), f"{name}: medida legada sem indicador")
-    keys = ["geography_key", "period"]
+    keys = ["geography_key", "period", *classifications.values()]
     source = cur["indicator_observation"]
     for indicator in indicators:
         observation = (
@@ -518,15 +516,36 @@ def check_legacy_values(
                 (pl.col("dataset_id") == indicator.dataset)
                 & (pl.col("indicator_id") == indicator.id)
             )
-            .select(*keys, "value", "breakdown_key")
+            .select("geography_key", "period", "value", "breakdown_key")
             .collect(engine="streaming")
         )
-        require(
-            not observation.is_empty() and (observation["breakdown_key"] == "none").all(),
-            f"{name}: observação legada ausente ou com recortes; exige reconciliação própria",
-        )
+        require(not observation.is_empty(), f"{name}: observação legada ausente")
+        if classifications:
+            # Mesma chave usada pelo modelador: comparar marginais ou somas não
+            # prova as células de fatos como a 10008 (ADR-0053 e D-6).
+            observation = observation.with_columns(
+                category_column(cid).alias(column) for cid, column in classifications.items()
+            )
+            canonical = pl.concat_list(list(classifications.values())).list.sort().list.join("|")
+            require(
+                observation.filter(
+                    pl.any_horizontal(pl.col(c).is_null() for c in classifications.values())
+                    | (canonical != pl.col("breakdown_key"))
+                ).is_empty(),
+                f"{name}: recorte legado incompleto ou incompatível com as classificações",
+            )
+        else:
+            require(
+                (observation["breakdown_key"] == "none").all(),
+                f"{name}: observação legada com recortes fora do contrato",
+            )
         fact = frame.select(*keys, pl.col(indicator.column).alias("_value")).collect(
             engine="streaming"
+        )
+        require(
+            not observation.select(keys).is_duplicated().any()
+            and not fact.select(keys).is_duplicated().any(),
+            f"{name}: coordenada legada repetida; reconciliação exige chaves únicas",
         )
         joined = observation.with_columns(pl.lit(True).alias("_observation")).join(
             fact.with_columns(pl.lit(True).alias("_fact")), on=keys, how="full", coalesce=True
