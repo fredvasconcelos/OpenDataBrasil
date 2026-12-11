@@ -33,3 +33,12 @@ serviços selecionados, conforme a
 [descrição oficial da PINTEC](https://www.ibge.gov.br/estatisticas/multidominio/ciencia-tecnologia-e-inovacao/2054-np-pesquisa-de-inovacao/9141-pesquisa-de-inovacao.html).
 O enquadramento do catálogo mantém o nome da pesquisa e as classificações CNAE
 originais, sem harmonização entre CNAE 1.0 e 2.0 ou soma de edições.
+
+## Assunto acrescentado em 11/12 — população indígena
+
+`População indígena` entra em População e demografia, junto dos assuntos indígenas
+já cadastrados. É o assunto literal dos descritores das tabelas 9953, 10213,
+10224, 10228, 10233, 10245 e 10250. Os recortes por localidades, terras indígenas
+e unidades de conservação mantêm seus nomes e notas oficiais. O enquadramento
+não transforma pertencimento territorial em autodeclaração, não soma unidades
+de conservação sobrepostas e não equipara os universos de 2010 e 2022.

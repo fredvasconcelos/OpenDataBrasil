@@ -4,6 +4,10 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — População indígena no catálogo — em desenvolvimento
+
+- Novas tabelas indígenas entram em População e demografia, com os recortes e as definições de cada censo preservados.
+
 ## 11/12/2026 — Precisão na ampliação de recortes — em desenvolvimento
 
 - Novos recortes podem manter valores históricos de tabelas legadas com precisão de 13 casas.
