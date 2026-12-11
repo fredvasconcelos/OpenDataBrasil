@@ -701,6 +701,7 @@ function LoadedDashboard({ nav, kpi, onPreload }: { nav: PortalIndex; kpi: Kpi; 
                 legendTitle={`${legendTitle}${priced}`}
                 valueDisplay={valueDisplay}
                 legendSuffix={priced}
+                legendPrefix={mapShows.length ? `${mapShows.join(" · ")} · ` : ""}
               >
                 <nav
                   className="map-trail"

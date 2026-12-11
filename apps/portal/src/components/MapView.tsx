@@ -58,6 +58,8 @@ interface Props {
    */
   valueDisplay?: UnitDisplay | null;
   legendSuffix?: string;
+  /** Categoria efetivamente exibida, inclusive na escala abreviada (ADR-0053). */
+  legendPrefix?: string;
   /** Sobreposições do painel (ex.: trilha do recorte). */
   children?: ReactNode;
 }
@@ -101,6 +103,7 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
     legendTitle,
     valueDisplay = null,
     legendSuffix = "",
+    legendPrefix = "",
     children,
   },
   ref,
@@ -243,7 +246,7 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
   const legendAxis = valueDisplay
     ? axisScale(scale.breaks.flatMap(shownBounds).map((v) => v * valueDisplay.factor))
     : null;
-  const shownTitle = valueDisplay && legendAxis ? `${axisTitle(valueDisplay, legendAxis)}${legendSuffix}` : legendTitle;
+  const shownTitle = valueDisplay && legendAxis ? `${legendPrefix}${axisTitle(valueDisplay, legendAxis)}${legendSuffix}` : legendTitle;
   const legendFormat = valueDisplay && legendAxis ? (v: number) => legendAxis.format(v * valueDisplay.factor) : formatBound;
   const path = useMemo(() => {
     const projection = geoMercator().fitExtent(

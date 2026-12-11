@@ -8,6 +8,7 @@ import type { Detail, DetailNode, GeoCollection, Kpi, Navigation, Pivot, PortalI
 import { DetailTooltip, groupedLayout, groupedRows, tooltipMode } from "./DetailTooltip";
 import { navFixture } from "../lib/fixtures";
 import { allKpis } from "../lib/state";
+import { unitDisplay } from "../lib/displayUnits";
 import { AboutCatalogView } from "./AboutCatalog";
 import { HomeCatalog } from "./HomeCatalog";
 import { KpiInfo } from "./KpiInfo";
@@ -401,6 +402,28 @@ describe("MapView", () => {
     expect(screen.getByRole("button", { name: "Ver o Brasil inteiro" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Nordeste:/ }));
     expect(onSelect).toHaveBeenCalledWith("regiao:2");
+  });
+
+  it("conserva as categorias sem Total na legenda abreviada e no nome acessível", () => {
+    const { container } = wrap(
+      <MapView
+        collection={collection} context={null}
+        values={[
+          { geography_key: "regiao:1", name: "Norte", value: 1000000, status: "valid" },
+          { geography_key: "regiao:2", name: "Nordeste", value: 2000000, status: "valid" },
+        ]}
+        selected={null} focus={null} canUp={false}
+        onHover={vi.fn()} onSelect={vi.fn()} onDrill={() => true} onUp={vi.fn()} onReset={vi.fn()}
+        legendTitle="Lavoura temporária · Terras próprias · Pessoas"
+        legendPrefix="Lavoura temporária · Terras próprias · "
+        legendSuffix=" · referência preservada"
+        valueDisplay={unitDisplay("Pessoas")}
+        label="Pessoas · Grande Região · 2022"
+      />,
+    );
+    const title = "Lavoura temporária · Terras próprias · Pessoas (milhões) · referência preservada";
+    expect(container.querySelector(".legend-title")?.textContent).toBe(title);
+    expect(screen.getByRole("group", { name: `Legenda: ${title}` })).toBeTruthy();
   });
 
   it("apresenta o subtotal regional com identificação acessível e nota de parcialidade", () => {
