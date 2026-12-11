@@ -592,6 +592,7 @@
       "A4": "Em {periods}, há soma regional parcial: faltam dados na fonte. O valor exibido preserva esse status.",
       "V1": "{dimension}: a fonte não publica este detalhe por {level}. Há detalhe em: {levels}.",
       "V2": "{dimension}: a fonte não traz este detalhe para o recorte escolhido; a tabela mostra só o Total.",
+      "V3Periods": "Não há dados disponíveis em: {periods}. Sigilo não é classificado como ausência.",
       "V3": "Não há dados disponíveis para o nível e os períodos selecionados neste recorte. Sigilo não é classificado como ausência.",
       "V4": "A fonte não publica o cruzamento entre {dimensions} no nível {level}. Escolha um detalhe por vez.",
       "sources": "Tabelas de origem:"

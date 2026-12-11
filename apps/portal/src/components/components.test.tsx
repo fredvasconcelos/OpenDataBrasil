@@ -1290,6 +1290,26 @@ describe("Tabela dinâmica (DS 2.9): % por, linha de totais e aviso no botão i"
     expect(alert.textContent).toContain("c2: a fonte não publica este detalhe por Município");
   });
 
+  it("o aviso de ausência lista só os períodos sem valor informados pela API", async () => {
+    const { PivotTable } = await import("./PivotTable");
+    const data = {
+      ...base,
+      col_fields: [{ id: "periodo", label: "Período" }],
+      rows: [{ keys: ["brasil:1"], labels: ["Brasil"] }],
+      columns: [{ keys: ["2010"], labels: ["2010"] }, { keys: ["2022"], labels: ["2022"] }],
+      cells: [[{ value: null, status: "not_available" }, { value: 73268417, status: "valid" }]],
+      alerts: [{ severity: "danger", code: "V3", params: { level: "brasil", periods: ["2010"] } }],
+    } as unknown as Pivot;
+    wrap(<PivotTable data={data} totals={{}} shares={false} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toContain("Não há dados disponíveis em: 2010.");
+    expect(screen.getByRole("alert").textContent).not.toContain("2022");
+    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual(["…", "73.268.417"]);
+    cleanup();
+    data.alerts = [{ severity: "danger", code: "V3", params: { level: "brasil" } }];
+    wrap(<PivotTable data={data} totals={{}} shares={false} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toContain("para o nível e os períodos selecionados");
+  });
+
   it("amarelo mantém o i, abre só no clique e usa a classificação da API", async () => {
     const { PivotTable } = await import("./PivotTable");
     const data = { ...base, col_fields: [{ id: "periodo", label: "Período" }], rows: [{ keys: ["uf:29"], labels: ["Bahia"] }], columns: [{ keys: ["2008"], labels: ["2008"] }], cells: [[{ value: 1, status: "valid" }]], alerts: [{ severity: "warning", code: "A1", params: { level: "municipio", available_periods: ["2008"] } }] } as unknown as Pivot;

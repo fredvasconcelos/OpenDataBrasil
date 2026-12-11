@@ -233,7 +233,9 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
     const p = alert.params;
     const field = [...data.row_fields, ...data.col_fields].find((f) => f.id === p.dimension);
     const list = (values: readonly string[] = []) => values.map(formatPeriod).join(", ");
-    const code = alert.code === "A3" && p.reference === "published_total" ? "A3Territories" : alert.code;
+    const code = alert.code === "A3" && p.reference === "published_total"
+      ? "A3Territories"
+      : alert.code === "V3" && p.periods?.length ? "V3Periods" : alert.code;
     return t(`coverage.${code}`, {
       level: tl(p.level), dimension: field?.label ?? p.dimension ?? "",
       periods: list(p.periods), available: list(p.available_periods),

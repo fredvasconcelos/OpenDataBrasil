@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Aviso com os períodos indisponíveis — em desenvolvimento
+
+- Quando parte da seleção tem dados, o aviso de ausência lista somente os períodos indisponíveis informados pela fonte.
+- Os valores dos demais períodos e a distinção de sigilo permanecem preservados.
+
 ## 11/12/2026 — Novos assuntos organizados no catálogo — em desenvolvimento
 
 - Dados do entorno dos domicílios, dos serviços e da agropecuária entram nos respectivos temas.
