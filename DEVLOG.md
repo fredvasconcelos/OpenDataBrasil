@@ -49,7 +49,7 @@ vale para a data do registro: **Em teste** ainda não significa disponível na b
 
 ## 11/12/2026 — Ampliação dos dados SIDRA — em validação local
 
-- Acervo em revisão com mais de 461 milhões de observações, incluindo percentuais oficiais e novos recortes dos censos e da agropecuária.
+- Acervo em revisão com mais de 465 milhões de observações, incluindo percentuais oficiais e novos recortes dos censos e da agropecuária.
 - As tabelas preservam categorias sem Total publicado e unidades próprias de cada produto.
 - A conferência preserva valores, precisão, sigilo e origem, com as versões anteriores disponíveis.
 
