@@ -1369,6 +1369,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
             if args.tables and tid not in args.tables:
                 continue
             basic_variables = reviewed.get(tid, {}).get("basic_variables")
+            nominal_only = reviewed.get(tid, {}).get("nominal_only", False)
             tag = "-vars-" + fingerprint(basic_variables)[:8] if basic_variables is not None else ""
             folder = args.out / ("t" + tid + tag)
             if (folder / "semantic.json").exists():
