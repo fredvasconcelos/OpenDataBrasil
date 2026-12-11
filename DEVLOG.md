@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Ampliação dos dados SIDRA — em validação local
+
+- Acervo em revisão com 409,7 milhões de observações, incluindo percentuais oficiais e novos recortes dos censos e da agropecuária.
+- As tabelas preservam categorias sem Total publicado e unidades próprias de cada produto.
+- A conferência preserva valores, precisão, sigilo e origem, com as versões anteriores disponíveis.
+
 ## 11/12/2026 — População indígena no catálogo — em desenvolvimento
 
 - Novas tabelas indígenas entram em População e demografia, com os recortes e as definições de cada censo preservados.
