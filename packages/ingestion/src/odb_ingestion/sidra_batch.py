@@ -330,9 +330,13 @@ def validate_partition(  # noqa: PLR0912 - recusas independentes por coordenada
             expected_unit = published_units.get(row.get(dimension, ""), "")
             if expected_unit == "Não se aplica" and row.get("V") != "..":
                 raise ValueError("Categoria sem unidade física exige valor não aplicável")
-        if not expected_unit or row.get("MN") != expected_unit:
+        # A API omite MC/MN em células ... de 2010 nas 9856/9862 (Bronze de
+        # 11/12/2026). O marcador continua indisponível e a unidade fica vazia;
+        # nunca aceitar valor numérico, sigilo ou unidade divergente por essa via.
+        unit_omitted = row.get("V") == "..." and row.get("MC") == row.get("MN") == ""
+        if not expected_unit or (not unit_omitted and row.get("MN") != expected_unit):
             raise ValueError("Variável ou unidade diferente da fonte contratada")
-        if units[row["D2C"]] == "Percentual" and row.get("MC") != "2":
+        if units[row["D2C"]] == "Percentual" and row.get("MC") != "2" and not unit_omitted:
             raise ValueError("Unidade Percentual exige o código oficial 2 do SIDRA")
         for n, (_, _, cats) in enumerate(part.classifications, 4):
             if row.get(f"D{n}C") not in cats:

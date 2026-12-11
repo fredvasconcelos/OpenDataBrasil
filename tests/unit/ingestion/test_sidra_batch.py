@@ -1114,3 +1114,97 @@ def test_materializacao_nominal_reconcilia_raw_codigo_e_contrato(tmp_path: Path)
     saved = json.loads((tmp_path / "out/categorical-values.json").read_text())
     assert saved["variables"] == dictionaries
     assert saved["aggregatable"] is False
+
+
+@pytest.mark.parametrize("unit", ["Pessoas", "Percentual"])
+def test_celula_indisponivel_pode_omitir_ambos_os_campos_de_unidade(unit: str) -> None:
+    """9856/9862: ... não informa MC/MN; preservar bytes, marcador e coordenadas."""
+    partition = replace(part(), variables=(("1", unit),))
+    body = payload()
+    body[1].update(MC="", MN="", V="...")
+    body[2].update(MC="2" if unit == "Percentual" else "45", MN=unit)
+    raw = json.dumps(body).encode()
+    result = validate_partition(raw, partition)
+    assert result["rows"] == 2
+    assert json.dumps(body).encode() == raw
+
+
+@pytest.mark.parametrize(
+    ("value", "code", "name", "variable"),
+    [
+        ("0", "", "", "1"),
+        ("-", "", "", "1"),
+        ("X", "", "", "1"),
+        ("..", "", "", "1"),
+        ("NA", "", "", "1"),
+        ("...", "2", "", "1"),
+        ("...", "", "Outra unidade", "1"),
+        ("...", "", "", "999"),
+    ],
+)
+def test_omissao_de_unidade_nao_libera_valor_ou_variavel_sem_contrato(
+    value: str, code: str, name: str, variable: str
+) -> None:
+    body = payload()
+    body[1].update(V=value, MC=code, MN=name, D2C=variable)
+    with pytest.raises(ValueError, match="unidade diferente"):
+        validate_partition(json.dumps(body).encode(), part())
+
+
+def test_ausencia_de_unidade_na_bronze_segue_vazia_e_indisponivel_na_gold(tmp_path: Path) -> None:
+    scope = runpy.run_path(
+        str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py")
+    )
+    descriptor = {
+        "Id": 10,
+        "Nome": "População",
+        "Pesquisa": "Teste",
+        "TipoPeriodo": "Ano",
+        "Periodos": [{"Codigo": 2024}],
+        "Variaveis": [
+            {
+                "Id": 1,
+                "Nome": "População",
+                "Tipo": "Básica",
+                "CasasDecimaisArmazenamento": 0,
+                "UnidadeMedida": "Pessoas",
+            }
+        ],
+        "NiveisTerritoriais": [{"Id": 1, "QuantidadeUnidadesAtivas": 1}],
+        "Classificacoes": [
+            {
+                "Id": 2,
+                "Nome": "Sexo",
+                "Categorias": [{"Id": 0, "Nome": "Total"}, {"Id": 5, "Nome": "Mulheres"}],
+            }
+        ],
+    }
+    body = payload()
+    body[1].update(D4C="0", V="...", MC="", MN="")
+    body[2].update(V="10")
+    partition = replace(part(), classifications=(("2", "Sexo", ("0", "5")),))
+    raw = json.dumps(body).encode()
+    validate_partition(raw, partition)
+    source = tmp_path / "values.json"
+    source.write_bytes(raw)
+    scope["materialize"](
+        descriptor,
+        scope["native_catalog"](descriptor),
+        [
+            {
+                "raw_path": str(source),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "url": "https://apisidra.ibge.gov.br/values/t/10/n1/all/v/1/p/2024/c2/0,5",
+                "retrieved_at": "2026-12-11T12:50:00+00:00",
+            }
+        ],
+        tmp_path / "out",
+    )
+    assert source.read_bytes() == raw
+    for layer, table in [("silver", "sidra_observation"), ("gold", "indicator_observation")]:
+        frame = pl.read_delta(tmp_path / "out/lakehouse" / layer / table)
+        unavailable = frame.filter(pl.col("value_raw") == "...")
+        assert unavailable.height == 1
+        assert unavailable["value"][0] is None
+        assert unavailable["value_status"][0] == "not_available"
+        assert unavailable["unit_name" if layer == "silver" else "unit"][0] == ""

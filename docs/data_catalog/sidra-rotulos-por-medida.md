@@ -50,3 +50,12 @@ de conservação sobrepostas e não equipara os universos de 2010 e 2022.
 grupo de idade e sexo. Residência no território e pertencimento quilombola
 continuam conceitos distintos: o catálogo não transforma um no outro nem soma
 territórios ou percentuais. Os rótulos e denominadores oficiais são preservados.
+
+## Unidade omitida em célula indisponível — 11/12
+
+Nas tabelas 9856/9862, a resposta oficial para determinadas células de 2010
+traz `V=...` com `MC` e `MN` vazios. O adaptador aceita somente essa combinação
+para variável já contratada e unidade prevista não vazia. Conserva os campos
+vazios e o estado indisponível, sem criar unidade ou valor. Zero, sigilo, não
+aplicável, variável desconhecida, campos ausentes ou unidade divergente continuam
+recusados. O contrato de unidades por produto permanece independente.

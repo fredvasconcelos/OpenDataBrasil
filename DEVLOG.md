@@ -4,6 +4,10 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Células indisponíveis preservadas — em desenvolvimento
+
+- Células que a fonte publica sem valor e sem unidade conservam essa ausência, com o original e sua situação preservados.
+
 ## 11/12/2026 — Categoria visível na legenda do mapa — em desenvolvimento
 
 - Nas tabelas sem Total publicado, a legenda conserva o nome da categoria exibida, inclusive com valores abreviados.
