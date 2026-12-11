@@ -59,3 +59,25 @@ para variável já contratada e unidade prevista não vazia. Conserva os campos
 vazios e o estado indisponível, sem criar unidade ou valor. Zero, sigilo, não
 aplicável, variável desconhecida, campos ausentes ou unidade divergente continuam
 recusados. O contrato de unidades por produto permanece independente.
+
+## Assuntos acrescentados em 11/12 — quarta composição
+
+O enquadramento conserva os assuntos literais e a pesquisa oficial:
+
+| Assunto | Macrotema | Prova no descritor SIDRA |
+|---|---|---|
+| Aglomerado subnormal | Domicílios e famílias | 1424: domicílios ocupados e tipo de setor, somente municípios com presença identificada de aglomerados |
+| Faces de logradouros | Domicílios e famílias | 10088: faces de quadra na Pesquisa Urbanística do Entorno dos Domicílios, em setores selecionados |
+| Serviços prestados às famílias | Serviços | 2610: resultados das atividades econômicas da PAS, CNAE 2.0 |
+| Características básicas | Saúde | 3666: perfil dos escolares investigados na PeNSE |
+| Escolaridade materna e paterna | Saúde | 3679: contexto dos escolares segundo instrução dos pais, na PeNSE |
+| Contexto familiar | Saúde | 3693: refeições com pais ou responsáveis, na PeNSE |
+| Confederação da Agricultura e Pecuária do Brasil (CNA) | Agropecuária | 6962/6963: estabelecimentos e área no Censo Agropecuário |
+
+A PeNSE segue o enquadramento aprovado: escola em Educação, segurança em Segurança
+e os demais assuntos em Saúde. Instrução dos pais é contexto familiar dos escolares,
+sem equivaler a uma estimativa geral de escolaridade dos adultos. O recorte histórico
+de aglomerados e os setores de 2022 mantêm definições e coberturas distintas. Na 10088,
+zeros fora dos perímetros individualizados não comprovam informação sobre toda a área
+externa. CNA é o assunto/classificação do Censo, cujo produtor permanece o IBGE.
+Nenhum enquadramento altera valores, famílias, unidades ou denominadores.

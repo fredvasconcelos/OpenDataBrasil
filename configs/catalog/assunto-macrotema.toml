@@ -59,6 +59,8 @@ id = "domicilios"
 label = "Domicílios e famílias"
 assuntos = [
   "Adequação de moradia",
+  "Aglomerado subnormal",  # Censo: recorte habitacional histórico, sem equivalência com 2022.
+  "Faces de logradouros",  # Censo 2022: entorno dos domicílios nos setores selecionados.
   "Características do domicílio",
   "Domicílios",
   "Famílias",
@@ -167,6 +169,9 @@ assuntos = [
   "Aquisição de produtos alimentícios",
   "Asma",
   "Contexto socioeconômico",
+  "Características básicas",  # PeNSE: perfil dos escolares, sem estimar toda a população.
+  "Escolaridade materna e paterna",  # PeNSE: contexto familiar dos escolares investigados.
+  "Contexto familiar",
   "Imagem corporal",
   "Imagem corporal, atitude em relação ao peso corporal e estado nutricional",
   "Informações gerais",
@@ -216,6 +221,7 @@ assuntos = [
 id = "agro"
 label = "Agropecuária"
 assuntos = [
+  "Confederação da Agricultura e Pecuária do Brasil (CNA)",  # Censo Agropecuário: classificação publicada pelo IBGE.
   "Abate de animais",
   "Agricultura Familiar",
   "Agroindústria rural",
@@ -267,6 +273,7 @@ assuntos = [
 id = "servicos"
 label = "Serviços"
 assuntos = [
+  "Serviços prestados às famílias",  # PAS: atividades econômicas de serviços, não famílias censitárias.
   "Alojamento e/ou alimentação",
   "Atividades imobiliárias",
   "Correio e/ou telecomunicações",
