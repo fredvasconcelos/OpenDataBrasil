@@ -387,3 +387,59 @@ def test_categorias_de_medida_com_unidades_diferentes_recusam() -> None:
         CAPTURA["resolve_category_units"](restrito, ["11046"])["Variaveis"][0]["UnidadeMedida"]
         == "%"
     )
+
+
+def municipios_e_manejo() -> dict[str, Any]:
+    """Raízes distintas e categorias filhas oficiais da classificação 12961 (187)."""
+    desc = pmc()
+    desc["Id"] = 187
+    desc["Classificacoes"] = [
+        {
+            "Id": 12961,
+            "Nome": "Existência de catadores nas unidades de disposição de resíduos no solo",
+            "CategoriasPermitemObterTotal": True,
+            "CategoriasPodemSerSomadas": True,
+            "Categorias": [
+                {"Id": 120911, "Nome": "Total geral de municípios", "NivelIdentacao": 0},
+                {"Id": 120912, "Nome": "Total", "NivelIdentacao": 0},
+                {"Id": 120913, "Nome": "Existem", "NivelIdentacao": 1},
+                {"Id": 120914, "Nome": "Não existem", "NivelIdentacao": 1},
+            ],
+        }
+    ]
+    return desc
+
+
+def test_raiz_de_outro_universo_exige_declaracao_e_preserva_particao() -> None:
+    desc = municipios_e_manejo()
+    old = CAPTURA["native_catalog"](desc)
+    new = CAPTURA["native_catalog"](desc, independent_roots={"12961": ["120911"]})
+    before = old.classifications[0].model_dump(mode="json")
+    after = new.classifications[0].model_dump(mode="json")
+    assert before["roots"] == []
+    assert after.pop("roots") == ["120911"]
+    before.pop("roots")
+    assert after == before
+    assert new.indicators == old.indicators
+    assert new.facts == old.facts
+    assert all(not part.summable for part in new.classifications[0].partitions)
+
+
+@pytest.mark.parametrize(
+    "roots",
+    [["999"], ["120912"], ["120913"], ["120911", "120911"], "120911", [120911]],
+)
+def test_raizes_recusam_id_inexistente_total_filho_duplicacao_ou_tipo(roots: Any) -> None:
+    with pytest.raises(ValueError, match="raízes"):
+        CAPTURA["native_catalog"](municipios_e_manejo(), independent_roots={"12961": roots})
+
+
+def test_raizes_recusam_classificacao_ausente_ou_convertida_em_medidas() -> None:
+    with pytest.raises(ValueError, match="classificação nativa publicada"):
+        CAPTURA["native_catalog"](municipios_e_manejo(), independent_roots={"999": ["120911"]})
+    with pytest.raises(ValueError, match="classificação nativa publicada"):
+        CAPTURA["native_catalog"](
+            municipios_e_manejo(),
+            measure_classifications=["12961"],
+            independent_roots={"12961": ["120911"]},
+        )

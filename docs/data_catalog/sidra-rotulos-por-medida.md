@@ -109,3 +109,21 @@ de aglomerados e os setores de 2022 mantêm definições e coberturas distintas.
 zeros fora dos perímetros individualizados não comprovam informação sobre toda a área
 externa. CNA é o assunto/classificação do Censo, cujo produtor permanece o IBGE.
 Nenhum enquadramento altera valores, famílias, unidades ou denominadores.
+
+## Raízes publicadas que coexistem com o Total
+
+Uma tabela pode publicar o Total geral de municípios e, ao lado, o Total do universo
+com determinado serviço. O contrato `independent_roots` declara por classificação
+os IDs oficiais que já coexistem com o Total; não os transforma em filhos dele.
+Na 187, a raiz 120911 conserva o Total geral de municípios, enquanto 120912 continua
+sendo o Total da partição de existência de catadores nas unidades de disposição.
+
+Cada ID declarado precisa existir no topo oficial, no mesmo nível do Total, sem
+repetir o Total ou declarar seus descendentes. Classificação ausente do fato,
+IDs desconhecidos/duplicados ou tipos inválidos são recusados. Sem declaração,
+o comportamento anterior permanece. Partições, somabilidade, variáveis e fatos
+não mudam; preservar as raízes não autoriza somar ou encadear universos.
+
+Para ampliar coordenadas de tabelas presentes, a declaração deve conservar as raízes
+da base e passar pela comparação semântica integral antes da captura. Prova do
+schema físico e disjunção das novas chaves continuam obrigatórias antes de integrar.

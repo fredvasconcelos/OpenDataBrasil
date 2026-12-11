@@ -4,6 +4,11 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 11/12/2026 — Universos oficiais preservados nos recortes — em desenvolvimento
+
+- Totais gerais e totais de universos específicos permanecem identificados separadamente ao ampliar os recortes territoriais.
+- As categorias e os valores publicados conservam sua origem, sem soma entre esses universos.
+
 ## 11/12/2026 — Contagens distintas identificadas pelo nome — em desenvolvimento
 
 - Medidas publicadas como categorias podem conservar seu próprio nome no catálogo.

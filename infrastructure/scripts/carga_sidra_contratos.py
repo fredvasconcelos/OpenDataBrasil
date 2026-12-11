@@ -482,6 +482,56 @@ def measure_split(descriptor: dict[str, Any], measures: list[str] | None) -> dic
     return cl
 
 
+def published_independent_roots(
+    classification: dict[str, Any], declaration: list[str] | None, total: str
+) -> list[str]:
+    """Valida raízes declaradas que coexistem com o Total no topo oficial.
+
+    A 187 publica Total geral de municípios e Total do universo com manejo. O
+    acréscimo territorial conserva as raízes já contratadas, sem colocá-las sob
+    outro agregado, somá-las ou inferir uma correspondência entre universos.
+    """
+    if declaration is None:
+        return []
+    if (
+        not isinstance(declaration, list)
+        or any(not isinstance(key, str) for key in declaration)
+        or len(set(declaration)) != len(declaration)
+    ):
+        raise ValueError(f"c{classification['Id']}: raízes exigem lista de IDs distintos")
+    categories = classification["Categorias"]
+    depth = min(int(category.get("NivelIdentacao") or 0) for category in categories)
+    top = {
+        str(category["Id"])
+        for category in categories
+        if int(category.get("NivelIdentacao") or 0) == depth
+    }
+    if total not in top or not set(declaration) <= top - {total}:
+        raise ValueError(
+            f"c{classification['Id']}: raízes devem ser categorias publicadas no topo "
+            "ao lado do Total, sem repetir o Total ou declarar seus descendentes"
+        )
+    return list(declaration)
+
+
+def independent_root_contract(
+    descriptor: dict[str, Any],
+    measure: dict[str, Any] | None,
+    declarations: dict[str, list[str]] | None,
+) -> dict[str, list[str]]:
+    """Restringe as declarações às classificações que permanecem no fato."""
+    native_classes = {
+        str(cl["Id"])
+        for cl in descriptor["Classificacoes"]
+        if measure is None or cl["Id"] != measure["Id"]
+    }
+    if declarations is not None and (
+        not isinstance(declarations, dict) or not set(declarations) <= native_classes
+    ):
+        raise ValueError("Raízes independentes exigem classificação nativa publicada no fato")
+    return declarations or {}
+
+
 def native_catalog(
     descriptor: dict[str, Any],
     hierarchy_by_code: dict[str, dict[str, str]] | None = None,
@@ -495,6 +545,7 @@ def native_catalog(
     nominal_only: bool = False,
     category_unit_classifications: tuple[str, ...] = (),
     measure_category_labels: bool = False,
+    independent_roots: dict[str, list[str]] | None = None,
 ) -> SemanticCatalog:
     """Preserva classes/variáveis nativas; não inventa Total, soma ou método.
 
@@ -519,6 +570,7 @@ def native_catalog(
         if set(category_unit_classifications) != set(measure_classifications or []):
             raise ValueError("Unidade por produto exige um indicador por categoria de medida")
         category_unit_contracts(descriptor, category_unit_classifications)
+    root_contract = independent_root_contract(descriptor, measure, independent_roots)
     classes = []
     for cl in descriptor["Classificacoes"]:
         if measure is not None and cl["Id"] == measure["Id"]:
@@ -553,6 +605,9 @@ def native_catalog(
                 "silver_dimension": cl["Nome"],
                 "total": detail.total,
                 "total_published": not only,
+                "roots": published_independent_roots(
+                    cl, root_contract.get(str(cl["Id"])), detail.total
+                ),
                 "datasets": [dataset],
                 "partitions": [
                     {
@@ -1225,6 +1280,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                 nominal_only=nominal_only,
                 category_unit_classifications=category_unit_classifications,
                 measure_category_labels=reviewed.get(tid, {}).get("measure_category_labels", False),
+                independent_roots=reviewed.get(tid, {}).get("independent_roots"),
             )
             catalog = categorical_catalog(
                 catalog,
