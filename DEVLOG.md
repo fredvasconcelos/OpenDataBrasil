@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 12/12/2026 — Mais tabelas e moradores indígenas no catálogo — em validação local
+
+- Nova remessa reúne 19 tabelas, 40 medidas e 4.790.379 observações, preservando a origem e os recortes anteriores.
+- Moradores indígenas em domicílios particulares permanentes ocupados ganham escolha própria de universo, com os totais gerais e quilombolas mantidos separadamente.
+- A conferência de consultas, arquivos e navegação continua em andamento; a cobertura SIDRA permanece parcial.
+
 ## 12/12/2026 — Novas tabelas e escolhas de universo — em validação local
 
 - Nova remessa acrescenta 43 tabelas, 107 medidas e 9.441.234 observações ao acervo.
