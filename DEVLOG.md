@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 13/12/2026 — Mais 17 tabelas SIDRA — conferidas em revisão local
+
+- Nova remessa acrescenta 79 medidas e 944.787 observações, preservando os recortes e a origem dos dados anteriores.
+- Escolhas de universo e séries mensais foram conferidas, junto de exportações e navegação em computador e celular.
+- A ampliação está disponível na revisão local; a cobertura SIDRA continua parcial.
+
 ## 12/12/2026 — Mais tabelas e moradores indígenas no catálogo — em validação local
 
 - Nova remessa reúne 19 tabelas, 40 medidas e 4.790.379 observações, preservando a origem e os recortes anteriores.
