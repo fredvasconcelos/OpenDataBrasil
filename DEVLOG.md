@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 12/12/2026 — Mais recortes estaduais com calendário oficial — em validação local
+
+- Nova remessa acrescenta 163.323 observações em 67 tabelas já presentes no acervo.
+- Os recortes estaduais respeitam os anos publicados para cada indicador, preservando as lacunas da fonte.
+- Valores, estados de disponibilidade, famílias e escolhas de universo permanecem preservados; a cobertura SIDRA continua parcial.
+
 ## 12/12/2026 — Recortes regionais com universos preservados — em validação local
 
 - Nova remessa acrescenta 9.017.477 observações de 167 tabelas já presentes no acervo.
