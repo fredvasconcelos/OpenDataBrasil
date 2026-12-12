@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 12/12/2026 — Rotatividade industrial em recortes mensais — em validação local
+
+- Novo lote reúne 14.880 observações mensais de duas tabelas de rotatividade na indústria, com recortes por Grande Região e Unidade da Federação.
+- Os períodos publicados e a origem de cada célula são preservados na integração.
+- A conferência de catálogo e consumo continua em andamento, com cobertura SIDRA parcial.
+
 ## 12/12/2026 — Mais recortes estaduais com calendário oficial — em validação local
 
 - Nova remessa acrescenta 163.323 observações em 67 tabelas já presentes no acervo.
