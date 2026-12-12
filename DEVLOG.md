@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 12/12/2026 — Recortes regionais com universos preservados — em validação local
+
+- Nova remessa acrescenta 9.017.477 observações de 167 tabelas já presentes no acervo.
+- Totais gerais e raízes de universos específicos conservam suas categorias e seus valores oficiais nos novos recortes regionais.
+- A ampliação respeita os períodos publicados em cada nível territorial; a cobertura SIDRA continua parcial.
+
 ## 12/12/2026 — Mais recortes regionais da SIDRA — em validação local
 
 - Nova remessa acrescenta 20.472.436 observações em recortes de Grandes Regiões e Unidades da Federação de 1.279 tabelas já presentes.
