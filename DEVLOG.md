@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 12/12/2026 — Novas tabelas e escolhas de universo — em validação local
+
+- Nova remessa acrescenta 43 tabelas, 107 medidas e 9.441.234 observações ao acervo.
+- Famílias e escolhas de universo anteriores são preservadas, com novas opções ligadas às tabelas de origem.
+- Valores, estados de disponibilidade e fontes foram conciliados com os dados capturados; a cobertura SIDRA continua parcial.
+
 ## 12/12/2026 — Unidade das emissões por tipo de gás — em desenvolvimento
 
 - Cadastro de Gigagramas preserva a unidade física e os valores publicados nas tabelas de emissões.
