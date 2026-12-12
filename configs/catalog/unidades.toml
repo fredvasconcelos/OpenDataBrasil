@@ -465,6 +465,12 @@ abreviar = true
 observacao = "Prefixo mantido"
 
 [[unidades]]
+publicada = "Gigagramas"
+tipo = "quantidade"
+abreviar = false
+observacao = "Unidade física literal das tabelas SIDRA 766, 3855 e 6394. Valores e tipos de gás preservados; a equivalência informada pela fonte não é aplicada aos dados."
+
+[[unidades]]
 publicada = "Gigagrama de gás carbônico equivalente"
 tipo = "quantidade"
 fator = 1
