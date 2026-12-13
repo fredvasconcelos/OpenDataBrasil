@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 13/12/2026 — Revisão funcional aprovada para prova local — em teste local
+
+- A nova remessa SIDRA passou pela conciliação de dados, exportações e navegação, com conferência do mantenedor.
+- A versão atual fica consolidada para a prova final local; a cobertura dos dados continua parcial.
+- Novas ingestões estão pausadas durante esse fechamento. Esta etapa não representa publicação na beta.
+
 ## 13/12/2026 — Novos recortes municipais e de saúde — em validação local
 
 - Oito tabelas adicionais ampliam os recortes de saúde bucal, mobilidade urbana, educação e famílias.
