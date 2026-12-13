@@ -9,6 +9,7 @@ import { DetailTooltip, groupedLayout, groupedRows, tooltipMode } from "./Detail
 import { navFixture } from "../lib/fixtures";
 import { allKpis } from "../lib/state";
 import { unitDisplay } from "../lib/displayUnits";
+import { formatBound } from "../lib/format";
 import { AboutCatalogView } from "./AboutCatalog";
 import { HomeCatalog } from "./HomeCatalog";
 import { KpiInfo } from "./KpiInfo";
@@ -464,6 +465,20 @@ describe("MapView", () => {
     expect(container.querySelector(".legend-title")?.textContent).toBe("CO2 · Gigagramas");
     expect(screen.getByRole("group", { name: "Legenda: CO2 · Gigagramas" }).textContent).toContain("739.671");
     expect(screen.getByRole("button", { name: "Norte: 739.671" })).toBeTruthy();
+  });
+
+  it("usa o formato compacto das Contas nos limites da legenda", () => {
+    wrap(<MapView
+      collection={collection} context={null}
+      values={[{ geography_key: "regiao:1", name: "Norte", value: 12_500_000_000, status: "valid" }]}
+      selected={null} focus={null} canUp={false}
+      onHover={vi.fn()} onSelect={vi.fn()} onDrill={() => true} onUp={vi.fn()} onReset={vi.fn()}
+      legendTitle="Valor recebido (R$)" boundFormat={formatBound}
+      label="Destino dos recursos"
+    />);
+    const legend = screen.getByRole("group", { name: "Legenda: Valor recebido (R$)" }).textContent ?? "";
+    expect(legend).toMatch(/\bbi\b/);
+    expect(legend).not.toContain("12.500.000.000");
   });
 
   it("apresenta o subtotal regional com identificação acessível e nota de parcialidade", () => {

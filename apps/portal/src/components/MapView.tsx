@@ -59,6 +59,11 @@ interface Props {
   legendSuffix?: string;
   /** Categoria efetivamente exibida, inclusive na escala abreviada (ADR-0053). */
   legendPrefix?: string;
+  /**
+   * Formato dos limites da legenda quando não há `valueDisplay`. O padrão é o valor publicado
+   * por extenso (unidades sem escala, como Gigagramas); as Contas usam o compacto ("10 bi").
+   */
+  boundFormat?: (value: number) => string;
   /** Sobreposições do painel (ex.: trilha do recorte). */
   children?: ReactNode;
 }
@@ -103,6 +108,7 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
     valueDisplay = null,
     legendSuffix = "",
     legendPrefix = "",
+    boundFormat = formatPublished,
     children,
   },
   ref,
@@ -246,7 +252,7 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
     ? axisScale(scale.breaks.flatMap(shownBounds).map((v) => v * valueDisplay.factor))
     : null;
   const shownTitle = valueDisplay && legendAxis ? `${legendPrefix}${axisTitle(valueDisplay, legendAxis)}${legendSuffix}` : legendTitle;
-  const legendFormat = valueDisplay && legendAxis ? (v: number) => legendAxis.format(v * valueDisplay.factor) : formatPublished;
+  const legendFormat = valueDisplay && legendAxis ? (v: number) => legendAxis.format(v * valueDisplay.factor) : boundFormat;
   const path = useMemo(() => {
     const projection = geoMercator().fitExtent(
       [

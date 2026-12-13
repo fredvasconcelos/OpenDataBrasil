@@ -1765,11 +1765,11 @@ button.contas-bar[aria-pressed="true"] { background: var(--odbr-bg-selected); bo
 .period-badge.is-open { background: var(--odbr-info-bg); border-color: var(--odbr-info); color: var(--odbr-info); }
 .period-badge.is-incomplete { background: var(--odbr-warning-bg); border-color: var(--odbr-warning-border); color: var(--odbr-text); }
 .period-badge.is-incomplete svg { color: var(--odbr-warning); }
-.contas-references { flex-basis: 100%; min-width: 0; color: var(--odbr-text-body); }
-.contas-references summary { width: fit-content; cursor: pointer; font-weight: 600; }
-.contas-references ul { padding-inline-start: 1.25rem; }
-.contas-references li + li { margin-top: 0.375rem; }
-.contas-references a { overflow-wrap: anywhere; }
+:is(.contas-references, .contas-source-check) { flex-basis: 100%; min-width: 0; color: var(--odbr-text-body); }
+:is(.contas-references, .contas-source-check) summary { width: fit-content; cursor: pointer; font-weight: 600; }
+:is(.contas-references, .contas-source-check) ul { padding-inline-start: 1.25rem; }
+:is(.contas-references, .contas-source-check) li + li { margin-top: 0.375rem; }
+:is(.contas-references, .contas-source-check) a { overflow-wrap: anywhere; }
 /* Tooltip das contas: mesma estrutura do DetailTooltip */
 .tooltip.tooltip-inline { position: static; animation: none; }
 .tt-full { margin: -0.375rem 0 0; font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text-body); }
@@ -1920,7 +1920,9 @@ a.kpi-link:hover { text-decoration: underline; }
 /* Fonte: a mesma faixa do Painel das Estatísticas. */
 .contas-foot { grid-area: foot; min-width: 0; }
 .contas-foot .meta-body ul { margin: 0; padding-left: 1.25rem; }
-.contas-foot .contas-references { margin-top: var(--odbr-space-2); color: var(--odbr-text-body); }
+.contas-foot :is(.contas-references, .contas-source-check) { margin-top: var(--odbr-space-2); color: var(--odbr-text-body); }
+/* Composição por fonte dentro das notas: separada das notas seguintes por um fio. */
+.contas-foot .meta-body > .contas-source { padding-bottom: var(--odbr-space-3); margin-bottom: var(--odbr-space-1); border-bottom: 1px solid var(--odbr-divider); }
 
 /* Tela cheia (≥ 1600 px), como as Estatísticas: tudo na altura da janela.
    Bloco esquerdo: mapa sobre a evolução. Bloco direito: distribuição por área sobre
@@ -2020,11 +2022,6 @@ a.kpi-link:hover { text-decoration: underline; }
 .data-table.contas-source-table th:first-child {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-@media (min-width: 1600px) and (min-height: 851px) {
-  .contas-dashboard .contas-grid:has(.contas-source-table) {
-    grid-template-rows: auto auto minmax(min-content, 1.2fr) minmax(min-content, 1fr) auto;
-  }
 }
 
 /* ===== Início (landing) e páginas do projeto: Roadmap, Linha do tempo e Colaboradores (ADR-0049) =====

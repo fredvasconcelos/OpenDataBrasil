@@ -9,7 +9,7 @@ export function ContasSourceDetails({ table, territory, area }: { table: ContasT
   const t = useTranslations("contas.sources");
   const sources = table.provenance.source_components ?? [];
   const query = contasQuery({ lens: "A", geography_key: table.geography_key, periods: table.provenance.periods, group_by: "value_source", filter: table.filters });
-  return <div>
+  return <div className="contas-source">
     <h3>{t("title")}</h3>
     <p>{territory} · {periodsLabel(table.provenance.periods)} · {area ?? t("allAreas")}</p>
     {sources.length ? <div className="table-wrap"><table className="data-table contas-source-table">
@@ -19,7 +19,7 @@ export function ContasSourceDetails({ table, territory, area }: { table: ContasT
       <tfoot><tr><th scope="row">{t("total")}</th><td>{brl(table.value_total)}</td></tr></tfoot>
     </table></div> : <p>{t("unavailable")}</p>}
     <p>{t("explanation")}</p>
-    <details className="contas-references"><summary>{t("consult")}</summary><div className="meta-body">
+    <details className="contas-source-check"><summary>{t("consult")}</summary><div className="meta-body">
       <p>{t("scope")}</p>
       {sources.map((source) => <div key={source.source_id}>
         <h4>{source.label}</h4><p>{t("componentMonths")}: {source.periods.map(periodLabel).join(", ")}</p><p>{source.instructions}</p>

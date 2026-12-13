@@ -6,6 +6,10 @@ for (const width of [1920, 1440, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.addInitScript((value) => localStorage.setItem("odbr-theme", value), theme);
       await page.goto("/contas/painel?geography=municipio%3A2506301&period=2025");
+      // A composição fica em "Notas e proveniência"; a faixa da fonte é uma linha só.
+      const notes = page.locator(".contas-foot .meta-more > summary");
+      await expect(notes).toBeVisible({ timeout: 60000 });
+      await notes.click();
       const heading = page.getByRole("heading", { name: "De onde vem este montante", exact: true });
       await expect(heading).toBeVisible({ timeout: 60000 });
       const section = heading.locator("..");

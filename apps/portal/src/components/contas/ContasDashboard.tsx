@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { contasApi } from "@/lib/api/contas";
 import { toMapValues, toSeries } from "@/lib/contas/adapt";
 import { periodLabel } from "@/lib/contas/format";
+import { formatBound } from "@/lib/format";
 import { availablePeriods, defaultPeriod, findState, panelHref, readContasState } from "@/lib/contas/state";
 import type { ContasMeta } from "@/lib/contas/types";
 import { useAsync } from "@/lib/useAsync";
@@ -118,7 +119,7 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
               <MapView groupedControls collection={data.collection} context={data.context} values={toMapValues(data.map)} selected={displayed.geography} focus={data.within ?? null} fitRequest={{ key: data.within ?? null, n: 0 }} canUp={displayed.geography !== "brasil:1"} loading={loaded.loading}
                 onHover={(key, label, event) => setHover(key ? { key, name: label, x: event.clientX, y: event.clientY } : null)}
                 onSelect={(key) => change({ geography: key, page: 1 })} onDrill={(key) => { change({ geography: key, page: 1 }); return true; }} onUp={up} onReset={() => change({ geography: "brasil:1", page: 1 })}
-                label={t("map.title")} legendTitle={t("map.legend")}>
+                label={t("map.title")} legendTitle={t("map.legend")} boundFormat={formatBound}>
                 {/* Trilha do recorte dentro do mapa, como no Painel das Estatísticas. */}
                 <nav className="map-trail" aria-label={t("territoryTrail")}>
                   <ol>
@@ -158,10 +159,12 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
             <p className="meta-source">
               <strong>{t("sourceLabel")}:</strong> {t("sourceBody")}{hasTesouro ? ` · ${t("tesouroShort")}` : ""} · {t("release")} <code>{data.series.provenance.release_id.slice(0, 8)}</code>
             </p>
-            <ContasSourceDetails table={data.sources} territory={name} area={selectedArea} />
+            {/* A faixa da fonte fica numa linha, como na beta; a composição por fonte abre
+                as "Notas e proveniência", junto do restante da proveniência. */}
             <details className="meta-more">
               <summary>{t("notes")}</summary>
               <div className="meta-body">
+                <ContasSourceDetails table={data.sources} territory={name} area={selectedArea} />
                 <p>{t("map.note")}</p>
                 <p>{t("mapTotalNote")}</p>
                 {hasTesouro ? <p>{t("tesouro")}</p> : null}
