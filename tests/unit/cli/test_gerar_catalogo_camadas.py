@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -613,3 +614,81 @@ def test_unidade_nunca_e_usada_como_qualificador_residual() -> None:
     qualifiers = MODULE.qualifiers([first, second], "População")
     assert qualifiers == ["tabela 10", "tabela 20"]
     assert all("pessoas" not in q.casefold() for q in qualifiers)
+
+
+# ------------------------------------------------- pesquisa de origem (ADR-0058)
+
+PESQUISAS = {
+    "pesquisas": [
+        {
+            "id": "censo",
+            "rotulo": "Censo Demográfico",
+            "sigla": "",
+            "instituicao": "IBGE",
+            "nomes_sidra": ["Censo Demográfico"],
+        },
+        {
+            "id": "ods",
+            "rotulo": "Objetivos de Desenvolvimento Sustentável",
+            "sigla": "ODS",
+            "instituicao": "IBGE",
+            "compilacao": True,
+            "nomes_sidra": ["Objetivos de Desenvolvimento Sustentável"],
+        },
+        {"id": "sim", "rotulo": "SIM", "instituicao": "DATASUS", "tabelas": ["2"]},
+    ]
+}
+
+
+def test_l1_leva_a_pesquisa_de_cada_indicador_na_ordem_da_configuracao() -> None:
+    surveys = MODULE.survey_resolver(
+        PESQUISAS, {"1": "Censo  demográfico "}.get
+    )  # nome do descritor com espaço e caixa diferentes
+    search = MODULE.build_layers(NAV, None, now=WHEN, surveys=surveys)["search.json"]
+    assert search["kpis"]["cols"][-1] == "survey"
+    assert [row[-1] for row in search["kpis"]["rows"]] == [0, 0, 1]
+    assert search["surveys"] == [
+        {
+            "id": "censo",
+            "label": "Censo Demográfico",
+            "short": "",
+            "institution": "IBGE",
+            "compilation": False,
+            "names": ["Censo Demográfico"],
+        },
+        {
+            "id": "sim",
+            "label": "SIM",
+            "short": "",
+            "institution": "DATASUS",
+            "compilation": False,
+            "names": [],
+        },
+    ]
+
+
+def test_sem_pesquisas_a_l1_fica_como_antes() -> None:
+    search = MODULE.build_layers(NAV, None, now=WHEN)["search.json"]
+    assert "surveys" not in search
+    assert search["kpis"]["cols"] == MODULE.KPI_COLS
+
+
+def test_pesquisa_sem_entrada_faz_a_geracao_falhar() -> None:
+    surveys = MODULE.survey_resolver(PESQUISAS, {"1": "Pesquisa Nova"}.get)
+    with pytest.raises(ValueError, match=r"tabela 1 \(Pesquisa Nova\)"):
+        MODULE.build_layers(NAV, None, now=WHEN, surveys=surveys)
+
+
+def test_nome_do_sidra_em_duas_pesquisas_falha() -> None:
+    config = {"pesquisas": [*PESQUISAS["pesquisas"], {**PESQUISAS["pesquisas"][0], "id": "x"}]}
+    with pytest.raises(ValueError, match="duas pesquisas"):
+        MODULE.survey_resolver(config, lambda _t: None)
+
+
+def test_configuracao_real_tem_ids_validos_e_sem_nome_repetido() -> None:
+    path = Path(__file__).parents[3] / "configs/catalog/pesquisas.toml"
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    entries, resolve = MODULE.survey_resolver(config, lambda _t: None)
+    assert len({e["id"] for e in entries}) == len(entries)
+    assert resolve("SINESP-VDE")[0] is not None
+    assert resolve("SIM-DORES")[0] is not None

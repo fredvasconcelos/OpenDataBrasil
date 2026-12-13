@@ -3,6 +3,31 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.27.0 — pesquisa de origem nas Estatísticas (13/12/2026)
+
+Filtro novo na página Estatísticas, aprovado pelo mantenedor em 13/12 a partir de um protótipo
+com dados reais (ADR-0058). Em vez de uma página só para pesquisas, a pesquisa vira uma camada
+de filtro antes do tema.
+
+- **Carrossel "Pesquisa de origem"** entre a busca e as etiquetas de tema (`.survey-filter`):
+  cartão de superfície com título em sobrelinha, frase de ajuda e setas (40 px, raio 20) que
+  rolam a faixa em 80% da largura (sem animação com `prefers-reduced-motion`).
+- **Cartão de pesquisa** (`.survey-card`, 196 px, mín. 96 px de altura, raio `md`): nome 13/900,
+  linha curta 12/700 `text-muted` (sigla, "compilação", instituição) e, embaixo, indicadores e
+  temas em números tabulares. O primeiro cartão, "Todas as pesquisas", tira o filtro. Ordem: do
+  que publica mais indicadores para o que publica menos. Só aparecem pesquisas com indicador.
+- **Escolhido** (`aria-pressed="true"`): fundo `bg-selected`, borda `primary` de 2 px e barra
+  indicadora de 3 px embaixo em `indicator` (azul no claro, amarelo no escuro). Clicar de novo
+  tira o filtro. Hover só troca fundo e borda.
+- **Efeito do filtro:** etiquetas de tema e grade passam a mostrar só os temas da pesquisa; o
+  cartão de tema diz "377 de 435 indicadores"; a busca procura dentro do recorte. Uma faixa
+  `info-bg` (`.survey-status`, `role="status"`) resume "Censo Demográfico: 932 indicadores em
+  6 temas." com "Limpar filtro"; nas compilações (IDS, ODS) acrescenta a nota da fonte original.
+- **Dados:** a pesquisa de cada indicador vem da L1 (coluna `survey`, de
+  `configs/catalog/pesquisas.toml`). L1 sem a coluna (catálogo antigo): o carrossel não aparece.
+- **Celular (≤ 575 px):** cartões de 168 px, sem setas (a faixa rola com o dedo).
+- Claro e escuro usam só tokens; nada de cor fixa.
+
 ## DS 2.26.0 — painel das contas, "siga o dinheiro" (13/12/2026)
 
 Nova disposição do Painel das contas (`/contas/painel`, lente A), aprovada pelo mantenedor
@@ -228,6 +253,7 @@ Ativo leva barra indicadora. Foco por teclado (`:focus-visible`) aparece por cim
 ### Páginas (v2.3)
 - **Temas:** cada tema tem um ícone (traço 2 px, viewBox 24, `lib/themes.ts`) e uma família de cor (`--odbr-theme-<família>-band | icon-bg | icon | border`, claro e dark). Famílias: azul, verde, ocre, petróleo, roxo, laranja, magenta, ardósia. A cor fica na faixa do cabeçalho do cartão, no quadro do ícone e na borda — nunca no texto nem nos dados (gráficos e mapa seguem a seção 9).
 - **Etiquetas de tema:** pílula 36 px com ícone em círculo de 26 px na cor da família, nome e contagem; selecionada em `primary` com texto `on-primary`. Funcionam como filtro (`aria-pressed`).
+- **Pesquisa de origem (v2.27):** carrossel acima das etiquetas de tema (seção "DS 2.27.0" no topo). Cartão 196 px com nome, sigla/instituição e "N indicadores · N temas"; escolhido em `bg-selected` + borda `primary` + barra `indicator` embaixo. Filtra etiquetas, grade e busca; faixa `info-bg` com resumo e "Limpar filtro".
 - **Início:** título 40/900, lead 17/600, números em pílulas, busca grande (56 px, raio 28, borda 2 px `border-strong`) que procura no nome, tema, subtema e nº da tabela, ignorando acentos. Em "Todos" sem busca: grade de 3 colunas (2 em ≤ 1023 px, 1 em ≤ 639 px) com até 4 indicadores por tema e "Ver todos os N →". Com tema ou busca: um painel por tema com os subtemas em colunas (`columns: 3 260px`).
 - **Prévia do indicador:** diálogo modal 760 px, raio 20, véu `--odbr-overlay`; faixa na cor do tema com ícone, caminho (tema › subtema) e situação; nome 26/900, descrição, lista de metadados (Fonte e tabela com link oficial, Detalhar por, Outras classificações, Unidade, Períodos, Níveis com mapa, Licença, Versão dos dados), Limitações, "Abrir no painel". Foco inicial em "Fechar"; Esc e clique no véu fecham; o foco volta ao indicador.
 - **Sobre os dados:** cartão do release (id em mono, data de ativação, situação da licença em pílula de aviso) + 3 números; busca e etiquetas; um acordeão por tema (faixa na cor do tema) com cabeçalho de colunas e uma linha por indicador: nome + subtema, tabela, situação, Detalhar por, Outras classificações. A linha abre com descrição, limitações, "Abrir no painel", link da tabela na fonte e os metadados. Em ≤ 899 px a linha mostra só nome e tabela.

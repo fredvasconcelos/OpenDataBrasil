@@ -610,6 +610,81 @@ def load_surveys(index_path: Path, root: Path) -> Callable[[str], str | None]:
     return survey_of
 
 
+def survey_resolver(
+    config: dict[str, Any], survey_of: Callable[[str], str | None]
+) -> tuple[list[dict[str, Any]], Callable[[str], tuple[int | None, str]]]:
+    """Entradas de ``configs/catalog/pesquisas.toml`` e a pesquisa de cada tabela (ADR-0058).
+
+    A tabela de fora do SIDRA entra pela lista ``tabelas``; a do SIDRA, pelo nome da pesquisa
+    no descritor oficial (``nomes_sidra``; vários nomes formam uma família).
+    """
+    entries: list[dict[str, Any]] = config.get("pesquisas", [])
+    by_name: dict[str, int] = {}
+    by_table: dict[str, int] = {}
+    for i, entry in enumerate(entries):
+        if not SAFE_ID.match(str(entry.get("id", ""))):
+            raise ValueError(f"id de pesquisa inválido: {entry.get('id')!r}")
+        for name in entry.get("nomes_sidra", []):
+            if norm(name) in by_name:
+                raise ValueError(f"nome do SIDRA em duas pesquisas: {name!r}")
+            by_name[norm(name)] = i
+        for table in entry.get("tabelas", []):
+            if table in by_table:
+                raise ValueError(f"tabela em duas pesquisas: {table!r}")
+            by_table[table] = i
+
+    def resolve(table: str) -> tuple[int | None, str]:
+        if table in by_table:
+            return by_table[table], table
+        name = (survey_of(table) or "").strip()
+        return (by_name.get(norm(name)) if name else None), name
+
+    return entries, resolve
+
+
+def add_surveys(
+    search: dict[str, Any],
+    entries: list[dict[str, Any]],
+    resolve: Callable[[str], tuple[int | None, str]],
+) -> dict[str, Any]:
+    """Põe a pesquisa de origem em cada indicador da L1 (ADR-0058).
+
+    Acrescenta a coluna ``survey`` (posição na lista ``surveys``) e a lista das pesquisas
+    presentes, na ordem da configuração. Indicador sem pesquisa mapeada faz a geração falhar.
+    """
+    cols: list[str] = search["kpis"]["cols"]
+    if "survey" in cols:
+        raise ValueError("a L1 já tem a coluna survey")
+    table_col = cols.index("table")
+    found: list[int] = []
+    missing: set[str] = set()
+    for row in search["kpis"]["rows"]:
+        table = str(row[table_col])
+        index, name = resolve(table)
+        if index is None:
+            missing.add(f"tabela {table} ({name or 'sem descritor'})")
+            found.append(-1)
+        else:
+            found.append(index)
+    if missing:
+        raise ValueError("sem pesquisa em pesquisas.toml: " + "; ".join(sorted(missing)))
+    used = sorted(set(found))
+    position = {index: pos for pos, index in enumerate(used)}
+    surveys = [
+        {
+            "id": entries[i]["id"],
+            "label": entries[i]["rotulo"],
+            "short": entries[i].get("sigla", ""),
+            "institution": entries[i].get("instituicao", ""),
+            "compilation": bool(entries[i].get("compilacao", False)),
+            "names": list(entries[i].get("nomes_sidra", [])),
+        }
+        for i in used
+    ]
+    rows = [[*row, position[i]] for row, i in zip(search["kpis"]["rows"], found, strict=True)]
+    return {**search, "surveys": surveys, "kpis": {"cols": [*cols, "survey"], "rows": rows}}
+
+
 def load_classifications(index_path: Path, root: Path) -> Callable[[str], list[str] | None]:
     """Nomes das classificações de cada tabela, pelo descritor oficial (revisão de 08/12).
 
@@ -691,11 +766,14 @@ def build_layers(
     now: datetime | None = None,
     macros: list[dict[str, Any]] | None = None,
     units: dict[str, Any] | None = None,
+    *,
+    surveys: tuple[list[dict[str, Any]], Callable[[str], tuple[int | None, str]]] | None = None,
 ) -> dict[str, Any]:
     """Monta as camadas a partir da navegação. Chave: caminho relativo; valor: objeto JSON.
 
     Com ``units`` (``configs/catalog/unidades.toml``), cada KPI do L2 leva o bloco ``display``
-    da ADR-0047, D8.2, igual ao da API.
+    da ADR-0047, D8.2, igual ao da API. Com ``surveys`` (``survey_resolver``), a L1 leva a
+    pesquisa de origem de cada indicador (ADR-0058).
     """
     by_unit = {u["publicada"]: u for u in (units or {}).get("unidades", [])}
     release = nav.get("release_id") or ""
@@ -825,6 +903,8 @@ def build_layers(
         "kpis": {"cols": KPI_COLS, "rows": kpi_rows},
         "planned": {"cols": PLANNED_COLS, "rows": planned_rows},
     }
+    if surveys is not None:
+        search = add_surveys(search, *surveys)
     return {"shell.json": shell, "search.json": search, **theme_files}
 
 
@@ -874,6 +954,11 @@ def main() -> None:
     parser.add_argument("--raiz", type=Path, default=Path("."), help="raiz dos caminhos do índice")
     parser.add_argument("--unidades", type=Path, help="configs/catalog/unidades.toml (ADR-0047)")
     parser.add_argument(
+        "--pesquisas",
+        type=Path,
+        help="configs/catalog/pesquisas.toml (ADR-0058; exige --descritores)",
+    )
+    parser.add_argument(
         "--temas-curados", type=Path, help="mapa tema curado → macrotema (release combinado)"
     )
     parser.add_argument(
@@ -908,7 +993,15 @@ def main() -> None:
             )
             nav, report = apply_labels(nav, curated, surveys, classes)
             args.rotulos.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
-    layers = build_layers(nav, contador, macros=macros, units=units)
+    survey_map = None
+    if args.pesquisas:
+        if not args.descritores:
+            parser.error("--pesquisas exige --descritores")
+        survey_map = survey_resolver(
+            tomllib.loads(args.pesquisas.read_text(encoding="utf-8")),
+            load_surveys(args.descritores, args.raiz),
+        )
+    layers = build_layers(nav, contador, macros=macros, units=units, surveys=survey_map)
     root = write_layers(layers, args.destino)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     total = sum(f["bytes"] for f in manifest["files"].values())

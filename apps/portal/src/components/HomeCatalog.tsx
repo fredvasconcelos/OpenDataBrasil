@@ -4,11 +4,13 @@ import { useTranslations } from "next-intl";
 import { type CSSProperties, useMemo, useState } from "react";
 
 import { KpiPreview } from "@/components/KpiPreview";
+import { SurveyFilter } from "@/components/SurveyFilter";
 import { ThemeIcon } from "@/components/ThemeIcon";
 import { type CatalogKpi, type CatalogPlanned, flatten, flattenPlanned, matchKpi, matchPlanned, sourceTable } from "@/lib/catalog";
 import type { CatalogIndex } from "@/lib/catalogLayers";
 import { FaIcon } from "@/components/FaIcon";
 import type { FaDef } from "@/lib/faIcons";
+import { filterBySurvey, surveyEntries } from "@/lib/surveys";
 import { normalize, THEME_ICONS, themeStyle, themeVisual } from "@/lib/themes";
 import type { KpiIndex, PortalIndex } from "@/lib/types";
 
@@ -39,6 +41,8 @@ export function catalogGroups(nav: PortalIndex | CatalogIndex): Group[] {
 // escolher um tema ou buscar, cada subtema vira uma seção recolhível com as tabelas e os
 // indicadores. Clicar num indicador abre a prévia (KpiPreview). A busca também acha o número
 // da tabela da fonte. Catálogo em camadas (ADR-0046, E1): recebe o índice leve (L1).
+// DS 2.27 (ADR-0058): entre a busca e as etiquetas, o carrossel "Pesquisa de origem" reduz o
+// índice aos indicadores de uma pesquisa; etiquetas, grade e busca passam a usar esse recorte.
 export function HomeCatalog({
   nav,
   releaseId,
@@ -55,10 +59,16 @@ export function HomeCatalog({
   const [group, setGroup] = useState<string>("all");
   const [openSub, setOpenSub] = useState<string | null>(null);
   const [open, setOpen] = useState<CatalogKpi<KpiIndex> | null>(null);
-  const groups = useMemo(() => catalogGroups(nav), [nav]);
+  const [survey, setSurvey] = useState<number | null>(null);
+  const allGroups = useMemo(() => catalogGroups(nav), [nav]);
+  const allGroupOf = useMemo(() => new Map(allGroups.flatMap((g) => g.themes.map((th) => [th.theme_id, g.id] as const))), [allGroups]);
+  const surveys = useMemo(() => surveyEntries(nav, (id) => allGroupOf.get(id)), [nav, allGroupOf]);
+  const view = useMemo(() => filterBySurvey(nav, survey), [nav, survey]);
+  const groups = useMemo(() => catalogGroups(view).filter((g) => g.themes.length), [view]);
   const groupOf = useMemo(() => new Map(groups.flatMap((g) => g.themes.map((th) => [th.theme_id, g] as const))), [groups]);
-  const items = useMemo(() => flatten(nav), [nav]);
-  const pending = useMemo(() => flattenPlanned(nav), [nav]);
+  const allItems = useMemo(() => flatten(nav), [nav]);
+  const items = useMemo(() => flatten(view), [view]);
+  const pending = useMemo(() => flattenPlanned(view), [view]);
   const query = q.trim();
   const inGroup = (themeId: string) => group === "all" || groupOf.get(themeId)?.id === group;
   const groupHit = (themeId: string) => Boolean(query) && normalize(groupOf.get(themeId)?.label ?? "").includes(normalize(query));
@@ -76,11 +86,22 @@ export function HomeCatalog({
       : published
         ? `${t("catalog.kpiCount", { count: published })} · ${t("catalog.plannedCount", { count: planned })}`
         : t("catalog.plannedCount", { count: planned });
-  const tables = new Set(items.map((it) => sourceTable(it.kpi)));
+  const tables = new Set(allItems.map((it) => sourceTable(it.kpi)));
   const choose = (id: string, sub: string | null = null) => {
     setGroup(id);
     setOpenSub(sub);
   };
+  const chooseSurvey = (position: number | null) => {
+    setSurvey(position);
+    choose("all");
+  };
+  const chosen = survey === null ? null : surveys.find((e) => e.position === survey) ?? null;
+  // Total do tema sem o filtro, para o "377 de 435 indicadores" do cartão.
+  const fullCount = new Map(allGroups.map((g) => [g.id, countOf(g)]));
+  const cardSummary = (g: Group) =>
+    chosen
+      ? t("surveys.ofTotal", { count: countOf(g), total: fullCount.get(g.id) ?? countOf(g) })
+      : summary(countOf(g), g.themes.reduce((n, th) => n + plannedOf(th), 0));
 
   // Seções da lista (tema escolhido ou busca): grupo → subtema → tabela → indicadores.
   const capped = query && found.length > MAX_RESULTS;
@@ -106,13 +127,13 @@ export function HomeCatalog({
         <p className="lead">{t("home.lead")}</p>
         <ul className="home-stats">
           <li>
-            <strong>{items.length.toLocaleString("pt-BR")}</strong> {t("catalog.statKpis")}
+            <strong>{allItems.length.toLocaleString("pt-BR")}</strong> {t("catalog.statKpis")}
           </li>
           <li>
             <strong>{pending.length.toLocaleString("pt-BR")}</strong> {t("catalog.statPlanned")}
           </li>
           <li>
-            <strong>{groups.length}</strong> {t("catalog.statThemes")}
+            <strong>{allGroups.length}</strong> {t("catalog.statThemes")}
           </li>
           <li>
             <strong>{tables.size}</strong> {t("catalog.statTables")}
@@ -138,6 +159,25 @@ export function HomeCatalog({
           </p>
         </div>
       </section>
+
+      {surveys.length ? (
+        <SurveyFilter entries={surveys} totalKpis={allItems.length} totalGroups={allGroups.length} selected={survey} onSelect={chooseSurvey} />
+      ) : null}
+      {chosen ? (
+        <div className="survey-status" role="status">
+          <span>
+            {t("surveys.status", {
+              survey: chosen.survey.label,
+              kpis: t("catalog.kpiCount", { count: chosen.kpis }),
+              themes: t("surveys.themeCount", { count: chosen.groups }),
+            })}
+          </span>
+          <button type="button" className="text-btn" onClick={() => chooseSurvey(null)}>
+            {t("surveys.clear")}
+          </button>
+          {chosen.survey.compilation ? <span className="survey-status-note">{t("surveys.compilationNote")}</span> : null}
+        </div>
+      ) : null}
 
       <section className="theme-chips" aria-label={t("catalog.filterByTheme")}>
         <h2 className="eyebrow">{t("home.themes")}</h2>
@@ -172,7 +212,7 @@ export function HomeCatalog({
                   <div>
                     <h2 id={`tema-${g.id}`}>{g.label}</h2>
                     <span>
-                      {summary(countOf(g), g.themes.reduce((n, th) => n + plannedOf(th), 0))} · {t("catalog.subthemeCount", { count: g.themes.length })}
+                      {cardSummary(g)} · {t("catalog.subthemeCount", { count: g.themes.length })}
                     </span>
                   </div>
                 </div>

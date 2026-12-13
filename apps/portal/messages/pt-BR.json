@@ -398,6 +398,21 @@
     "retry": "Tentar de novo",
     "code": "Código do erro: {digest}"
   },
+  "surveys": {
+    "title": "Pesquisa de origem",
+    "hint": "Escolha uma pesquisa para ver só os temas que ela alimenta.",
+    "filterLabel": "Filtrar temas por pesquisa de origem",
+    "prev": "Pesquisas anteriores",
+    "next": "Próximas pesquisas",
+    "all": "Todas as pesquisas",
+    "allSub": "{count, plural, one {# pesquisa ou sistema} other {# pesquisas e sistemas}}",
+    "compilation": "compilação",
+    "themeCount": "{count, plural, one {# tema} other {# temas}}",
+    "status": "{survey}: {kpis} em {themes}.",
+    "clear": "Limpar filtro",
+    "compilationNote": "Compilação de indicadores: reúne dados produzidos por outras pesquisas. A fonte original de cada indicador está nas notas da tabela.",
+    "ofTotal": "{count} de {total, plural, one {# indicador} other {# indicadores}}"
+  },
   "catalog": {
     "all": "Todos",
     "filterByTheme": "Filtrar por tema",

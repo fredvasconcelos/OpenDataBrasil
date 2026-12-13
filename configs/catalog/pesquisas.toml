@@ -1,0 +1,425 @@
+# Pesquisas e sistemas de origem dos indicadores (ADR-0058).
+#
+# Liga o nome da pesquisa no descritor oficial do SIDRA ("Pesquisa", em /DescritoresTabela)
+# a uma entrada do filtro "Pesquisa de origem" da página Estatísticas. Fontes fora do SIDRA
+# entram pela tabela de origem (`tabelas`). O gerador das camadas
+# (infrastructure/scripts/gerar_catalogo_camadas.py --pesquisas) falha quando um indicador
+# da release cai numa pesquisa sem entrada aqui: um nome novo do SIDRA pede revisão humana.
+#
+# Campos:
+# - id: identificador estável (ASCII, sem espaço);
+# - rotulo: nome mostrado no portal;
+# - sigla: forma curta oficial, quando existe ("" quando não há);
+# - instituicao: quem produz a pesquisa;
+# - compilacao: true para compilações de indicadores de outras pesquisas (IDS, ODS);
+# - nomes_sidra: nomes exatos do campo "Pesquisa" dos descritores (vários = família);
+# - tabelas: tabelas de origem fora do SIDRA.
+#
+# Famílias (proposta-catalogo-por-pesquisa-2026-12-13, decisão 3): PNAD Contínua anual e
+# trimestral; PIA-Empresa, PIA-Produto e PIA; IPCA, IPCA-15 e INPC. A PNAD (anual,
+# encerrada) é outra pesquisa e fica separada da PNAD Contínua.
+
+[[pesquisas]]
+id = "censo_agropecuario"
+rotulo = "Censo Agropecuário"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Censo Agropecuário"]
+
+[[pesquisas]]
+id = "censo_demografico"
+rotulo = "Censo Demográfico"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Censo Demográfico"]
+
+[[pesquisas]]
+id = "contagem_populacao"
+rotulo = "Contagem da População"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contagem da População"]
+
+[[pesquisas]]
+id = "estimativas_populacao"
+rotulo = "Estimativas de População"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Estimativas de População"]
+
+[[pesquisas]]
+id = "projecao_populacao"
+rotulo = "Projeção da População"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Projeção da População"]
+
+[[pesquisas]]
+id = "registro_civil"
+rotulo = "Estatísticas do Registro Civil"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Estatísticas do Registro Civil"]
+
+[[pesquisas]]
+id = "pns"
+rotulo = "Pesquisa Nacional de Saúde"
+sigla = "PNS"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Nacional de Saúde"]
+
+[[pesquisas]]
+id = "pense"
+rotulo = "Pesquisa Nacional de Saúde do Escolar"
+sigla = "PeNSE"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Nacional de Saúde do Escolar"]
+
+[[pesquisas]]
+id = "ams"
+rotulo = "Pesquisa de Assistência Médico-Sanitária"
+sigla = "AMS"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Assistência Médico-Sanitária"]
+
+[[pesquisas]]
+id = "pnad_continua"
+rotulo = "PNAD Contínua"
+sigla = "anual e trimestral"
+instituicao = "IBGE"
+nomes_sidra = [
+  "Pesquisa Nacional por Amostra de Domicílios Contínua anual",
+  "Pesquisa Nacional por Amostra de Domicílios Contínua trimestral",
+]
+
+[[pesquisas]]
+id = "pnad"
+rotulo = "PNAD (encerrada)"
+sigla = "PNAD"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Nacional por Amostra de Domicílios"]
+
+[[pesquisas]]
+id = "pof"
+rotulo = "Pesquisa de Orçamentos Familiares"
+sigla = "POF"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Orçamentos Familiares"]
+
+[[pesquisas]]
+id = "pnsb"
+rotulo = "Pesquisa Nacional de Saneamento Básico"
+sigla = "PNSB"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Nacional de Saneamento Básico"]
+
+[[pesquisas]]
+id = "munic"
+rotulo = "Pesquisa de Informações Básicas Municipais"
+sigla = "MUNIC"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Informações Básicas Municipais"]
+
+[[pesquisas]]
+id = "pas"
+rotulo = "Pesquisa Anual de Serviços"
+sigla = "PAS"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Anual de Serviços"]
+
+[[pesquisas]]
+id = "pac"
+rotulo = "Pesquisa Anual de Comércio"
+sigla = "PAC"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Anual de Comércio"]
+
+[[pesquisas]]
+id = "paic"
+rotulo = "Pesquisa Anual da Indústria da Construção"
+sigla = "PAIC"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Anual da Indústria da Construção"]
+
+[[pesquisas]]
+id = "pia"
+rotulo = "Pesquisa Industrial Anual"
+sigla = "PIA-Empresa e PIA-Produto"
+instituicao = "IBGE"
+nomes_sidra = [
+  "Pesquisa Industrial Anual - Empresa",
+  "Pesquisa Industrial Anual - Produto",
+  "Pesquisa Industrial Anual",
+]
+
+[[pesquisas]]
+id = "pim_dg"
+rotulo = "Pesquisa Industrial Mensal - Dados Gerais"
+sigla = "PIM-DG"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Industrial Mensal - Dados Gerais"]
+
+[[pesquisas]]
+id = "pim_pf"
+rotulo = "Pesquisa Industrial Mensal - Produção Física"
+sigla = "PIM-PF"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Industrial Mensal - Produção Física"]
+
+[[pesquisas]]
+id = "pmc"
+rotulo = "Pesquisa Mensal de Comércio"
+sigla = "PMC"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Mensal de Comércio"]
+
+[[pesquisas]]
+id = "pms"
+rotulo = "Pesquisa Mensal de Serviços"
+sigla = "PMS"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Mensal de Serviços"]
+
+[[pesquisas]]
+id = "servicos_hospedagem"
+rotulo = "Pesquisa de Serviços de Hospedagem"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Serviços de Hospedagem"]
+
+[[pesquisas]]
+id = "servicos_publicidade"
+rotulo = "Pesquisa de Serviços de Publicidade e Promoção"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Serviços de Publicidade e Promoção"]
+
+[[pesquisas]]
+id = "servicos_ti"
+rotulo = "Pesquisa de Serviços de Tecnologia da Informação"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Serviços de Tecnologia da Informação"]
+
+[[pesquisas]]
+id = "pintec"
+rotulo = "Pesquisa de Inovação"
+sigla = "PINTEC"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa de Inovação"]
+
+[[pesquisas]]
+id = "cempre"
+rotulo = "Cadastro Central de Empresas"
+sigla = "CEMPRE"
+instituicao = "IBGE"
+nomes_sidra = ["Cadastro Central de Empresas"]
+
+[[pesquisas]]
+id = "demografia_empresas"
+rotulo = "Demografia das Empresas e Estatísticas de Empreendedorismo"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Demografia das Empresas e Estatísticas de Empreendedorismo"]
+
+[[pesquisas]]
+id = "fasfil"
+rotulo = "Fundações Privadas e Associações Sem Fins Lucrativos"
+sigla = "FASFIL"
+instituicao = "IBGE"
+nomes_sidra = ["Fundações Privadas e Associações Sem Fins Lucrativos"]
+
+[[pesquisas]]
+id = "mei"
+rotulo = "Estatísticas dos Cadastros de Microempreendedores Individuais"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Estatísticas dos Cadastros de Microempreendedores Individuais"]
+
+[[pesquisas]]
+id = "pam"
+rotulo = "Produção Agrícola Municipal"
+sigla = "PAM"
+instituicao = "IBGE"
+nomes_sidra = ["Produção Agrícola Municipal"]
+
+[[pesquisas]]
+id = "ppm"
+rotulo = "Pesquisa da Pecuária Municipal"
+sigla = "PPM"
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa da Pecuária Municipal"]
+
+[[pesquisas]]
+id = "pevs"
+rotulo = "Produção da Extração Vegetal e da Silvicultura"
+sigla = "PEVS"
+instituicao = "IBGE"
+nomes_sidra = ["Produção da Extração Vegetal e da Silvicultura"]
+
+[[pesquisas]]
+id = "lspa"
+rotulo = "Levantamento Sistemático da Produção Agrícola"
+sigla = "LSPA"
+instituicao = "IBGE"
+nomes_sidra = ["Levantamento Sistemático da Produção Agrícola"]
+
+[[pesquisas]]
+id = "abate_mensal"
+rotulo = "Pesquisa Mensal de Abate de Animais"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Mensal de Abate de Animais"]
+
+[[pesquisas]]
+id = "abate_trimestral"
+rotulo = "Pesquisa Trimestral do Abate de Animais"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Trimestral do Abate de Animais"]
+
+[[pesquisas]]
+id = "leite_mensal"
+rotulo = "Pesquisa Mensal do Leite"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Mensal do Leite"]
+
+[[pesquisas]]
+id = "leite_trimestral"
+rotulo = "Pesquisa Trimestral do Leite"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Trimestral do Leite"]
+
+[[pesquisas]]
+id = "couro"
+rotulo = "Pesquisa Trimestral do Couro"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Pesquisa Trimestral do Couro"]
+
+[[pesquisas]]
+id = "ovos"
+rotulo = "Produção de Ovos de Galinha"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Produção de Ovos de Galinha"]
+
+[[pesquisas]]
+id = "polinizadores"
+rotulo = "Contribuição dos Polinizadores para as Produções Agrícola e Extrativista do Brasil"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contribuição dos Polinizadores para as Produções Agrícola e Extrativista do Brasil"]
+
+[[pesquisas]]
+id = "sinapi"
+rotulo = "Sistema Nacional de Pesquisa de Custos e Índices da Construção Civil"
+sigla = "SINAPI"
+instituicao = "IBGE"
+nomes_sidra = ["Sistema Nacional de Pesquisa de Custos e Índices da Construção Civil"]
+
+[[pesquisas]]
+id = "indices_precos_consumidor"
+rotulo = "Índices de preços ao consumidor"
+sigla = "IPCA, IPCA-15 e INPC"
+instituicao = "IBGE"
+nomes_sidra = [
+  "Índice Nacional de Preços ao Consumidor Amplo",
+  "Índice Nacional de Preços ao Consumidor Amplo 15",
+  "Índice Nacional de Preços ao Consumidor",
+]
+
+[[pesquisas]]
+id = "ipp"
+rotulo = "Índice de Preços ao Produtor"
+sigla = "IPP"
+instituicao = "IBGE"
+nomes_sidra = ["Índice de Preços ao Produtor"]
+
+[[pesquisas]]
+id = "contas_trimestrais"
+rotulo = "Contas Nacionais Trimestrais"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contas Nacionais Trimestrais"]
+
+[[pesquisas]]
+id = "contas_anuais"
+rotulo = "Contas Nacionais Anuais"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contas Nacionais Anuais"]
+
+[[pesquisas]]
+id = "pib_municipios"
+rotulo = "Produto Interno Bruto dos Municípios"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Produto Interno Bruto dos Municípios"]
+
+[[pesquisas]]
+id = "contas_agua"
+rotulo = "Contas Econômicas Ambientais da Água"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contas Econômicas Ambientais da Água"]
+
+[[pesquisas]]
+id = "contas_energia_biomassa"
+rotulo = "Contas Econômicas Ambientais de Energia: produtos da biomassa"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contas Econômicas Ambientais de Energia: produtos da biomassa"]
+
+[[pesquisas]]
+id = "contas_especies_ameacadas"
+rotulo = "Contas de Espécies Ameaçadas"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Contas de Espécies Ameaçadas"]
+
+[[pesquisas]]
+id = "biodiversidade"
+rotulo = "Avaliação dos dados sobre a Biodiversidade Brasileira"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Avaliação dos dados sobre a Biodiversidade Brasileira"]
+
+[[pesquisas]]
+id = "areas_urbanizadas"
+rotulo = "Áreas Urbanizadas do Brasil"
+sigla = ""
+instituicao = "IBGE"
+nomes_sidra = ["Áreas Urbanizadas do Brasil"]
+
+[[pesquisas]]
+id = "ids"
+rotulo = "Indicadores de Desenvolvimento Sustentável"
+sigla = "IDS"
+instituicao = "IBGE"
+compilacao = true
+nomes_sidra = ["Indicadores de Desenvolvimento Sustentável"]
+
+[[pesquisas]]
+id = "ods"
+rotulo = "Objetivos de Desenvolvimento Sustentável"
+sigla = "ODS"
+instituicao = "IBGE"
+compilacao = true
+nomes_sidra = ["Objetivos de Desenvolvimento Sustentável"]
+
+[[pesquisas]]
+id = "sinesp"
+rotulo = "Sinesp"
+sigla = "segurança pública"
+instituicao = "MJSP"
+tabelas = ["SINESP-VDE"]
+
+[[pesquisas]]
+id = "sim"
+rotulo = "SIM"
+sigla = "mortalidade"
+instituicao = "DATASUS"
+tabelas = ["SIM-DORES"]

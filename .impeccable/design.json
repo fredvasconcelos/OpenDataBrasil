@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "generatedAt": "2026-12-06T11:41:16+00:00",
   "title": "Design System: Open Data Brasil",
-  "source": "Derivado do Design System ODBr 2.26.0: apps/portal/src/styles/tokens.css e design-system/docs/DESIGN-SYSTEM.md (fonte única; em conflito, vale o DS).",
+  "source": "Derivado do Design System ODBr 2.27.0: apps/portal/src/styles/tokens.css e design-system/docs/DESIGN-SYSTEM.md (fonte única; em conflito, vale o DS).",
   "extensions": {
     "colorMeta": {
       "civic-blue": {

@@ -550,6 +550,43 @@ describe("MapView com recorte", () => {
 });
 
 describe("HomeCatalog", () => {
+  it("filtra os temas pela pesquisa de origem (DS 2.27, ADR-0058)", () => {
+    const surveyOf = (label: string, compilation = false) => ({ id: label.toLowerCase(), label, short: "", institution: "IBGE", compilation, names: [label] });
+    const nav = {
+      ...indexFixture,
+      macrothemes: [
+        { id: "populacao", label: "População e demografia", themes: ["pop"] },
+        { id: "saude", label: "Saúde", themes: ["saude"] },
+      ],
+      surveys: [surveyOf("Censo Demográfico"), surveyOf("Pesquisa Nacional de Saúde"), surveyOf("Objetivos de Desenvolvimento Sustentável", true)],
+      kpiSurvey: { populacao_estimada: 0, populacao_residente: 0, doenca_cronica: 1 },
+    };
+    const { container } = wrap(<HomeCatalog nav={nav} releaseId={RELEASE} />);
+    const carousel = within(screen.getByRole("group", { name: "Filtrar temas por pesquisa de origem" }));
+    // Só aparecem as pesquisas com indicador; a primeira tira o filtro.
+    expect(carousel.getAllByRole("button").map((b) => b.querySelector(".survey-card-name")?.textContent)).toEqual([
+      "Todas as pesquisas",
+      "Censo Demográfico",
+      "Pesquisa Nacional de Saúde",
+    ]);
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(2);
+    fireEvent.click(carousel.getByRole("button", { name: /Pesquisa Nacional de Saúde/ }));
+    expect(carousel.getByRole("button", { name: /Pesquisa Nacional de Saúde/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(1);
+    const chips = within(screen.getByRole("region", { name: "Filtrar por tema" }));
+    expect(chips.getAllByRole("button").map((b) => b.textContent?.replace(/\d+$/, ""))).toEqual(["Todos", "Saúde"]);
+    expect(screen.getByRole("status").textContent).toContain("Pesquisa Nacional de Saúde: 1 indicador em 1 tema.");
+    expect(container.querySelector(".theme-card")?.textContent).toContain("1 de 1 indicador");
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtro" }));
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(2);
+    expect(carousel.getByRole("button", { name: /Todas as pesquisas/ }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("sem a pesquisa na L1 (catálogo antigo), não mostra o carrossel", () => {
+    wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
+    expect(screen.queryByRole("group", { name: "Filtrar temas por pesquisa de origem" })).toBeNull();
+  });
+
   it("mostra a grade de temas, filtra por etiqueta e busca pelo número da tabela", () => {
     wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain("População e demografia");

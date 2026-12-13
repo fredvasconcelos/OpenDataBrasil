@@ -42,7 +42,7 @@ export interface CatalogShell {
 }
 
 type Columns<R> = { cols: string[]; rows: R[] };
-type KpiRow = [kpi_id: string, label: string, subtheme: number, table: string, name: string | null, description: string | null];
+type KpiRow = [kpi_id: string, label: string, subtheme: number, table: string, name: string | null, description: string | null, survey?: number];
 type PlannedRow = [kpi_id: string, label: string, subtheme: number, table: string, survey: string, filters: string[], note: string | null];
 
 /** Tema principal do portal (ADR-0050): agrupa os temas da carga, que viram subtemas. */
@@ -53,8 +53,24 @@ export interface Macrotheme {
   themes: string[];
 }
 
-/** Índice do portal com os macrotemas (vazio quando o catálogo não os define). */
-export type CatalogIndex = PortalIndex & { macrothemes: Macrotheme[] };
+/** Pesquisa ou sistema de origem dos indicadores (ADR-0058; configs/catalog/pesquisas.toml). */
+export interface Survey {
+  id: string;
+  label: string;
+  /** Sigla oficial ou complemento curto ("" quando não há). */
+  short: string;
+  institution: string;
+  /** Compilação de indicadores de outras pesquisas (IDS, ODS). */
+  compilation: boolean;
+  /** Nomes do campo "Pesquisa" do SIDRA que a entrada reúne (família). */
+  names: string[];
+}
+
+/**
+ * Índice do portal com os macrotemas (vazio quando o catálogo não os define). `surveys` e
+ * `kpiSurvey` (kpi_id → posição em `surveys`) só existem nas L1 geradas com a pesquisa.
+ */
+export type CatalogIndex = PortalIndex & { macrothemes: Macrotheme[]; surveys?: Survey[]; kpiSurvey?: Record<string, number> };
 
 export interface CatalogSearch {
   schema: string;
@@ -64,6 +80,7 @@ export interface CatalogSearch {
   themes: { theme_id: string; label: string; filters: PortalIndex["themes"][number]["filters"] }[];
   macrothemes?: { id: string; label: string; themes: number[] }[];
   subthemes: { theme: number; subtheme_id: string; label: string }[];
+  surveys?: Survey[];
   kpis: Columns<KpiRow>;
   planned: Columns<PlannedRow>;
 }
@@ -114,8 +131,13 @@ export function toIndex(search: CatalogSearch): CatalogIndex {
     themes[s.theme]?.subthemes.push(sub);
     return sub;
   });
-  for (const [kpi_id, label, si, table, name, description] of search.kpis.rows) {
+  const surveyCol = search.surveys?.length ? search.kpis.cols.indexOf("survey") : -1;
+  const kpiSurvey: Record<string, number> = {};
+  for (const row of search.kpis.rows) {
+    const [kpi_id, label, si, table, name, description] = row;
     subs[si]?.kpis.push({ kpi_id, label, name: name ?? label, description: description ?? label, source_table_id: table });
+    const survey = surveyCol >= 0 ? row[surveyCol] : undefined;
+    if (typeof survey === "number") kpiSurvey[kpi_id] = survey;
   }
   for (const [kpi_id, label, si, table, survey, filters, note] of search.planned.rows) {
     subs[si]?.planned.push({ kpi_id, label, source_table_id: table, survey, filters, note });
@@ -125,7 +147,8 @@ export function toIndex(search: CatalogSearch): CatalogIndex {
     label: m.label,
     themes: m.themes.map((i) => search.themes[i]?.theme_id).filter((x): x is string => Boolean(x)),
   }));
-  return { release_id: search.release_id, scope: search.scope, dimension_order: search.dimension_order, themes, macrothemes };
+  const base = { release_id: search.release_id, scope: search.scope, dimension_order: search.dimension_order, themes, macrothemes };
+  return surveyCol >= 0 ? { ...base, surveys: search.surveys, kpiSurvey } : base;
 }
 
 /** Junta o registro da L1 com o detalhe do tema (L2); sem detalhe, campos vazios. */
