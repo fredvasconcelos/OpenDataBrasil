@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 13/12/2026 — Novos recortes municipais e de saúde — em validação local
+
+- Oito tabelas adicionais ampliam os recortes de saúde bucal, mobilidade urbana, educação e famílias.
+- As capturas foram conciliadas com os valores oficiais; a revisão integrada e suas exportações estão em validação.
+- A cobertura permanece parcial, com notas de universo, edição e não resposta preservadas.
+
 ## 13/12/2026 — Mais dados SIDRA e valores na unidade original — em desenvolvimento e teste local
 
 - Novas remessas em revisão ampliam dados oficiais de saneamento, condições de vida e emissões, preservando a origem e os recortes anteriores.
