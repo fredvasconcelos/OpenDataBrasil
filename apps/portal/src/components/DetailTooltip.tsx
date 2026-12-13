@@ -5,8 +5,8 @@ import { categoryIcon } from "@/components/agroIconMap";
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef } from "react";
 
-import { formatScaled, isConverted, nounAfter, type UnitDisplay } from "@/lib/displayUnits";
-import { formatCompact, formatPeriod, formatShare, formatValue, unitSuffix } from "@/lib/format";
+import { formatPublished, formatScaled, isConverted, nounAfter, type UnitDisplay } from "@/lib/displayUnits";
+import { formatPeriod, formatShare, unitSuffix } from "@/lib/format";
 import { SERIES } from "@/lib/theme";
 import type { Detail, DetailNode } from "@/lib/types";
 
@@ -60,7 +60,7 @@ type Sex = "m" | "f";
 
 type ValueFormatter = (value: number | null | undefined, status?: string) => string;
 /** Formatação dos valores do tooltip: a da unidade (ADR-0047) quando houver, senão a comum. */
-const ValueFormat = createContext<ValueFormatter>(formatValue);
+const ValueFormat = createContext<ValueFormatter>(formatPublished);
 
 function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
@@ -83,7 +83,7 @@ function sexPair(nodes: readonly DetailNode[]): [DetailNode, DetailNode] | null 
 const childrenOf = (node: DetailNode): DetailNode[] => node.children ?? [];
 const clamp = (share: number | null | undefined) => (share === null || share === undefined ? 0 : Math.max(0, Math.min(100, share)));
 const byValue = (a: DetailNode, b: DetailNode) => (b.value ?? -Infinity) - (a.value ?? -Infinity);
-const shareOrValue = (n: DetailNode) => (n.value === null ? formatValue(n.value, n.status) : formatShare(n.share_pct));
+const shareOrValue = (n: DetailNode) => (n.value === null ? formatPublished(n.value, n.status) : formatShare(n.share_pct));
 const keyOf = (n: DetailNode) => n.category_key ?? n.label;
 
 function hasShare(node: DetailNode): boolean {
@@ -350,8 +350,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
                       title={sorted[i]?.children_share_base_value != null ?
                         baseLabel(sorted[i]!.children_share_base_value!) : undefined}
                     >
-                      {c.value === null || c.status === "partial_sum"
-                        ? fv(c.value, c.status) : fv === formatValue ? formatCompact(c.value) : fv(c.value, c.status)}
+                      {fv(c.value, c.status)}
                       {c.share_pct !== null && c.share_pct !== undefined ? (
                         <span className="tt-grid-share">({formatShare(c.share_pct)})</span>
                       ) : null}
@@ -445,7 +444,7 @@ function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string 
 export function DetailTooltip({ valueDisplay = null, name, detail, loading, error = false, x, y }: Props) {
   const t = useTranslations("dashboard");
   const fv = useMemo<ValueFormatter>(
-    () => (valueDisplay ? (v, status = "valid") => formatScaled(v, status, valueDisplay) : formatValue),
+    () => (valueDisplay ? (v, status = "valid") => formatScaled(v, status, valueDisplay) : formatPublished),
     [valueDisplay],
   );
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;

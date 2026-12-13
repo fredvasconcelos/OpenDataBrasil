@@ -15,6 +15,7 @@ import { KpiInfo } from "./KpiInfo";
 import { MapView } from "./MapView";
 import { ProjectLinks } from "./ProjectLinks";
 import { SeriesChart } from "./SeriesChart";
+import { SeasonPlot } from "./SeasonChart";
 import { SupportOptions } from "./SupportOptions";
 import { Sidebar } from "./Sidebar";
 
@@ -202,6 +203,22 @@ describe("SeriesChart", () => {
     expect(container.textContent).toContain("Períodos sem publicação");
   });
 
+  it("mantém Gigagramas literais no eixo e no tooltip da série", () => {
+    const data = {
+      ...series([1990, 2005]), unit: "Gigagramas",
+      series: [{ key: "gas", label: "CO2", categories: {}, points: [
+        { period: "1990", value: 931746, status: "valid" },
+        { period: "2005", value: 1574562, status: "valid" },
+      ] }],
+    } as Series;
+    const { container } = wrap(<SeriesChart data={data} />);
+    const labels = Array.from(container.querySelectorAll("svg text"), (node) => node.textContent);
+    expect(labels).toContain("1.000.000");
+    expect(labels.join(" ")).not.toMatch(/\b(?:mil|mi|milhões)\b/);
+    fireEvent.keyDown(container.querySelector("svg") as SVGSVGElement, { key: "End" });
+    expect(screen.getByRole("tooltip").textContent).toContain("1.574.562");
+  });
+
   it("mostra o tooltip do período sob o ponteiro e navega pelo teclado", () => {
     const { container } = wrap(<SeriesChart data={series([2019, 2020, 2021])} />);
     const svg = container.querySelector("svg") as SVGSVGElement;
@@ -304,6 +321,15 @@ describe("percentuais recebidos na série", () => {
 });
 
 describe("SeasonChart (Isolar período)", () => {
+  it("não abrevia a unidade literal no eixo da comparação sazonal", () => {
+    const { container } = wrap(<SeasonPlot
+      bars={[{ part: "M01", values: [1000000, 2000000], statuses: ["valid", "valid"] }]}
+      labels={["2000", "2005"]} how="Comparação" unit="Gigagramas"
+    />);
+    const labels = Array.from(container.querySelectorAll("svg text"), (node) => node.textContent);
+    expect(labels).toContain("1.000.000");
+    expect(labels.join(" ")).not.toMatch(/\b(?:mil|mi|milhões)\b/);
+  });
   it("compara anos anuais sem acrescentar um sufixo ao código do período", async () => {
     const { seasonBars } = await import("./SeasonChart");
     const data = { series: [{ label: "Total", depth: 0, points: [
@@ -424,6 +450,20 @@ describe("MapView", () => {
     const title = "Lavoura temporária · Terras próprias · Pessoas (milhões) · referência preservada";
     expect(container.querySelector(".legend-title")?.textContent).toBe(title);
     expect(screen.getByRole("group", { name: `Legenda: ${title}` })).toBeTruthy();
+  });
+
+  it("mantém o gás e o valor literal na legenda e no nome acessível do mapa", () => {
+    const { container } = wrap(<MapView
+      collection={collection} context={null}
+      values={[{ geography_key: "regiao:1", name: "Norte", value: 739671, status: "valid" }]}
+      selected={null} focus={null} canUp={false}
+      onHover={vi.fn()} onSelect={vi.fn()} onDrill={() => true} onUp={vi.fn()} onReset={vi.fn()}
+      legendTitle="CO2 · Gigagramas" valueDisplay={unitDisplay("Gigagramas")}
+      label="Emissões · Grande Região · 2010"
+    />);
+    expect(container.querySelector(".legend-title")?.textContent).toBe("CO2 · Gigagramas");
+    expect(screen.getByRole("group", { name: "Legenda: CO2 · Gigagramas" }).textContent).toContain("739.671");
+    expect(screen.getByRole("button", { name: "Norte: 739.671" })).toBeTruthy();
   });
 
   it("apresenta o subtotal regional com identificação acessível e nota de parcialidade", () => {

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { axisScale, axisTitle, formatScaled, isConverted, nounAfter, scaleValue, tableScale, unitDisplay } from "./displayUnits";
+import { axisScale, axisTitle, formatPublished, formatScaled, isConverted, nounAfter, scaleValue, tableScale, unitDisplay } from "./displayUnits";
 import table from "./unidades.json";
 
 // ADR-0047, D10: os limites da D3, os 7 casos da D4 e a tabela de unidades (D2).
@@ -29,7 +29,24 @@ describe("tabela de unidades (D2)", () => {
     expect(unitDisplay("Milímetros de mercúrio")).toBeNull();
     expect(unitDisplay("Óbitos por 100.000 habitantes")).toBeNull();
     expect(unitDisplay("Unidade inventada")).toBeNull();
+    expect(unitDisplay("Gigagramas")).toBeNull();
     expect(milPeople?.factor).toBe(1000);
+  });
+});
+
+describe("valor literal da fonte sem escala", () => {
+  it("preserva valores grandes e até treze casas sem transformar pequeno em zero", () => {
+    expect(formatPublished(1_574_562)).toBe("1.574.562");
+    expect(formatPublished(-739_671)).toBe("-739.671");
+    expect(formatPublished(0.0000000000001)).toBe("0,0000000000001");
+    expect(formatPublished(12.4086331)).toBe("12,4086331");
+  });
+
+  it("distingue zero, sigilo, ausência e parcialidade", () => {
+    expect(formatPublished(0, "true_zero")).toBe("0");
+    expect(formatPublished(null, "suppressed")).toBe("X (sigilo)");
+    expect(formatPublished(null, "not_available")).toBe("…");
+    expect(formatPublished(1_574_562, "partial_sum")).toBe("1.574.562 (parcial)");
   });
 });
 

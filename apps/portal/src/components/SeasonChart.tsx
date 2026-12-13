@@ -4,7 +4,9 @@ import { scaleBand, scaleLinear } from "d3-scale";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
+import { formatPublished, unitDisplay } from "@/lib/displayUnits";
 import { formatCompact, formatValue, unitSuffix } from "@/lib/format";
+import { labelWidth } from "@/lib/period";
 import { CHART, SERIES } from "@/lib/theme";
 import type { Series } from "@/lib/types";
 
@@ -88,7 +90,9 @@ export function SeasonPlot({ bars, labels, how, unit, showMethod = true }: {
 
   const all = bars.flatMap((b) => b.values).filter((v): v is number => v !== null);
   const y = scaleLinear().domain([Math.min(0, ...all), Math.max(...all, 1)]).nice().range([H - M.bottom, M.top]);
-  const left = 48;
+  const literal = unitDisplay(unit) === null;
+  const yLabel = literal ? formatPublished : formatCompact;
+  const left = Math.max(48, ...y.ticks(4).map((tick) => labelWidth(yLabel(tick)) + 14));
   const x = scaleBand<string>().domain(bars.map((b) => b.part)).range([left, W - M.right]).padding(0.2);
   const inner = scaleBand<number>()
     .domain(labels.map((_, i) => i))
@@ -112,7 +116,7 @@ export function SeasonPlot({ bars, labels, how, unit, showMethod = true }: {
             <g key={tick}>
               <line x1={left} x2={W - M.right} y1={y(tick)} y2={y(tick)} style={{ stroke: tick === 0 ? CHART.axis : CHART.grid }} />
               <text x={left - 6} y={y(tick)} dy="0.32em" textAnchor="end" fontSize="12" fontWeight="700" style={{ fill: CHART.label }}>
-                {formatCompact(tick)}
+                {yLabel(tick)}
               </text>
             </g>
           ))}
@@ -147,7 +151,7 @@ export function SeasonPlot({ bars, labels, how, unit, showMethod = true }: {
                 <li key={labels[j]}>
                   <span className="series-tip-dot" style={{ background: color(j) }} aria-hidden="true" />
                   {labels.length > 1 ? <span className="series-tip-label">{labels[j]}</span> : null}
-                  <span className="series-tip-value">{formatValue(v, current.statuses[j])}</span>
+                  <span className="series-tip-value">{literal ? formatPublished(v, current.statuses[j]) : formatValue(v, current.statuses[j])}</span>
                   {current.coverage?.[j] ? <span>{t("seasonalCoverage", current.coverage[j])}</span> : null}
                 </li>
               ))}

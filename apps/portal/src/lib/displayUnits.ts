@@ -122,6 +122,13 @@ export function formatScaled(raw: number | null | undefined, status: string, ud:
   return status === "partial_period" || status === "partial_sum" ? `${text} (${messages.valueStatus.partial})` : text;
 }
 
+/** Valor na unidade publicada, sem abreviação nem perda das até 13 casas da fonte. */
+export function formatPublished(raw: number | null | undefined, status = "valid"): string {
+  if (raw === null || raw === undefined) return MISSING[status] ?? "sem dado";
+  const text = number(raw, 0, 13);
+  return status === "partial_period" || status === "partial_sum" ? `${text} (${messages.valueStatus.partial})` : text;
+}
+
 /** O substantivo depois do total: "de pessoas" após milhão/bilhão/trilhão, "pessoas" após "mil"; moeda, nada. */
 export function nounAfter(text: string, ud: UnitDisplay): string {
   if (ud.currency) return "";

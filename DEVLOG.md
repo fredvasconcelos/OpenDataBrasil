@@ -4,6 +4,12 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 13/12/2026 — Mais dados SIDRA e valores na unidade original — em desenvolvimento e teste local
+
+- Novas remessas em revisão ampliam dados oficiais de saneamento, condições de vida e emissões, preservando a origem e os recortes anteriores.
+- Unidades sem abreviação, como Gigagramas, conservam valores completos também nos eixos, legendas e dicas de leitura.
+- Conciliação, exportações e navegação seguem em validação local; a cobertura SIDRA continua parcial.
+
 ## 13/12/2026 — Mais 17 tabelas SIDRA — conferidas em revisão local
 
 - Nova remessa acrescenta 79 medidas e 944.787 observações, preservando os recortes e a origem dos dados anteriores.

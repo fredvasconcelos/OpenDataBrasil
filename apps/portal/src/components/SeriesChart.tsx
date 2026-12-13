@@ -6,8 +6,8 @@ import { area, line } from "d3-shape";
 import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
-import { axisScale, axisTitle, formatScaled, unitDisplay } from "@/lib/displayUnits";
-import { formatCompact, formatShare, formatValue, unitShort, unitSuffix } from "@/lib/format";
+import { axisScale, axisTitle, formatPublished, formatScaled, unitDisplay } from "@/lib/displayUnits";
+import { formatShare, unitShort, unitSuffix } from "@/lib/format";
 import {
   formatPeriod,
   GROUPED,
@@ -114,8 +114,8 @@ export function SeriesChart({
     .range([H - bottom, top]);
   const yTicks = y.ticks(5);
   const yAxis = ud ? axisScale(yTicks.map((v) => v * ud.factor)) : null;
-  const yLabel = (v: number) => (ud && yAxis ? yAxis.format(v * ud.factor) : formatCompact(v));
-  const showValue = (v: number | null | undefined, status?: string) => (ud ? formatScaled(v, status ?? "valid", ud) : formatValue(v, status));
+  const yLabel = (v: number) => (ud && yAxis ? yAxis.format(v * ud.factor) : formatPublished(v));
+  const showValue = (v: number | null | undefined, status?: string) => (ud ? formatScaled(v, status ?? "valid", ud) : formatPublished(v, status));
   // Margem esquerda pelo maior rótulo do eixo Y (milhões e decimais não cortam).
   const left = Math.max(40, ...yTicks.map((v) => labelWidth(yLabel(v)) + 14));
   const x0 = left + PAD_X;
@@ -325,7 +325,7 @@ export function SeriesChart({
   const rowLimit = composition || groupBase ? Math.max(1, Math.min(TIP_MAX_ROWS, Math.floor((H - reserved) / 22))) : TIP_MAX_ROWS;
   const shown = rows.slice(0, rowLimit);
   const hidden = rows.length - shown.length;
-  const summary = period === null ? "" : `${label(period)}: ${rows.map((r) => `${r.label} ${formatValue(r.value, r.status)}`).join("; ")}`;
+  const summary = period === null ? "" : `${label(period)}: ${rows.map((r) => `${r.label} ${formatPublished(r.value, r.status)}`).join("; ")}`;
 
   return (
     <figure className="series-figure">
@@ -501,7 +501,7 @@ export function SeriesChart({
             {hidden > 0 ? <div className="series-tip-more">{t("seriesMore", { count: hidden })}</div> : null}
             <div className="series-tip-unit">{unit}{composition ? ` · ${t("seriesCompositionNote")}` : groupBase ? ` · ${t("seriesGroupNote")}` : ""}</div>
             {comparisonBase != null ? (
-              <div className="series-tip-unit">{t(composition ? "compositionBase" : "groupBase", { value: formatValue(comparisonBase) })} ({formatShare(100)})</div>
+              <div className="series-tip-unit">{t(composition ? "compositionBase" : "groupBase", { value: formatPublished(comparisonBase) })} ({formatShare(100)})</div>
             ) : null}
             {sources.size > 1 && rows.find((r) => r.source)?.source ? (
               <div className="series-tip-unit">

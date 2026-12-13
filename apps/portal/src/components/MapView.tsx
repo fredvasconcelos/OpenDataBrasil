@@ -7,8 +7,7 @@ import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent, type ZoomBehavior,
 import { useTranslations } from "next-intl";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { axisScale, axisTitle, type UnitDisplay } from "@/lib/displayUnits";
-import { formatBound, formatCompact, formatValue } from "@/lib/format";
+import { axisScale, axisTitle, formatPublished, formatScaled, type UnitDisplay } from "@/lib/displayUnits";
 import type { Break } from "@/lib/scale";
 import { rewindForD3 } from "@/lib/geo";
 import { quantileScale } from "@/lib/scale";
@@ -247,7 +246,7 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
     ? axisScale(scale.breaks.flatMap(shownBounds).map((v) => v * valueDisplay.factor))
     : null;
   const shownTitle = valueDisplay && legendAxis ? `${legendPrefix}${axisTitle(valueDisplay, legendAxis)}${legendSuffix}` : legendTitle;
-  const legendFormat = valueDisplay && legendAxis ? (v: number) => legendAxis.format(v * valueDisplay.factor) : formatBound;
+  const legendFormat = valueDisplay && legendAxis ? (v: number) => legendAxis.format(v * valueDisplay.factor) : formatPublished;
   const path = useMemo(() => {
     const projection = geoMercator().fitExtent(
       [
@@ -364,11 +363,9 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
             {ordered.map((p) => {
               const value = byKey.get(p.id);
               const fill = value?.status === "suppressed" ? `url(#${HATCH_ID})` : scale.color(value?.value);
-              const text =
-                value?.value === null || value?.value === undefined
-                  ? formatValue(null, value?.status ?? "absent")
-                  : value.status === "partial_sum"
-                    ? formatValue(value.value, value.status) : formatCompact(value.value);
+              const text = valueDisplay
+                ? formatScaled(value?.value, value?.status ?? "absent", valueDisplay)
+                : formatPublished(value?.value, value?.status ?? "absent");
               return (
                 <path
                   key={p.id}
@@ -423,7 +420,7 @@ export const MapView = forwardRef<SVGSVGElement | null, Props>(function MapView(
             {hasSuppressed ? (
               <li>
                 <i style={{ background: "repeating-linear-gradient(45deg, var(--odbr-map-missing) 0 3px, var(--odbr-map-hatch) 3px 5px)" }} />
-                {formatValue(null, "suppressed")}
+                {formatPublished(null, "suppressed")}
               </li>
             ) : null}
             {outside.length ? (
@@ -459,7 +456,7 @@ function shownBounds(b: Break): number[] {
 function breakLabel(
   b: Break,
   t: (key: string, values?: Record<string, string>) => string,
-  format: (value: number) => string = formatBound,
+  format: (value: number) => string = formatPublished,
 ): string {
   if (b.kind === "zero") return format(0);
   if (b.kind === "first") return t("legend.upTo", { value: format(b.to) });
