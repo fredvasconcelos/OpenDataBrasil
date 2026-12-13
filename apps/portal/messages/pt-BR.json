@@ -752,25 +752,26 @@
       "noRecords": "Sem registros neste recorte"
     },
     "map": {
-      "title": "Destino dos recursos",
+      "title": "Onde chegou",
       "subtitle": "Valor recebido por município, {period}",
       "legend": "Valor recebido (R$)",
       "stateLevel": "Sem município (favorecidos estaduais): {value}",
       "note": "O mapa identifica quem recebeu o recurso. A aplicação pelo recebedor ainda é desconhecida."
     },
     "how": {
-      "title": "Distribuição dos recursos",
+      "title": "Em que área",
       "byType": "Por tipo de transferência",
       "byArea": "Por área",
       "areaHint": "Selecione uma área para filtrar os cartões, o mapa, a evolução e os recebedores. Selecione de novo para limpar. A lista de áreas mantém o total do território, para permitir trocar o filtro."
     },
     "when": {
-      "title": "Evolução dos repasses",
+      "title": "Quanto chegou por mês",
+      "span": "Total enviado mês a mês, de {from} a {to}. As linhas pontilhadas separam os anos.",
       "monthly": "Mensal",
       "yearly": "Anual"
     },
     "who": {
-      "title": "Quem mais recebeu",
+      "title": "Quem recebeu",
       "rank": "Posição",
       "name": "Favorecido",
       "seat": "Sede",
@@ -792,10 +793,12 @@
       "sortByValue": "Ordenar por valor recebido",
       "pageSubtotal": "Subtotal desta página",
       "footer": "Total: {name}",
-      "aboutShare": "Entre parênteses: % do total recebido por {name} no recorte, calculado pela API.",
-      "aboutTotal": "A última linha (Total: {name}) é o total do recorte e inclui o que não entra no ranking; por isso é maior que a soma das linhas.",
+      "aboutShare": "Coluna %: participação de cada favorecido no total recebido por {name} no recorte, calculada pela API. A barra compara com o maior da página.",
+      "aboutTotal": "A linha Total do recorte inclui o que não entra no ranking; por isso é maior que a soma das linhas.",
       "aboutOrder": "Clique em Favorecido para ordenar por nome ou em Valor para voltar ao ranking. A ordem vale para todas as páginas; em ordem alfabética, a posição fica em branco.",
-      "rankShort": "Nº"
+      "rankShort": "Nº",
+      "share": "% do recorte",
+      "total": "Total do recorte"
     },
     "status": {
       "closed": "Período fechado",
@@ -856,6 +859,7 @@
     "grain": "Série por",
     "filterError": "Filtro indisponível neste release. Escolha outro período ou território.",
     "resetFilters": "Limpar todos os filtros",
+    "backToBrazil": "Voltar ao Brasil",
     "references": {
       "title": "Dicionários e glossário oficiais",
       "lead": "Consulte as definições dos campos no Portal da Transparência:",

@@ -4,12 +4,12 @@
 // do período e estados. Tudo é apresentação: os números vêm prontos da API.
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 
 import { FaIcon } from "@/components/FaIcon";
 import { ContasInfo } from "@/components/contas/ContasInfo";
 import { periodAlerts } from "@/lib/contas/adapt";
-import { brl, brlShort, periodLabel, share } from "@/lib/contas/format";
+import { brl, brlShort, periodLabel, seat, share } from "@/lib/contas/format";
 import type { ContasProvenance, ContasTable } from "@/lib/contas/types";
 import { functionVisual } from "@/lib/contas/visual";
 import { FA } from "@/lib/faIcons";
@@ -53,7 +53,8 @@ export function ContasHighlights({ total, byType }: {
   );
 }
 
-function Bar({ label, value, width, note, icon, style, pressed, onClick }: {
+function Bar({ rank, label, value, width, note, icon, style, pressed, onClick }: {
+  rank: number;
   label: string;
   value: number;
   width: number;
@@ -63,23 +64,27 @@ function Bar({ label, value, width, note, icon, style, pressed, onClick }: {
   pressed?: boolean;
   onClick?: () => void;
 }) {
+  // DS 2.26: nome numa linha; barra, valor e % na de baixo, para caber na coluna estreita.
   const body = (
     <>
       <span className="contas-bar-head">
+        <span className="contas-bar-rank" aria-hidden="true">{rank}</span>
         {icon ? <span className="contas-area-icon" aria-hidden="true">{icon}</span> : null}
         <span className="contas-bar-label">{label}</span>
+      </span>
+      <span className="contas-bar-row">
+        <span className="contas-bar-track" aria-hidden="true">
+          <span style={{ width: `${Math.max(width * 100, 0.6)}%` }} />
+        </span>
         <span className="contas-bar-value">{brlShort(value)}</span>
         {note ? <span className="contas-bar-share">{note}</span> : null}
-      </span>
-      <span className="contas-bar-track" aria-hidden="true">
-        <span style={{ width: `${Math.max(width * 100, 0.6)}%` }} />
       </span>
     </>
   );
   return (
     <li style={style}>
       {onClick ? (
-        <button type="button" className="contas-bar" aria-pressed={pressed} onClick={onClick}>{body}</button>
+        <button type="button" className="contas-bar" aria-pressed={pressed} title={`${label}: ${brl(value)}`} onClick={onClick}>{body}</button>
       ) : (
         <div className="contas-bar">{body}</div>
       )}
@@ -87,59 +92,43 @@ function Bar({ label, value, width, note, icon, style, pressed, onClick }: {
   );
 }
 
-/** Como: tipos no recorte selecionado e todas as áreas do território no período. */
-export function ContasComposition({ byType, composition, area, onArea }: {
-  byType: ContasTable;
+/** Em que área: todas as áreas do território no período, numeradas, numa lista que rola. */
+export function ContasComposition({ composition, area, onArea }: {
   composition: ContasTable;
   area?: string | null;
   onArea?: (code: string) => void;
 }) {
   const t = useTranslations("contas.how");
-  const types = byType.rows;
-  // Largura relativa à maior barra de cada lista: só desenho, não é dado novo.
-  const maxType = Math.max(...types.map((r) => r.value), 1);
+  // Largura relativa à maior barra: só desenho, não é dado novo.
   const maxArea = Math.max(...composition.rows.map((r) => r.value), 1);
   return (
-    <div className="contas-how">
-      <section aria-labelledby="como-tipo">
-        <h3 id="como-tipo">{t("byType")}</h3>
-        <ul className="contas-bars">
-          {types.map((r) => (
-            <Bar key={r.key} label={r.label} value={r.value} width={r.value / maxType} note={share(r.share)} />
-          ))}
-        </ul>
-      </section>
-      <section className="contas-areas" aria-labelledby="como-area">
-        <h3 id="como-area">{t("byArea")}</h3>
-        <ul className="contas-bars contas-area-scroll" tabIndex={0} aria-labelledby="como-area">
-          {composition.rows.map((r) => {
-            const v = functionVisual(r.key);
-            return (
-              <Bar
-                key={r.key}
-                label={r.label}
-                value={r.value}
-                width={r.value / maxArea}
-                note={share(r.share)}
-                icon={<FaIcon icon={v.icon} size={13} />}
-                style={themeStyle(v.family)}
-                pressed={area === r.key}
-                onClick={onArea ? () => onArea(r.key) : undefined}
-              />
-            );
-          })}
-        </ul>
-      </section>
-    </div>
+    <ol className="contas-bars contas-area-scroll" tabIndex={0} aria-label={t("byArea")}>
+      {composition.rows.map((r, i) => {
+        const v = functionVisual(r.key);
+        return (
+          <Bar
+            key={r.key}
+            rank={i + 1}
+            label={r.label}
+            value={r.value}
+            width={r.value / maxArea}
+            note={share(r.share)}
+            icon={<FaIcon icon={v.icon} size={13} />}
+            style={themeStyle(v.family)}
+            pressed={area === r.key}
+            onClick={onArea ? () => onArea(r.key) : undefined}
+          />
+        );
+      })}
+    </ol>
   );
 }
 
-/** Quem mais recebeu: a mesma tabela do Painel das Estatísticas (% por, ordenação pelo
- *  cabeçalho, subtotal e total). Valores e % vêm da API (share sobre o total do recorte);
- *  a ordenação é feita no servidor e vale para todas as páginas. */
-export function ContasRankingTable({ table, territory, scope, order, onOrder, hrefOf, onPage }: {
+/** Quem recebeu: posição, favorecido (com sede e tipo), valor e % do recorte. Valores e %
+ *  vêm da API (share sobre o total do recorte); a ordenação é do servidor e vale para todas
+ *  as páginas. A barra do % é só desenho, relativa à maior linha da página. */
+export function ContasRankingTable({ table, scope, order, onOrder, hrefOf, onPage }: {
   table: ContasTable;
-  territory: string;
   scope: string;
   order: "value" | "name";
   onOrder: (order: "value" | "name") => void;
@@ -147,75 +136,61 @@ export function ContasRankingTable({ table, territory, scope, order, onOrder, hr
   onPage?: (page: number) => void;
 }) {
   const t = useTranslations("contas.who");
-  const [withShare, setWithShare] = useState(true);
-  const pct = (value: number) => (withShare && table.value_total > 0 ? <span className="share"> ({share(value / table.value_total)})</span> : null);
   const shown = table.rows.length ? (table.page - 1) * table.page_size : 0;
+  const maxShare = Math.max(...table.rows.map((r) => r.share ?? 0), 0) || 1;
   return (
     <div className="contas-ranking">
-      <div className="share-base contas-ranking-bar">
-        <label>
-          {t("shareOf")}
-          <select value={withShare ? "total" : "none"} onChange={(e) => setWithShare(e.target.value === "total")}>
-            <option value="none">{t("shareNone")}</option>
-            <option value="total">{t("shareTotal", { name: territory })}</option>
-          </select>
-        </label>
-        <span className="pivot-unit">{t("unit")}</span>
-        <span className="contas-pager">
-          <button type="button" disabled={!onPage || table.page <= 1} aria-label={t("previous")} onClick={() => onPage?.(table.page - 1)}>‹</button>
-          {t("page", { page: table.page, pages: Math.max(table.pages, 1) })}
-          <button type="button" disabled={!onPage || table.page >= table.pages} aria-label={t("next")} onClick={() => onPage?.(table.page + 1)}>›</button>
-        </span>
-        <ContasInfo className="contas-info-inline" label={t("about")}>
-          <p><strong>{scope}.</strong> {t("count", { count: table.rows_total })}</p>
-          <p>{t("note")}</p>
-          <p>{t("aboutShare", { name: territory })}</p>
-          <p>{t("aboutTotal", { name: territory })}</p>
-          <p>{t("aboutOrder")}</p>
-          {table.rows_total > table.pages * table.page_size ? <p>{t("limit", { count: (table.pages * table.page_size).toLocaleString("pt-BR") })}</p> : null}
-        </ContasInfo>
-      </div>
       <div className="table-wrap contas-table-wrap">
         <table className="data-table contas-table">
           <caption className="sr-only">{t("caption", { scope })}</caption>
           <thead>
             <tr>
               <th scope="col" className="num" aria-sort={order === "value" ? "descending" : undefined}>
-                <button type="button" onClick={() => onOrder("value")} aria-label={t("rank")}><span className="th-long">{t("rank")}</span><span className="th-short" aria-hidden="true">{t("rankShort")}</span></button>
+                <button type="button" onClick={() => onOrder("value")} aria-label={t("rank")}>{t("rankShort")}</button>
               </th>
               <th scope="col" aria-sort={order === "name" ? "ascending" : undefined}>
                 <button type="button" onClick={() => onOrder("name")} aria-label={t("sortByName")}>{t("name")}{order === "name" ? " ↑" : ""}</button>
               </th>
-              <th scope="col" className="num" aria-sort={order === "value" ? "descending" : undefined}>
+              <th scope="col" className="num contas-col-value" aria-sort={order === "value" ? "descending" : undefined}>
                 <button type="button" onClick={() => onOrder("value")} aria-label={t("sortByValue")}>{t("value")}{order === "value" ? " ↓" : ""}</button>
               </th>
+              <th scope="col" className="num contas-col-share"><span aria-hidden="true">%</span><span className="sr-only">{t("share")}</span></th>
             </tr>
           </thead>
           <tbody>
-            {table.rows.map((r, index) => (
-              <tr key={r.key}>
-                {/* Posição só existe na ordem por valor; em ordem alfabética, fica em branco. */}
-                <td className="num rank" data-l={t("rank")}>{order === "value" ? `${shown + index + 1}º` : "—"}</td>
-                <th scope="row" data-l={t("name")}>
-                  {hrefOf && r.recipient ? <Link href={hrefOf(r.recipient.recipient_id)}>{r.recipient.name ?? r.label}</Link> : r.recipient?.name ?? r.label}
-                </th>
-                <td className="num" data-l={t("value")}>
-                  <span className="cell-value">{brl(r.value)}</span>{pct(r.value)}
-                </td>
-              </tr>
-            ))}
+            {table.rows.map((r, index) => {
+              const name = r.recipient?.name ?? r.label;
+              const where = r.recipient?.seat_municipality || r.recipient?.seat_uf ? seat(r.recipient?.seat_municipality, r.recipient?.seat_uf) : null;
+              const detail = [where, r.recipient?.class_label].filter(Boolean).join(" · ");
+              return (
+                <tr key={r.key}>
+                  {/* Posição só existe na ordem por valor; em ordem alfabética, fica em branco. */}
+                  <td className="num rank">{order === "value" ? `${shown + index + 1}º` : "—"}</td>
+                  <th scope="row" title={[name, detail].filter(Boolean).join(" · ")}>
+                    <span className="contas-recipient-name">{hrefOf && r.recipient ? <Link href={hrefOf(r.recipient.recipient_id)}>{name}</Link> : name}</span>
+                    {detail ? <span className="contas-recipient-detail">{detail}</span> : null}
+                  </th>
+                  <td className="num"><span className="cell-value" title={brl(r.value)}>{brlShort(r.value)}</span></td>
+                  <td className="num">
+                    <span className="contas-share-cell">{share(r.share)}<span className="contas-share-bar" aria-hidden="true"><span style={{ width: `${Math.max(((r.share ?? 0) / maxShare) * 100, 2)}%` }} /></span></span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row" colSpan={2}>{t("pageSubtotal")}</th>
-              <td className="num"><span className="cell-value">{brl(table.page_value)}</span>{pct(table.page_value)}</td>
-            </tr>
-            <tr>
-              <th scope="row" colSpan={2}>{t("footer", { name: territory })}</th>
-              <td className="num"><span className="cell-value">{brl(table.value_total)}</span>{pct(table.value_total)}</td>
+              <th scope="row" colSpan={2}>{t("total")}</th>
+              <td className="num"><span className="cell-value" title={brl(table.value_total)}>{brlShort(table.value_total)}</span></td>
+              <td className="num">{table.value_total > 0 ? share(1) : ""}</td>
             </tr>
           </tfoot>
         </table>
+      </div>
+      <div className="contas-pager">
+        <button type="button" disabled={!onPage || table.page <= 1} aria-label={t("previous")} onClick={() => onPage?.(table.page - 1)}>‹</button>
+        {t("page", { page: table.page, pages: Math.max(table.pages, 1) })}
+        <button type="button" disabled={!onPage || table.page >= table.pages} aria-label={t("next")} onClick={() => onPage?.(table.page + 1)}>›</button>
       </div>
     </div>
   );

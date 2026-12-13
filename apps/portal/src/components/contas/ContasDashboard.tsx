@@ -43,6 +43,8 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
   const path = usePathname();
   const state = readContasState(new URLSearchParams(search), meta);
   const { geography, period, area, page, grain, order } = state;
+  // DS 2.26: a evolução mostra todos os anos publicados, mês a mês, com divisórias de ano.
+  const years = availablePeriods(meta).filter((p) => /^\d{4}$/.test(p)).sort();
   const [hover, setHover] = useState<{ key: string; name: string; x: number; y: number } | null>(null);
   const change = (values: Record<string, string | number | null>) => {
     const next = new URLSearchParams(search);
@@ -66,14 +68,14 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
       api.geographies("uf"),
       contasApi.areas(geography, [period]),
       contasApi.table({ geography_key: geography, periods: [period], group_by: "transfer_type", filter: area ? [`function:${area}`] : [] }),
-      contasApi.series({ geography_key: geography, periods: [period], grain, ...filters }),
+      contasApi.series({ geography_key: geography, periods: years, grain: "mes", ...filters }),
       contasApi.table({ geography_key: geography, periods: [period], group_by: "recipient", filter: area ? [`function:${area}`] : [], page, sort: order }),
       contasApi.table({ geography_key: geography, periods: [period], group_by: "value_source", filter: area ? [`function:${area}`] : [] }),
     ]);
     // Se um release trocar durante as chamadas, recarrega o bloco inteiro antes de exibir.
     if ([map, composition, byType, series, ranking, sources].some((r) => r.provenance.release_id !== meta.release_id)) throw new Error("release_changed");
     return { scope: state, selected, parent, within, map, collection, context, states, composition, byType, series, ranking, sources, total: byType.value_total };
-  }, [geography, period, area, page, grain, order, meta.release_id], 0, true);
+  }, [geography, period, area, page, order, meta.release_id], 0, true);
 
   const data = loaded.data;
   // Os links do catálogo (#onde, #quando, #quem, #como) apontam para seções que só existem
@@ -93,9 +95,15 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
   const name = data?.selected.name ?? geography;
   const hovered = data?.map.rows.find((r) => r.geography_key === hover?.key);
   const selectedArea = areaOptions.find((a) => a.code === displayed.area)?.label ?? displayed.area;
-  const periodNotes = meta.lenses.find((l) => l.lens === "A")?.statuses.filter((s) => data?.series.provenance.periods.includes(s.period)) ?? [];
+  const statuses = meta.lenses.find((l) => l.lens === "A")?.statuses ?? [];
+  // Notas do período escolhido (cartões, tabela e rodapé) e de todos os meses da evolução.
+  const periodNotes = statuses.filter((s) => data?.ranking.provenance.periods.includes(s.period));
+  const seriesNotes = statuses.filter((s) => data?.series.provenance.periods.includes(s.period));
+  const seriesPeriods = data?.series.provenance.periods ?? [];
+  const home = () => change({ geography: "brasil:1", area: null, page: 1 });
   const hasTesouro = data?.sources.provenance.source_components?.some((s) => s.source_id === "tesouro_fpm") ?? false;
   const up = () => change({ geography: data?.parent?.geography_key ?? "brasil:1", page: 1 });
+  const rankingScope = `${name} · ${periodLabel(displayed.period)} · ${selectedArea ?? t("allAreas")}`;
   const profileHref = (id: string) => {
     const filters = new URLSearchParams(search);
     filters.set("geography", geography);
@@ -112,7 +120,8 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
         <>
         <p className="contas-update" role="status">{loaded.loading ? t("updating") : ""}</p>
         <ContasPanel crumb={`${t("blockName")} · ${t("lensName")}`} title={t("scope", { territory: name, period: periodLabel(displayed.period) })}
-          status={<PeriodStatusList provenance={data.series.provenance} />}
+          status={<PeriodStatusList provenance={data.ranking.provenance} />}
+          onHome={displayed.geography !== "brasil:1" || displayed.area ? home : undefined}
           highlights={<ContasHighlights total={data.total} byType={data.byType} />}
           map={<>
             <div className="contas-map-wrap">
@@ -135,10 +144,10 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
             {hover && hovered ? <div className="contas-tooltip-position" style={contasTooltipPosition(hover)}><ContasTooltip name={hover.name} value={hovered.value} period={periodLabel(displayed.period)} inline /></div> : null}
             {!data.map.rows.length && data.total === 0 ? <ContasEmpty /> : null}
           </>}
-          how={<><ContasComposition byType={data.byType} composition={data.composition} area={displayed.area} onArea={(code) => change({ area: code === area ? null : code, page: 1 })} /></>}
-          when={<><label className="field">{t("grain")}<select value={grain} onChange={(e) => change({ grain: e.target.value })}><option value="mes">{t("when.monthly")}</option><option value="ano">{t("when.yearly")}</option></select></label><div className="contas-series-wrap"><SeriesChart data={toSeries(data.series, name, displayed.area)} /></div></>}
-          who={<ContasRankingTable table={data.ranking} territory={name} scope={`${name} · ${periodLabel(displayed.period)} · ${selectedArea ?? t("allAreas")}`} order={displayed.order} onOrder={(o) => change({ order: o === "value" ? null : o, page: 1 })} onPage={(n) => change({ page: n })} hrefOf={profileHref} />}
-          scope={displayed.area ? selectedArea : null}
+          how={<ContasComposition composition={data.composition} area={displayed.area} onArea={(code) => change({ area: code === area ? null : code, page: 1 })} />}
+          when={<div className="contas-series-wrap"><SeriesChart data={toSeries(data.series, name, displayed.area)} yearDividers /></div>}
+          who={<ContasRankingTable table={data.ranking} scope={rankingScope} order={displayed.order} onOrder={(o) => change({ order: o === "value" ? null : o, page: 1 })} onPage={(n) => change({ page: n })} hrefOf={profileHref} />}
+          scope={{ territory: name, area: displayed.area ? selectedArea : null }}
           info={{
             map: <>
               <p>{t("map.note")}</p>
@@ -149,9 +158,18 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
               <p>{displayed.area ? t("typeAreaContext", { area: selectedArea ?? "" }) : t("allAreasContext")}</p>
               <p>{t("how.areaHint")}</p>
             </>,
+            who: <>
+              <p><strong>{rankingScope}.</strong> {t("who.count", { count: data.ranking.rows_total })}</p>
+              <p>{t("who.note")}</p>
+              <p>{t("who.aboutShare", { name })}</p>
+              <p>{t("who.aboutTotal")}</p>
+              <p>{t("who.aboutOrder")}</p>
+              {data.ranking.rows_total > data.ranking.pages * data.ranking.page_size ? <p>{t("who.limit", { count: (data.ranking.pages * data.ranking.page_size).toLocaleString("pt-BR") })}</p> : null}
+            </>,
             when: <>
+              {seriesPeriods.length ? <p>{t("when.span", { from: periodLabel(seriesPeriods[0] as string), to: periodLabel(seriesPeriods[seriesPeriods.length - 1] as string) })}</p> : null}
               <p>{t("whenNote")}</p>
-              {periodNotes.filter((n) => n.note).map((n) => <p key={n.period}><strong>{t("sources.periodScope")} {periodLabel(n.period)}:</strong> {n.note}</p>)}
+              {seriesNotes.filter((n) => n.note).map((n) => <p key={n.period}><strong>{t("sources.periodScope")} {periodLabel(n.period)}:</strong> {n.note}</p>)}
             </>,
           }}
           foot={<section className="card meta" aria-labelledby="contas-meta-title">

@@ -112,7 +112,7 @@ components:
 ---
 
 <!-- Gerado com o Impeccable `document` (modo scan) em 06/12/2026 a partir do Design System ODBr
-     2.25.0. É um retrato DERIVADO para agentes de design: a fonte única continua sendo
+     2.25.0 e atualizado para o 2.26.0 em 13/12/2026 (painel das contas). É um retrato DERIVADO para agentes de design: a fonte única continua sendo
      apps/portal/src/styles/tokens.css (valores) e design-system/docs/DESIGN-SYSTEM.md (regras).
      Em caso de conflito, vale o Design System; regenere este arquivo a cada versão nova do DS.
      Os títulos das seções seguem o formato DESIGN.md (lidos por ferramentas); o texto é em pt-BR.
@@ -238,6 +238,9 @@ abreviação (mil, mi, bi) é só visual e vem sempre com a unidade (ADR-0047).
   - Abaixo de 900 px: uma coluna, com filtros em painéis inferiores e mapa, série e tabela em
     abas.
   - A partir de 1.600 px: tela cheia sem rolagem.
+  - Painel das contas (DS 2.26): o caminho numerado 1 Onde chegou (mapa, coluna inteira) →
+    2 Em que área → 3 Quem recebeu, com a evolução mensal sob as colunas 2 e 3. A página
+    tem a mesma altura do painel anterior.
 - **Densidade:** a fonte base é 16 px nas páginas. Nos painéis, cai para 15 px a partir de
   1.280 px e para 13 px a partir de 1.600 px.
 - **Ritmo:** espaços na base 4 (4, 8, 12, 16, 20, 24, 32 e 40 px). Seções da Início com

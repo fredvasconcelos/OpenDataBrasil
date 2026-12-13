@@ -107,9 +107,10 @@ for (const width of [3440, 2560, 1920, 1440, 390]) {
     const scroll = await areas.evaluate((el) => ({ scroll: el.scrollHeight, height: el.clientHeight, count: el.children.length }));
     expect(scroll.count).toBeGreaterThan(10);
     expect(scroll.scroll).toBeGreaterThan(scroll.height);
-    const typeBefore = await page.locator("#como-tipo").boundingBox();
+    // A lista rola dentro do cartão: o título "Em que área" não se move.
+    const titleBefore = await page.locator("#como").boundingBox();
     await areas.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-    expect(await page.locator("#como-tipo").boundingBox()).toEqual(typeBefore);
+    expect(await page.locator("#como").boundingBox()).toEqual(titleBefore);
     await areas.evaluate((el) => el.scrollTo(0, 0));
     const map = await page.locator(".contas-map-wrap .map-panel").boundingBox();
     for (const selector of [".map-hint", ".legend", ".map-zoom"]) {
@@ -127,12 +128,17 @@ for (const width of [3440, 2560, 1920, 1440, 390]) {
       const recipients = await page.locator(".contas-who").boundingBox();
       // Cartões ocupam toda a faixa superior, até a borda dos recebedores.
       expect(Math.abs(highlights!.x + highlights!.width - recipients!.x - recipients!.width)).toBeLessThan(1);
-      // Versão B: distribuição sobre os recebedores, alinhada ao mapa e à evolução.
+      // DS 2.26: mapa | áreas | recebedores na mesma linha; a evolução sob áreas e recebedores.
       const how = await page.locator(".contas-how-card").boundingBox();
-      expect(Math.abs(how!.x - recipients!.x)).toBeLessThan(1);
-      expect(recipients!.y).toBeGreaterThan(how!.y + how!.height - 1);
       const where = await page.locator(".contas-where").boundingBox();
       expect(Math.abs(how!.y - where!.y)).toBeLessThan(1);
+      expect(Math.abs(recipients!.y - where!.y)).toBeLessThan(1);
+      expect(how!.x).toBeGreaterThan(where!.x + where!.width - 1);
+      expect(recipients!.x).toBeGreaterThan(how!.x + how!.width - 1);
+      const evolution = await page.locator(".contas-when").boundingBox();
+      expect(Math.abs(evolution!.x - how!.x)).toBeLessThan(1);
+      expect(Math.abs(evolution!.x + evolution!.width - recipients!.x - recipients!.width)).toBeLessThan(1);
+      expect(evolution!.y).toBeGreaterThan(recipients!.y + recipients!.height - 1);
       // Mesma fonte da tabela do Painel das Estatísticas (.data-table).
       const textSize = await page.locator(".contas-table td").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(textSize).toBeGreaterThanOrEqual(11);

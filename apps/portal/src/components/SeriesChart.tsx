@@ -52,10 +52,13 @@ export function SeriesChart({
   data,
   additive = false,
   phases = [],
+  yearDividers = false,
 }: {
   data: Series;
   additive?: boolean;
   phases?: Phase[];
+  /** DS 2.26: série mensal de vários anos ganha uma linha pontilhada tênue entre os anos. */
+  yearDividers?: boolean;
 }) {
   const regimeOf = (table: string) => phases.find((f) => f.table_id === table)?.regime;
   const t = useTranslations("dashboard");
@@ -234,6 +237,14 @@ export function SeriesChart({
     return [...xsAt];
   })();
 
+  // Divisórias de ano: no meio do caminho entre dezembro e janeiro (só desenho).
+  const yearBounds = yearDividers
+    ? periods.slice(1).flatMap((p, i) => {
+        const prev = periods[i] as string;
+        return prev.slice(0, 4) !== p.slice(0, 4) ? [(xOf(prev) + xOf(p)) / 2] : [];
+      })
+    : [];
+
   // Hover: período mais próximo do ponteiro (no eixo de tempo, não no índice).
   const xs = periods.map((p) => xOf(p));
   const nearest = (px: number) => {
@@ -403,6 +414,18 @@ export function SeriesChart({
                 />
               ))
             : null}
+          {yearBounds.map((x) => (
+            <line
+              key={`yr-${x}`}
+              className="series-year-divider"
+              x1={x}
+              x2={x}
+              y1={top}
+              y2={H - bottom}
+              strokeDasharray="2 4"
+              style={{ stroke: CHART.axis, strokeOpacity: 0.55 }}
+            />
+          ))}
           {sourceChanges.map((x) => (
             <line
               key={`src-${x}`}

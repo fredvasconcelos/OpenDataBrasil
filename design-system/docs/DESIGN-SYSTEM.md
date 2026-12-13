@@ -3,6 +3,44 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.26.0 — painel das contas, "siga o dinheiro" (13/12/2026)
+
+Nova disposição do Painel das contas (`/contas/painel`, lente A), aprovada pelo mantenedor
+em 13/12 a partir de um protótipo com dados reais, revisado por comentários. Muda só como a
+informação é apresentada: cabeçalho, barra lateral, rodapé, fonte, cores e cartões seguem o DS.
+
+- **Caminho numerado.** O dinheiro é lido da esquerda para a direita: **1 Onde chegou**
+  (mapa), **2 Em que área** (ranking das áreas) e **3 Quem recebeu** (favorecidos). O passo
+  é um círculo de 22 px (`.contas-step`, fundo `bg-selected`, número `text-active` 12/900)
+  antes do ícone do título. O recorte vai no título: "· Paraíba" e, quando há área,
+  "· Paraíba · Saúde" (a lista de áreas leva só o território).
+- **Quanto chegou por mês** fica sob as colunas 2 e 3: série mensal de todos os anos
+  publicados (jan/2024 a nov/2026), sem seletor de grão nem botões de ano. Os anos ficam
+  separados por uma linha pontilhada tênue (`SeriesChart yearDividers`, abaixo).
+- **Sem o bloco "Por tipo de transferência":** os cartões do alto já mostram os dois tipos.
+- **"Voltar ao Brasil"** (`.contas-home`, pílula com borda `border-control`) aparece no
+  cabeçalho, ao lado da situação do período, só quando há estado, município ou área.
+- **Em que área:** as 27 áreas, numeradas, numa lista que rola dentro do cartão. Cada item
+  tem o nome numa linha (posição, ícone da família, nome) e, na de baixo, a barra, o valor
+  abreviado e o %. A dica do item traz o valor completo.
+- **Quem recebeu:** colunas Nº · Favorecido · Valor · %. Sob o nome, numa linha menor
+  (`fs-caption`/700, `text-muted`), a sede e o tipo de recebedor, como vêm da API. O valor é
+  abreviado ("R$ 31,1 bi"), com o completo na dica; o % vem da API e tem uma barra de 36 px
+  relativa ao maior da página (só desenho). O rodapé tem "Total do recorte" e 100,0%. A
+  paginação fica embaixo; as notas da tabela foram para o botão i do título. Sai o seletor
+  "Calcular % por" e o subtotal da página.
+- **Grade (`.contas-flow`, só na lente A):**
+
+  | Largura | Arranjo |
+  |---|---|
+  | < 1.100 px | Uma coluna: título, cartões, mapa, áreas, recebedores, evolução, rodapé |
+  | 1.100–1.599 px | [mapa \| áreas] · [mapa \| recebedores] · [evolução] (a página rola; áreas com 15rem e tabela com 17rem de altura máxima) |
+  | ≥ 1.600 px | [mapa \| áreas \| recebedores] · [mapa \| evolução, sob áreas e recebedores]; colunas 1,55fr · 0,67fr · 1,1fr |
+  | ≥ 1.600 × 851 px | Tela cheia sem rolar a página: linhas 1,5fr / 1fr; o mapa preenche a coluna inteira e áreas e recebedores rolam por dentro |
+
+  A altura da página é a mesma do painel anterior: 1080 px de documento em 1920 × 1080 e
+  900 px em 1600 × 900 (medidos); em 1440 px, 1.306 px de grade contra 1.344 px antes.
+
 ## DS 2.25.0 — base da renovação do portal (06/12/2026)
 
 Primeira fase da renovação pedida pelo mantenedor em 06/12, aplicada por fases, cada uma
@@ -225,6 +263,7 @@ Ativo leva barra indicadora. Foco por teclado (`:focus-visible`) aparece por cim
 - **Eixo X de tempo (v2.3, `lib/period.ts`):** a posição é proporcional ao tempo. Códigos aceitos: `AAAA`, `AAAAMM`/`AAAA-MM` (mês), `AAAAT1`/`AAAA-Q1` (trimestre) e `AAAA01…04` como trimestre quando a série inteira usa só 01–04 em mais de um ano. Código não reconhecido → eixo ordinal com a mesma regra de rótulos.
 - **Rótulos do eixo X:** menor passo redondo que caiba na largura (ano: 1, 2, 5, 10, 20, 25, 50; semestre: 1, 2, 4, 10…; trimestre: 1, 2, 4, 8…; mês: 1, 2, 3, 6, 12, 24…), mais o primeiro e o último período, sempre visíveis e ancorados por dentro (`start` / `end`). Rótulo interno que encostaria numa ponta é descartado. Em séries mensais com passo ≥ 12, só o ano. Margem esquerda calculada pelo maior rótulo do eixo Y.
 - **Eixo agrupado de trimestres e semestres (v2.3.3, `groupedAxis`):** duas linhas. Em cima, a parte do ano (T1…T4, S1/S2, 12/700), uma por período, com marca de 4 px. Embaixo, o ano (12/800), centralizado no trecho que os períodos dele ocupam, e divisórias verticais `chart-grid` entre os anos, que cruzam as duas linhas. As partes só aparecem se todas couberem (fatia ≥ largura de "T4" + 8 px); senão, o eixo volta a uma linha, só com os anos e as divisórias, e a margem inferior volta a 28 px (com as partes, 46 px). Sem espaço para o ano com 4 dígitos em cada grupo, ele fica com 2 ("26"), a pedido do mantenedor, exceto em séries que atravessam a virada do século (lá "97" e "26" seriam ambíguos). Ainda sem espaço, os anos seguem um passo redondo (1, 2, 5, 10…); o ano que encostaria no anterior (ex.: o ano corrente com só dois trimestres) fica sem rótulo. Mês e ano continuam no eixo de uma linha. Captura: `reference/screens/serie-eixo-semestres.png`.
+- **Divisórias de ano (v2.26, `yearDividers`):** em séries mensais de mais de um ano, uma linha vertical pontilhada `2 4`, cor `chart-axis` a 55% de opacidade, no meio do caminho entre dezembro e janeiro. Só desenho; não substitui os rótulos do eixo. Usada na evolução do Painel das contas.
 - **Períodos não publicados:** salto maior que 1,5× o passo típico (mediana) liga os pontos com traço `2 4`, 70% de opacidade, e a legenda ganha "Períodos sem publicação".
 - **Tooltip da série:** HTML dentro de `.series-plot` (não `<title>` nativo). Mostra o período por extenso, uma linha por série (ponto de cor, rótulo, valor 16/900, até 8 séries + "+N séries · veja a tabela") e a unidade. Abre 12 px à direita do ponto mais alto do período; se não couber, vira para a esquerda; se não couber acima, abre abaixo; nunca sai do quadro (4 px). Guia vertical tracejada `3 3` e pontos do período ampliados (+1,5 px, preenchidos). O período ativo é o mais próximo do ponteiro no eixo de tempo.
 - **Teclado:** o gráfico recebe foco; ← → percorrem os períodos, Home/End vão às pontas, Esc fecha; região `aria-live` anuncia período e valores.

@@ -1966,6 +1966,75 @@ a.kpi-link:hover { text-decoration: underline; }
   .contas-table td.num { white-space: normal; }
 }
 
+/* DS 2.26.0 · Painel das contas, "siga o dinheiro" (aprovado em 13/12/2026).
+   Caminho numerado Onde chegou → Em que área → Quem recebeu; a evolução fica sob as duas
+   últimas colunas. A partir de 1600 × 851 o painel cabe na tela, sem rolar a página;
+   abaixo disso a página rola, como antes. Só a lente A usa .contas-flow. */
+.contas-dashboard .contas-flow { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "kpis" "where" "how" "who" "when" "foot"; }
+.contas-head-side { display: flex; align-items: center; flex-wrap: wrap; gap: var(--odbr-space-2); align-self: flex-end; margin-bottom: 0.25rem; }
+.contas-head-side .period-badge, .contas-head-side .period-alerts { margin: 0; }
+.contas-home { min-height: var(--odbr-control-compact-h, 1.75rem); padding: 0 var(--odbr-space-3); font-size: var(--odbr-fs-small); font-weight: 800; color: var(--odbr-text-active); background: var(--odbr-bg-surface); border: 1px solid var(--odbr-border-control); border-radius: var(--odbr-radius-pill); }
+.contas-home:hover { background: var(--odbr-bg-hover); }
+.contas-step { flex: none; display: inline-grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--odbr-bg-selected); color: var(--odbr-text-active); font-size: var(--odbr-fs-caption); font-weight: 900; font-variant-numeric: tabular-nums; }
+.contas-flow .contas-section-title { min-width: 0; }
+.contas-flow .contas-section-scope { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Onde chegou: o mapa preenche o cartão. */
+.contas-flow .contas-where .contas-map-wrap { flex: 1; display: flex; }
+.contas-flow .contas-where .contas-map-wrap .map-panel { flex: 1; }
+/* Em que área: nome numa linha; barra, valor e % na de baixo. */
+.contas-flow .contas-area-scroll { max-height: 20rem; }
+.contas-flow .contas-bars { gap: 2px; }
+.contas-flow .contas-bar-rank { flex: none; width: 1.25rem; text-align: right; font-size: var(--odbr-fs-caption); font-weight: 800; color: var(--odbr-text-muted); font-variant-numeric: tabular-nums; }
+.contas-flow .contas-bar-row { display: flex; align-items: center; gap: var(--odbr-space-2); margin-left: 1.75rem; font-size: var(--odbr-fs-small); }
+.contas-flow .contas-bar-row .contas-bar-track { flex: 1; min-width: 2rem; }
+.contas-flow .contas-bar-row .contas-bar-value { min-width: 4.75rem; text-align: right; font-weight: 800; color: var(--odbr-text); }
+.contas-flow .contas-bar-row .contas-bar-share { width: 3rem; font-weight: 800; color: var(--odbr-text-body); }
+/* Quem recebeu: nome com sede e tipo; valor abreviado (completo na dica) e % com barra. */
+.contas-flow .contas-table-wrap { max-height: 28rem; overflow: auto; }
+.contas-flow .contas-table thead th:first-child { width: 2.75rem; }
+.contas-flow .contas-table thead th.contas-col-value { width: 6.5rem; }
+.contas-flow .contas-table thead th.contas-col-share { width: 6rem; }
+.contas-flow .contas-table tbody th[scope="row"] { white-space: nowrap; overflow-wrap: normal; }
+.contas-flow :is(.contas-recipient-name, .contas-recipient-detail) { display: block; overflow: hidden; text-overflow: ellipsis; }
+.contas-flow .contas-recipient-detail { font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text-muted); }
+.contas-flow .contas-table .cell-value { white-space: nowrap; }
+.contas-flow .contas-share-cell { display: flex; align-items: center; justify-content: flex-end; gap: var(--odbr-space-2); font-variant-numeric: tabular-nums; }
+.contas-flow .contas-share-bar { flex: none; width: 2.25rem; height: 0.375rem; border-radius: 0.25rem; background: var(--odbr-divider); overflow: hidden; }
+.contas-flow .contas-share-bar span { display: block; height: 100%; border-radius: 0.25rem; background: var(--odbr-series-1); }
+.contas-flow .contas-table tfoot th { white-space: nowrap; }
+.contas-flow .contas-ranking { display: flex; flex-direction: column; gap: var(--odbr-space-2); min-height: 0; }
+.contas-flow .contas-ranking > .contas-pager { align-self: flex-end; font-weight: 700; color: var(--odbr-text-muted); }
+/* Quanto chegou por mês */
+.contas-flow .contas-when { display: flex; flex-direction: column; align-items: stretch; }
+.contas-flow .contas-when .contas-series-wrap { height: 15rem; }
+
+@media (min-width: 1100px) {
+  .contas-dashboard .contas-flow { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "head head" "kpis kpis" "where how" "where who" "when when" "foot foot"; }
+  .contas-flow .contas-where .contas-map-wrap .map-panel { height: auto; min-height: 28rem; }
+  .contas-flow .contas-area-scroll { max-height: 15rem; }
+  .contas-flow .contas-table-wrap { max-height: 17rem; }
+}
+@media (min-width: 1600px) {
+  .contas-dashboard .contas-flow { grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.67fr) minmax(0, 1.1fr); grid-template-areas: "head head head" "kpis kpis kpis" "where how who" "where when when" "foot foot foot"; }
+}
+@media (min-width: 1600px) and (min-height: 851px) {
+  .contas-dashboard .contas-flow { grid-template-rows: auto auto minmax(0, 1.5fr) minmax(0, 1fr) auto; }
+  .contas-flow .contas-where .contas-map-wrap .map-panel { min-height: 0; }
+  .contas-flow .contas-area-scroll { flex: 1; max-height: none; }
+  .contas-flow .contas-who .contas-ranking { flex: 1; }
+  .contas-flow .contas-who .contas-table-wrap { flex: 0 1 auto; max-height: none; }
+  .contas-flow .contas-who .contas-pager { margin-top: auto; }
+  .contas-flow .contas-when .contas-series-wrap { flex: 1; height: auto; min-height: 0; }
+}
+@media (max-width: 767px) {
+  .contas-flow .contas-where .contas-map-wrap .map-panel { height: 22rem; }
+  .contas-flow .contas-table-wrap { max-height: none; }
+  .contas-flow .contas-table thead th.contas-col-value { width: 5.25rem; }
+  .contas-flow .contas-table thead th.contas-col-share { width: 3.25rem; }
+  .contas-flow .contas-share-bar { display: none; }
+  .contas-flow .contas-table tbody th[scope="row"], .contas-flow .contas-recipient-name { white-space: normal; overflow-wrap: anywhere; }
+}
+
 /* ADR-0041: o sinal acompanha texto e parcelas; vermelho prevalece sobre amarelo. */
 .seasonal-alerts { margin: .75rem 0; padding: .75rem; border: 1px solid; border-radius: .5rem; }
 .seasonal-alerts.is-warning { color: var(--odbr-warning); background: var(--odbr-warning-bg); border-color: var(--odbr-warning-border); }
