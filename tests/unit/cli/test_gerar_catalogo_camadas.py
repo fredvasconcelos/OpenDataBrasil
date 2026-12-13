@@ -321,6 +321,58 @@ def test_temas_curados_entram_no_macrotema_pelo_id() -> None:
     assert by_id["populacao"][:2] == ["demografia", "populacao"]
 
 
+def test_curado_absorve_o_assunto_nativo_de_mesmo_nome() -> None:
+    """D-11 revista em 14/12: "Saúde" curado e "Saúde" nativo viram um assunto só."""
+    nav = {
+        "themes": [
+            {
+                "theme_id": "saude_curada",
+                "label": "Saúde",
+                "subthemes": [
+                    {"subtheme_id": "c1", "label": "Destaques", "kpis": [], "planned": []}
+                ],
+            },
+            {
+                "theme_id": "sidra_saude",
+                "label": " saúde",
+                "subthemes": [
+                    {"subtheme_id": "n1", "label": "Indicadores", "kpis": [], "planned": []}
+                ],
+            },
+            {
+                "theme_id": "deficiencia",
+                "label": "Deficiência",
+                "subthemes": [
+                    {"subtheme_id": "n2", "label": "Indicadores", "kpis": [], "planned": []}
+                ],
+            },
+        ]
+    }
+    macros = [
+        {"id": "saude", "label": "Saúde", "themes": ["saude_curada", "sidra_saude", "deficiencia"]}
+    ]
+    out, merged = MODULE.merge_homonyms(nav, macros, {"saude_curada"})
+    assert [t["theme_id"] for t in out["themes"]] == ["saude_curada", "deficiencia"]
+    assert [s["subtheme_id"] for s in out["themes"][0]["subthemes"]] == ["c1", "n1"]
+    assert merged[0]["themes"] == ["saude_curada", "deficiencia"]
+
+
+def test_homonimo_em_outro_macrotema_nao_e_fundido() -> None:
+    nav = {
+        "themes": [
+            {"theme_id": "comercio", "label": "Comércio", "subthemes": []},
+            {"theme_id": "sidra_comercio", "label": "Comércio", "subthemes": []},
+        ]
+    }
+    macros = [
+        {"id": "comercio", "label": "Comércio", "themes": ["comercio"]},
+        {"id": "servicos", "label": "Serviços", "themes": ["sidra_comercio"]},
+    ]
+    out, merged = MODULE.merge_homonyms(nav, macros, {"comercio"})
+    assert out is nav
+    assert merged is macros
+
+
 def _membro(
     title: str, table: str, survey: str = "Censo Demográfico", periods: tuple[str, ...] = ("1991",)
 ) -> dict[str, Any]:

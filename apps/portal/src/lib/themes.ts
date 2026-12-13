@@ -140,13 +140,16 @@ const ASSUNTOS: Record<string, Record<string, ThemeIconName>> = {
     migracao_e_deslocamento: "personWalkingArrowRight", mortalidade: "deceased", nupcialidade: "ring",
     nupcialidade_e_fecundidade: "ring", pessoas: "pessoas", populacao_e_terras_indigenas: "mapLocation",
     populacao_indigena: "cidadania", populacao_quilombola: "cidadania", populacao_residente_em_areas_costeiras: "umbrellaBeach",
-    geral_projecao_da_populacao: "arrowUpRightDots", razao_de_dependencia: "previdencia", sidra_registro_civil: "registro",
+    geral_projecao_da_populacao: "arrowUpRightDots", razao_de_dependencia: "previdencia",
     registro_de_nascimento: "stamp", religiao: "placeOfWorship", taxa_de_crescimento_da_populacao: "arrowTrendUp",
     taxa_de_fecundidade: "personPregnant", taxa_de_mortalidade_infantil: "deceased", terras_indigenas: "mapLocation",
     territorio: "map", territorios_quilombolas: "mapLocation",
   },
   precos: { indice_de_precos_ao_produtor: "tags", indices_de_precos: "precos" },
-  registro_civil: { casamentos: "ring", divorcios: "peopleArrows", nascidos_vivos: "baby", separacoes: "peopleArrows", obitos: "deceased" },
+  registro_civil: {
+    sidra_registro_civil: "registro", casamentos: "ring", divorcios: "peopleArrows", nascidos_vivos: "baby",
+    separacoes: "peopleArrows", obitos: "deceased",
+  },
   saneamento: {
     abastecimento_de_agua: "gota", coleta_seletiva_de_lixo: "recycle", destinacao_final_do_lixo: "dumpster",
     doencas_relacionadas_ao_saneamento_ambiental_inadequado: "bacteria", esgotamento_sanitario: "toilet",

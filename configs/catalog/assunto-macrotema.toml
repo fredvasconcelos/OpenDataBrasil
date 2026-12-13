@@ -32,7 +32,6 @@ assuntos = [
   "População quilombola",  # Censo 2022: população e territórios quilombolas (10/12).
   "População residente em áreas costeiras",
   "Razão de dependência",
-  "Registro civil",
   "Registro de nascimento",
   "Religião",
   "Taxa de crescimento da população",
@@ -50,6 +49,7 @@ assuntos = [
   "Casamentos",
   "Divórcios",
   "Nascidos vivos",
+  "Registro civil",
   "Separações",
   "Óbitos",
 ]

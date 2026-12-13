@@ -137,6 +137,48 @@ def apply_macrothemes(  # noqa: PLR0912 - um ramo por origem do tema (curado, di
     return {**nav, "themes": themes}, [m for m in macros if m["themes"]]
 
 
+def merge_homonyms(
+    nav: dict[str, Any], macros: list[dict[str, Any]], curated: set[str]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Funde no tema curado o assunto nativo de mesmo nome no mesmo macrotema.
+
+    D-11 (plano-merge-sidra-integral.md, revista em 14/12): o nativo cujo id colidia com um
+    curado ganhou o prefixo ``sidra_``, mas manteve o nome, e o painel listava dois
+    "Meio ambiente". O tema curado fica com o id, o nome e os subtemas dele primeiro; os
+    subtemas do nativo vêm depois. Nenhum KPI muda de lugar fora do macrotema.
+    """
+    by_id = {t["theme_id"]: t for t in nav.get("themes", [])}
+    absorbed: dict[str, str] = {}
+    for macro in macros:
+        for cid in macro["themes"]:
+            if cid not in curated:
+                continue
+            for nid in macro["themes"]:
+                if (
+                    nid != cid
+                    and nid not in curated
+                    and nid not in absorbed
+                    and norm(by_id[nid]["label"]) == norm(by_id[cid]["label"])
+                ):
+                    absorbed[nid] = cid
+    if not absorbed:
+        return nav, macros
+    extra: dict[str, list[dict[str, Any]]] = {}
+    for nid, cid in absorbed.items():
+        extra.setdefault(cid, []).extend(by_id[nid].get("subthemes", []))
+    themes = []
+    for theme in nav.get("themes", []):
+        if theme["theme_id"] in absorbed:
+            continue
+        subs = [*theme.get("subthemes", []), *extra.get(theme["theme_id"], [])]
+        ids = [s["subtheme_id"] for s in subs]
+        if len(ids) != len(set(ids)):
+            raise ValueError(f"subtema repetido ao fundir em {theme['theme_id']!r}")
+        themes.append({**theme, "subthemes": subs})
+    merged = [{**m, "themes": [t for t in m["themes"] if t not in absorbed]} for m in macros]
+    return {**nav, "themes": themes}, merged
+
+
 # ------------------------------------------------- rótulos (ADR-0051, D-9 do merge)
 
 SURVEY_SHORT = {
@@ -993,6 +1035,8 @@ def main() -> None:
             )
             nav, report = apply_labels(nav, curated, surveys, classes)
             args.rotulos.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
+        if config.get("temas_curados"):
+            nav, macros = merge_homonyms(nav, macros, {t["tema"] for t in config["temas_curados"]})
     survey_map = None
     if args.pesquisas:
         if not args.descritores:
