@@ -84,7 +84,7 @@ Os quatro diferenciais, confirmados pelo mantenedor, guiam o design:
 ## Brand Commitments
 
 - Nome: **Open Data Brasil**, logotipo "ODBr" (O azul, D amarelo, Br verde).
-- Identidade visual definida no Design System ODBr (`design-system/`, versão 2.27.0). Ela é
+- Identidade visual definida no Design System ODBr (`design-system/`, versão 2.27.1). Ela é
   mantida por padrão: uma renovação visual aplicada de uma só vez foi rejeitada pelo
   mantenedor em 28/11/2026. Mudanças vão por fases e passam pela revisão do mantenedor.
 - Não reproduzir a marca do gov.br. O projeto é independente e não oficial; as marcas das

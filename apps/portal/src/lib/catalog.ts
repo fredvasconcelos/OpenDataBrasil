@@ -16,6 +16,34 @@ export interface CatalogKpi<T = Kpi> {
 
 type CatalogTree<T> = { themes: (Pick<Theme, "theme_id" | "label"> & { subthemes: { label: string; kpis: T[] }[] })[] };
 
+// Ordem do índice: alfabética em português (sem diferenciar acento e maiúscula; "2" antes de "10").
+const collator = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+
+/** Compara rótulos na ordem do índice; o id desempata rótulos iguais, para a ordem ser estável. */
+export function compareLabels(a: { label: string }, b: { label: string }, idA = "", idB = ""): number {
+  return collator.compare(a.label.trim(), b.label.trim()) || idA.localeCompare(idB);
+}
+
+/**
+ * Cópia do catálogo em ordem alfabética: temas, depois subtemas de cada tema, depois
+ * indicadores (e previstos) de cada subtema. Não altera o original.
+ */
+export function sortCatalog<N extends Navigation | PortalIndex>(nav: N): N {
+  const themes = nav.themes
+    .map((th) => ({
+      ...th,
+      subthemes: th.subthemes
+        .map((s) => ({
+          ...s,
+          kpis: [...s.kpis].sort((a, b) => compareLabels(a, b, a.kpi_id, b.kpi_id)),
+          planned: [...s.planned].sort((a, b) => compareLabels(a, b, a.kpi_id, b.kpi_id)),
+        }))
+        .sort((a, b) => compareLabels(a, b, a.subtheme_id, b.subtheme_id)),
+    }))
+    .sort((a, b) => compareLabels(a, b, a.theme_id, b.theme_id));
+  return { ...nav, themes } as N;
+}
+
 export function flatten<T extends Kpi | KpiIndex>(nav: CatalogTree<T>): CatalogKpi<T>[] {
   return nav.themes.flatMap((theme) =>
     theme.subthemes.flatMap((sub) => sub.kpis.map((kpi) => ({ kpi, theme, themeLabel: theme.label, subthemeLabel: sub.label }))),

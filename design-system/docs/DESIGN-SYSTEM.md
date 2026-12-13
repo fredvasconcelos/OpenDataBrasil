@@ -3,6 +3,16 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.27.1 — critério das cores, ordem e respiro dos temas (13/12/2026)
+
+- Documenta o critério das famílias de cor e a tabela por macrotema (seção 8, "Cores dos temas").
+- Nova família `cinza` (claro e escuro) só para tema desconhecido; antes era ardósia, a mesma de Segurança e Indústria.
+- `lib/themes.ts`: uma lista única `MACROTEMAS` gera as buscas por id e por rótulo (antes eram duas tabelas copiadas).
+- Contraste do ícone medido nas 9 famílias, claro e escuro; todas acima de 3:1.
+- Temas em ordem alfabética (pt-BR, sem distinguir acento nem maiúscula) nas etiquetas, na grade e na lista das Estatísticas (`catalogGroups`).
+- Famílias revistas para a ordem alfabética (6 trocas): Contas nacionais → ardósia, Domicílios → azul, Empresas → laranja, Preços → ocre, Registro civil → roxo, Serviços → ocre. Nenhum vizinho repete a família em 4, 3, 2 ou 1 coluna; teste em `lib/themes.test.ts`.
+- Respiro de 1,25rem entre as etiquetas de tema e o que vem abaixo (`.theme-chips + *`); antes a grade encostava na última linha de etiquetas.
+
 ## DS 2.27.0 — pesquisa de origem nas Estatísticas (13/12/2026)
 
 Filtro novo na página Estatísticas, aprovado pelo mantenedor em 13/12 a partir de um protótipo
@@ -251,7 +261,44 @@ Ativo leva barra indicadora. Foco por teclado (`:focus-visible`) aparece por cim
 - **Pular para o conteúdo:** aparece só com Tab.
 
 ### Páginas (v2.3)
-- **Temas:** cada tema tem um ícone (traço 2 px, viewBox 24, `lib/themes.ts`) e uma família de cor (`--odbr-theme-<família>-band | icon-bg | icon | border`, claro e dark). Famílias: azul, verde, ocre, petróleo, roxo, laranja, magenta, ardósia. A cor fica na faixa do cabeçalho do cartão, no quadro do ícone e na borda — nunca no texto nem nos dados (gráficos e mapa seguem a seção 9).
+- **Temas:** cada tema tem um ícone (traço 2 px, viewBox 24, `lib/themes.ts`) e uma família de cor (`--odbr-theme-<família>-band | icon-bg | icon | border`, claro e dark). Famílias: azul, verde, ocre, petróleo, roxo, laranja, magenta, ardósia, e cinza (só para tema desconhecido). A cor fica na faixa do cabeçalho do cartão, no quadro do ícone e na borda — nunca no texto nem nos dados (gráficos e mapa seguem a seção 9). Critério e tabela em "Cores dos temas", logo abaixo.
+- **Cores dos temas (v2.27.1):**
+  1. **A cor identifica o tema e nunca representa dado.** Ela aparece só na faixa, no quadro do ícone e na borda. Gráficos e mapa usam a escala da seção 9, para a cor de um tema nunca ser lida como faixa de valor.
+  2. **São 8 famílias para os 20 macrotemas.** Um tema novo escolhe uma família existente; não se cria cor por tema. A 9ª família, `cinza`, é reservada ao tema desconhecido (e ao "outro" das contas), para ele não se passar por Segurança ou Indústria.
+  3. **Os 4 tons têm papéis fixos:** `band` (faixa), `icon-bg` (quadro), `icon` e `border`. No claro, só o ícone é saturado; no escuro, faixa e quadro escuros, ícone claro. Azul, verde e ocre partem das cores do padrão gov.br (#1351B4, #168821, #FFCD07); as outras completam a paleta com intensidade parecida.
+  4. **Os assuntos herdam a família do macrotema** (ADR-0050, `assunto-macrotema.toml`); só o ícone é do assunto.
+  5. **Escolha da família, em ordem:** (a) semântica, quando há associação óbvia — verde só para natureza, petróleo para água e gestão local, ocre para dinheiro e gasto, magenta só para Saúde, ardósia para temas "duros"; (b) na grade das Estatísticas, em ordem alfabética, dois temas vizinhos — lado a lado ou um sobre o outro — não repetem a família, com 4, 3, 2 ou 1 coluna (teste em `lib/themes.test.ts`). Um macrotema novo ou outra ordem exige rever as famílias até o teste passar; (c) no máximo 3 temas por família.
+  6. **Fonte única no código:** a lista `MACROTEMAS` em `lib/themes.ts` (id, rótulo, família, ícone) gera as buscas por id e por rótulo.
+
+  | Família | Macrotemas | Por quê |
+  |---|---|---|
+  | azul | População e demografia, Domicílios e famílias, Tecnologia e comunicação | Azul institucional para pessoas e lares; Tecnologia como tema "de rede" |
+  | verde | Agropecuária, Meio ambiente | Só natureza e produção da terra |
+  | ocre | Consumo e orçamentos familiares, Preços, Serviços | Dinheiro, gasto e orçamento |
+  | petróleo | Saneamento básico, Gestão pública municipal | Água e gestão local |
+  | roxo | Registro civil, Educação, Comércio | Documentos e formação; Comércio por vizinhança (critério b) |
+  | laranja | Trabalho e rendimento, Construção, Empresas e organizações | Atividade econômica e obra |
+  | magenta | Saúde | Cor de alerta, só para Saúde |
+  | ardósia | Segurança e vitimização, Indústria, Contas nacionais e regionais | Temas "duros" e agregados macroeconômicos, tom neutro frio |
+  | cinza | Tema desconhecido | Neutro, sem sentido próprio |
+
+  Referência externa (pesquisa de 13/12/2026): o ONS (Reino Unido) também usa 8 grupos de cor por tema, com repetição entre temas e cor só para identificar o tema; a regra de vizinhos (b) é escolha nossa, sem precedente direto nos portais europeus consultados.
+
+  **Contraste medido (WCAG 2.1, razão; mínimo 3:1 para ícone, critério 1.4.11).** Todas as famílias passam. Ícone sobre o quadro / sobre a faixa:
+
+  | Família | Claro | Escuro |
+  |---|---|---|
+  | azul | 5,70 / 6,63 | 4,58 / 6,13 |
+  | verde | 3,69 / 4,21 | 3,45 / 4,99 |
+  | ocre | 4,72 / 5,32 | 6,96 / 9,44 |
+  | petróleo | 3,94 / 4,48 | 4,23 / 6,29 |
+  | roxo | 5,17 / 6,11 | 4,43 / 5,46 |
+  | laranja | 4,58 / 5,37 | 5,17 / 6,37 |
+  | magenta | 5,43 / 6,46 | 4,22 / 4,89 |
+  | ardósia | 5,89 / 6,77 | 4,90 / 6,15 |
+  | cinza | 5,46 / 6,37 | 6,05 / 8,26 |
+
+  Verde é a família mais justa (3,45 no escuro): ao mexer nos tons, medir de novo e não descer de 3:1.
 - **Etiquetas de tema:** pílula 36 px com ícone em círculo de 26 px na cor da família, nome e contagem; selecionada em `primary` com texto `on-primary`. Funcionam como filtro (`aria-pressed`).
 - **Pesquisa de origem (v2.27):** carrossel acima das etiquetas de tema (seção "DS 2.27.0" no topo). Cartão 196 px com nome, sigla/instituição e "N indicadores · N temas"; escolhido em `bg-selected` + borda `primary` + barra `indicator` embaixo. Filtra etiquetas, grade e busca; faixa `info-bg` com resumo e "Limpar filtro".
 - **Início:** título 40/900, lead 17/600, números em pílulas, busca grande (56 px, raio 28, borda 2 px `border-strong`) que procura no nome, tema, subtema e nº da tabela, ignorando acentos. Em "Todos" sem busca: grade de 3 colunas (2 em ≤ 1023 px, 1 em ≤ 639 px) com até 4 indicadores por tema e "Ver todos os N →". Com tema ou busca: um painel por tema com os subtemas em colunas (`columns: 3 260px`).

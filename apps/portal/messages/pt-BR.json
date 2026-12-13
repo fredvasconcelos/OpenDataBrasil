@@ -386,7 +386,8 @@
       "requires_review": "algumas em revisão",
       "approved": "todas aprovadas"
     },
-    "iconsCredit": "Ícones Font Awesome Free 6.7.2, da Fonticons, sob CC BY 4.0 (ícones) e MIT (código).",
+    "iconsCredit": "Ícones Font Awesome Free 6.7.2, da Fonticons, sob CC BY 4.0 (ícones) e MIT (código). O ícone de óbitos e mortalidade é do Material Symbols, do Google, sob Apache 2.0.",
+    "iconsLicenseMaterial": "Licença do Material Symbols.",
     "iconsLicense": "Licenças e atribuição dos ícones.",
     "toc": "Nesta página",
     "tocSources": "De onde vêm os dados",

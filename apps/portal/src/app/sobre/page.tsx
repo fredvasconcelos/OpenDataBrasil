@@ -51,7 +51,8 @@ export default async function About() {
           <AboutCatalog releaseId={release.release_id} activated={activated} licenseReview={reviews.length ? reviews.join(", ") : null} />
         </CatalogVersion>
       </div>
-      <p className="contas-hint">{t("iconsCredit")} <a href="/licencas/font-awesome.txt">{t("iconsLicense")}</a></p>
+      <p className="contas-hint">{t("iconsCredit")} <a href="/licencas/font-awesome.txt">{t("iconsLicense")}</a>{" "}
+        <a href="/licencas/material-symbols.txt">{t("iconsLicenseMaterial")}</a></p>
     </main>
   );
 }

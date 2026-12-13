@@ -100,6 +100,13 @@ um adaptador por bloco:
   agropecuária ficam como estão (o Font Awesome Free não os cobre).
 - Só entram os ícones usados. Licença CC BY 4.0: atribuição em `assets/icons/LICENSE-font-awesome.txt`
   e na página Sobre. Nada da versão Pro.
+- Exceção (13/12/2026, aprovada pelo mantenedor): óbitos e mortalidade usam o `deceased` do
+  Material Symbols (Google, Apache 2.0), preenchido e sem alteração da forma. O Font Awesome
+  Free não tem ícone próprio para óbito; as alternativas (coração partido, cruz, caveira, fita)
+  trazem outro sentido ou um sentido religioso. Atribuição em `public/licencas/material-symbols.txt`
+  e na página Sobre. Novos ícones do Material só entram com nova aprovação.
+- Os assuntos do catálogo (temas sob os macrotemas, ADR-0050) têm ícone próprio, com a cor da
+  família do macrotema (`lib/themes.ts`).
 
 ### 8. Privacidade e ranking
 

@@ -112,7 +112,7 @@ components:
 ---
 
 <!-- Gerado com o Impeccable `document` (modo scan) em 06/12/2026 a partir do Design System ODBr
-     2.25.0, atualizado para o 2.26.0 em 13/12/2026 (painel das contas) e para o 2.27.0 no mesmo dia (pesquisa de origem nas Estatísticas). É um retrato DERIVADO para agentes de design: a fonte única continua sendo
+     2.25.0, atualizado para o 2.26.0 em 13/12/2026 (painel das contas) e para o 2.27.0 no mesmo dia (pesquisa de origem nas Estatísticas) e para o 2.27.1 (cores, ordem e respiro dos temas). É um retrato DERIVADO para agentes de design: a fonte única continua sendo
      apps/portal/src/styles/tokens.css (valores) e design-system/docs/DESIGN-SYSTEM.md (regras).
      Em caso de conflito, vale o Design System; regenere este arquivo a cada versão nova do DS.
      Os títulos das seções seguem o formato DESIGN.md (lidos por ferramentas); o texto é em pt-BR.

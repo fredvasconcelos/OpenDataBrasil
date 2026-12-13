@@ -28,12 +28,17 @@ const SAMPLE = 5;
 /** Limite de indicadores desenhados numa busca ampla (o resto pede uma busca mais precisa). */
 const MAX_RESULTS = 400;
 
-/** Macrotemas do catálogo; sem eles (catálogo antigo), cada tema é o próprio grupo. */
+/** Ordem alfabética pt-BR dos temas (DS 2.27.1), ignorando acentos e maiúsculas. */
+const byLabel = (a: Group, b: Group) => a.label.localeCompare(b.label, "pt-BR", { sensitivity: "base" });
+
+/** Macrotemas do catálogo, em ordem alfabética; sem eles (catálogo antigo), cada tema é o próprio grupo. */
 export function catalogGroups(nav: PortalIndex | CatalogIndex): Group[] {
   const byId = new Map(nav.themes.map((th) => [th.theme_id, th]));
   const macros = "macrothemes" in nav ? nav.macrothemes : [];
-  if (!macros.length) return nav.themes.map((th) => ({ id: th.theme_id, label: th.label, themes: [th] }));
-  return macros.map((m) => ({ id: m.id, label: m.label, themes: m.themes.map((id) => byId.get(id)).filter((th): th is Theme => Boolean(th)) }));
+  if (!macros.length) return nav.themes.map((th) => ({ id: th.theme_id, label: th.label, themes: [th] })).sort(byLabel);
+  return macros
+    .map((m) => ({ id: m.id, label: m.label, themes: m.themes.map((id) => byId.get(id)).filter((th): th is Theme => Boolean(th)) }))
+    .sort(byLabel);
 }
 
 // Estatísticas oficiais (DS ODBr v2.3; ADR-0050): busca, etiquetas só com os temas principais
