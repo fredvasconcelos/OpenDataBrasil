@@ -4,6 +4,30 @@ A evolução do portal, dos primeiros passos às novidades mais recentes.
 Cada entrada destaca o que muda para quem consulta os dados. A situação indicada
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 
+## 14/12/2026 — Mapa das contas mantém o zoom — publicado na beta
+
+- Clicar num município ou ampliar o mapa das contas públicas não faz mais o mapa voltar ao enquadramento do estado inteiro.
+- O aviso de atualização passa a flutuar sobre o painel, sem deslocar o mapa nem os gráficos enquanto os dados carregam.
+- No nível dos municípios, a roda do mouse apenas amplia; a seleção continua pelo clique, como no painel das Estatísticas.
+
+## 14/12/2026 — Painel de contas públicas renovado — publicado na beta
+
+- O painel segue o caminho do dinheiro: onde os recursos chegaram, em que áreas foram aplicados e quem os recebeu.
+- A evolução mostra todos os meses publicados desde 2024, com divisórias entre os anos.
+- Em telas a partir de 1600 × 851 pixels, o painel cabe inteiro na tela, sem rolagem.
+
+## 14/12/2026 — Temas por pesquisa de origem, com ícones e cores — publicado na beta
+
+- Abaixo da busca das Estatísticas, uma faixa de pesquisas filtra os temas pela origem dos dados, como o Censo ou o Sinesp.
+- Cada assunto do catálogo ganhou ícone próprio, e as cores dos temas foram revistas para que temas vizinhos não se confundam.
+- Temas e indicadores aparecem em ordem alfabética, e assuntos que se repetiam com o mesmo nome foram reunidos num só.
+
+## 14/12/2026 — Acervo SIDRA revisado chega à beta — publicado na beta
+
+- A beta passa a servir a versão do acervo conferida na prova final local de 13/12.
+- Percentuais oficiais do IBGE ficam junto do indicador do valor absoluto correspondente, em vez de aparecer como indicadores separados.
+- A cobertura SIDRA continua parcial; as próximas ingestões seguem pausadas durante esse fechamento.
+
 ## 13/12/2026 — Revisão funcional aprovada para prova local — em teste local
 
 - A nova remessa SIDRA passou pela conciliação de dados, exportações e navegação, com conferência do mantenedor.
