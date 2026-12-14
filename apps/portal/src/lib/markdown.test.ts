@@ -66,6 +66,26 @@ describe("documentos do projeto (ADR-0049)", () => {
       "## 26/11/2026 — Candidata",
       "",
       "**Situação: Candidata validada; publicação na beta pendente.**",
+      "",
+      "## 22/11/2026 — Painel",
+      "",
+      "**Situação: Disponível na beta.**",
+      "",
+      "- Item C.",
+      "",
+      "## 20/11/2026 — Recortes — em validação local",
+      "",
+      "**Publicado na beta em 14/12/2026.**",
+      "",
+      "- Item D.",
+      "",
+      "## 19/11/2026 — Piloto",
+      "",
+      "**Situação: Amostras em avaliação, sem indicadores disponíveis no portal.**",
+      "",
+      "## 18/11/2026 — Exportação",
+      "",
+      "**Situação: Validada localmente; ainda não disponível na beta.**",
     ].join("\n");
     const log = parseDevlog(md);
     expect(log.intro).toEqual(["Introdução."]);
@@ -73,8 +93,17 @@ describe("documentos do projeto (ADR-0049)", () => {
       ["2026-12-05", "Catálogo", "em teste local", "development"],
       ["2026-11-27", "Beta", "Publicado na beta", "published"],
       ["2026-11-26", "Candidata", "Candidata validada; publicação na beta pendente", "development"],
+      ["2026-11-22", "Painel", "Disponível na beta", "published"],
+      ["2026-11-20", "Recortes", "em validação local", "published"],
+      ["2026-11-19", "Piloto", "Amostras em avaliação, sem indicadores disponíveis no portal", "development"],
+      ["2026-11-18", "Exportação", "Validada localmente; ainda não disponível na beta", "development"],
     ]);
     expect(log.entries[1]?.items).toEqual(["Item B."]);
+    // A publicação posterior não apaga a situação do registro nem vira nota.
+    expect(log.entries[4]?.publication).toBe("Publicado na beta em 14/12/2026");
+    expect(log.entries[4]?.notes).toEqual([]);
+    expect(log.entries[4]?.items).toEqual(["Item D."]);
+    expect(log.entries[0]?.publication).toBeNull();
   });
 
   it("lê seções simples (Colaboradores)", () => {

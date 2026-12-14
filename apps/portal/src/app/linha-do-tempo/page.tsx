@@ -54,7 +54,8 @@ export default async function TimelinePage() {
                   </span>
                 </p>
                 <h2>{e.title}</h2>
-                {e.status ? <p className="timeline-situation">{t("situation", { status: e.status })}</p> : null}
+                {e.status ? <p className="timeline-situation">{t("situation", { date: e.date, status: e.status })}</p> : null}
+                {e.publication ? <p className="timeline-situation">{e.publication}.</p> : null}
                 {e.notes.map((n) => (
                   <p key={n}>
                     <RichText text={n} />

@@ -130,8 +130,14 @@ export interface DevlogEntry {
   /** Data em ISO (AAAA-MM-DD), para o <time>. */
   iso: string;
   title: string;
+  /** Situação na data do registro (sufixo do título ou "**Situação: …**"). */
   status: string | null;
   kind: DevlogStatus;
+  /**
+   * Publicação posterior ao registro ("**Publicado na beta em DD/MM/AAAA.**"): o texto,
+   * sem o negrito e o ponto final. A situação do registro continua preservada.
+   */
+  publication: string | null;
   items: string[];
   notes: string[];
 }
@@ -143,11 +149,21 @@ export interface Devlog {
 }
 
 const ENTRY = /^(\d{2})\/(\d{2})\/(\d{4})\s+—\s+(.+)$/;
+const PUBLICATION = /^\*\*(Publicad[oa] (?:na beta|no portal)(?: em \d{2}\/\d{2}\/\d{4})?)\.?\*\*$/i;
+
+/** A situação diz que a entrada já está ao alcance do público (beta ou portal). */
+export function isPublishedStatus(status: string | null): boolean {
+  if (!status) return false;
+  if (/pendente|sem publica|ainda n[ãa]o|n[ãa]o dispon/i.test(status)) return false;
+  return /\b(publicad[oa]|dispon[íi]vel)\b/i.test(status);
+}
 
 /**
  * Entradas do DEVLOG.md ("## DD/MM/AAAA — Título[ — situação]"), da mais nova para a mais
  * antiga, como no arquivo. A situação vem do sufixo do título ou da linha
- * "**Situação: …**"; só "publicado" conta como disponível ao público.
+ * "**Situação: …**", e vale para a data do registro. Conta como disponível ao público a
+ * entrada cuja situação diz publicado ou disponível (sem pendência) ou que tem a linha de
+ * publicação posterior "**Publicado na beta[ em DD/MM/AAAA].**".
  */
 export function parseDevlog(md: string): Devlog {
   const blocks = parseBlocks(md);
@@ -170,20 +186,23 @@ export function parseDevlog(md: string): Devlog {
         title: parts.join(" — "),
         status: suffix,
         kind: "development",
+        publication: null,
         items: [],
         notes: [],
       };
       entries.push(current);
     } else if (b.kind === "paragraph") {
       const situation = /^\*\*Situação:\s*(.+?)\*\*$/.exec(b.text);
+      const publication = PUBLICATION.exec(b.text);
       if (current && situation) current.status = situation[1]!.replace(/\.$/, "");
+      else if (current && publication) current.publication = publication[1]!;
       else if (current && !current.items.length) current.notes.push(b.text);
       else intro.push(b.text);
     } else if (b.kind === "list" && current) {
       current.items.push(...b.items.map((i) => i.text));
     }
   }
-  for (const e of entries) e.kind = e.status && /publicad[oa]/i.test(e.status) && !/pendente/i.test(e.status) ? "published" : "development";
+  for (const e of entries) e.kind = e.publication || isPublishedStatus(e.status) ? "published" : "development";
   return { title: title?.kind === "heading" ? title.text : "", intro, entries };
 }
 
