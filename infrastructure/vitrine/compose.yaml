@@ -63,6 +63,10 @@ services:
       ODB_API_TRUSTED_PROXIES: '["172.30.10.0/24"]'
       # Cache de respostas por release, por worker (V5).
       ODB_API_RESPONSE_CACHE_MB: ${ODB_API_RESPONSE_CACHE_MB:-256}
+      # Monta o release na partida, um processo de cada vez, antes de aceitar pedidos
+      # (beta 14/12/2026: ~19 s por processo; sem isso o 1º visitante esperava e o Caddy
+      # tirava a API do ar por 10 s).
+      ODB_API_WARM_ON_START: ${ODB_API_WARM_ON_START:-true}
       # OpenTelemetry (V4): traces e métricas para o coletor da rede interna.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: odb-api
@@ -79,7 +83,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      # O 1º processo só atende depois de aquecido (ODB_API_WARM_ON_START).
+      start_period: 60s
     restart: unless-stopped
     deploy:
       resources:

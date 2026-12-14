@@ -46,6 +46,11 @@ class ApiSettings(BaseSettings):
     # Índices de metadados gerados na Fábrica por release (M2 do merge SIDRA); vazio:
     # calculados na primeira consulta.
     metadata_index_dir: str = ""
+    # Monta o release na partida de cada processo, um de cada vez (beta, 14/12/2026).
+    # Desligado por padrão: testes e API local não pagam a montagem. Ligado na Vitrine.
+    warm_on_start: bool = False
+    # Arquivo da trava entre os processos do contêiner; vazio: odb-api-warm.lock no temporário.
+    warm_lock_path: str = ""
     # Bloco de contas públicas (ADR-0037): escopo com release próprio.
     contas_scope: str = "contas"
     # Homologação local: serve este release (validado ou ativo) em vez do ativo do escopo.

@@ -5,15 +5,18 @@ Execução: ``uvicorn --factory odb_api.app:create_default_app``.
 
 from __future__ import annotations
 
+import asyncio
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from starlette.types import Receive, Scope, Send
 
-from odb_api import errors, telemetry
+from odb_api import errors, telemetry, warmup
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps, build_deps
 from odb_api.middleware import RateLimiter, make_middleware
@@ -50,6 +53,12 @@ def create_app(deps: ApiDeps | None, settings: ApiSettings | None = None) -> Fas
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # O uvicorn só aceita pedidos neste processo depois desta etapa (warmup.py).
+        if deps is not None and settings.warm_on_start:
+            lock = Path(
+                settings.warm_lock_path or Path(tempfile.gettempdir()) / "odb-api-warm.lock"
+            )
+            await asyncio.to_thread(warmup.warm, deps, lock)
         yield
         if deps is not None:
             deps.close()
