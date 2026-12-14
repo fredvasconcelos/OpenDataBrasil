@@ -118,7 +118,7 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
       <main className="main contas-content" aria-busy={loaded.loading}>
       {loaded.loading && !data ? <p role="status">{t("loading")}</p> : !data ? <div><ContasUnavailable onRetry={onRetry} /><button type="button" className="btn-outline" onClick={() => router.replace(path)}>{t("resetFilters")}</button></div> : (
         <>
-        <p className="contas-update" role="status">{loaded.loading ? t("updating") : ""}</p>
+        <p className="contas-update" role="status">{loaded.loading ? <span>{t("updating")}</span> : null}</p>
         <ContasPanel crumb={`${t("blockName")} · ${t("lensName")}`} title={t("scope", { territory: name, period: periodLabel(displayed.period) })}
           status={<PeriodStatusList provenance={data.ranking.provenance} />}
           onHome={displayed.geography !== "brasil:1" || displayed.area ? home : undefined}
@@ -127,7 +127,13 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
             <div className="contas-map-wrap">
               <MapView groupedControls collection={data.collection} context={data.context} values={toMapValues(data.map)} selected={displayed.geography} focus={data.within ?? null} fitRequest={{ key: data.within ?? null, n: 0 }} canUp={displayed.geography !== "brasil:1"} loading={loaded.loading}
                 onHover={(key, label, event) => setHover(key ? { key, name: label, x: event.clientX, y: event.clientY } : null)}
-                onSelect={(key) => change({ geography: key, page: 1 })} onDrill={(key) => { change({ geography: key, page: 1 }); return true; }} onUp={up} onReset={() => change({ geography: "brasil:1", page: 1 })}
+                onSelect={(key) => change({ geography: key, page: 1 })} onDrill={(key, source) => {
+                  // Município é o último nível: a roda do mouse só amplia, como nas Estatísticas.
+                  // Selecionar um município continua sendo pelo clique.
+                  if (source === "gesture" && key.startsWith("municipio:")) return false;
+                  change({ geography: key, page: 1 });
+                  return true;
+                }} onUp={up} onReset={() => change({ geography: "brasil:1", page: 1 })}
                 label={t("map.title")} legendTitle={t("map.legend")} boundFormat={formatBound}>
                 {/* Trilha do recorte dentro do mapa, como no Painel das Estatísticas. */}
                 <nav className="map-trail" aria-label={t("territoryTrail")}>

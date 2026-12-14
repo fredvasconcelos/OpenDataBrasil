@@ -1869,8 +1869,10 @@ a.kpi-link:hover { text-decoration: underline; }
 .contas-filter-toggle { width: 100%; text-align: left; font-weight: 800; }
 .contas-filter-toggle::after { content: "−"; float: right; }
 .contas-filter-toggle[aria-expanded="false"]::after { content: "+"; }
-.contas-update { position: sticky; top: -1.25rem; z-index: 10; margin: 0; font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text); background: var(--odbr-info-bg); border-radius: var(--odbr-radius-sm); }
-.contas-update:not(:empty) { padding: var(--odbr-space-1) var(--odbr-space-3); margin-bottom: var(--odbr-space-2); }
+/* Aviso sobreposto, sem altura própria: se empurrasse a página, o mapa mudaria de
+   tamanho e seria reenquadrado a cada consulta, perdendo o zoom do usuário. */
+.contas-update { position: sticky; top: -1.25rem; z-index: 10; height: 0; margin: 0; display: flex; justify-content: center; overflow: visible; pointer-events: none; }
+.contas-update > span { padding: var(--odbr-space-1) var(--odbr-space-3); font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text); background: var(--odbr-info-bg); border-radius: var(--odbr-radius-sm); box-shadow: var(--odbr-shadow-1); }
 
 .contas-dashboard .contas-grid {
   gap: var(--odbr-space-4) var(--odbr-space-5);
