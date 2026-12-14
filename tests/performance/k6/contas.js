@@ -73,26 +73,38 @@ function get(caminho, nome, bloco, texto = false) {
   return r;
 }
 
+// A navegação completa (~140 MB) não passa pelo portal (bloqueada no /odb-api, 14/12/2026):
+// o setup lê o índice leve e a ficha de uma amostra de KPIs, como o painel faz.
+const AMOSTRA = Number(__ENV.AMOSTRA || 300);
+
+function fichasDaAmostra(prefixo) {
+  const indice = http.get(`${prefixo}/portal/index`, { responseType: "text", timeout: "60s" }).json();
+  const ids = [];
+  for (const tema of indice.themes) for (const sub of tema.subthemes) for (const k of sub.kpis) ids.push(k.kpi_id);
+  const passo = Math.max(1, Math.floor(ids.length / AMOSTRA));
+  const escolhidos = ids.filter((_, i) => i % passo === 0).slice(0, AMOSTRA);
+  const respostas = http.batch(
+    escolhidos.map((id) => ["GET", `${prefixo}/kpis/${id}`, null, { responseType: "text", timeout: "60s" }]),
+  );
+  return { release: indice.release_id, fichas: respostas.filter((r) => r.status === 200).map((r) => r.json()) };
+}
+
 export function setup() {
-  const nav = http
-    .get(`${BASE}${PREFIXO}/portal/navigation`, { responseType: "text", timeout: "60s" })
-    .json();
+  const { fichas } = fichasDaAmostra(`${BASE}${PREFIXO}`);
   const kpis = [];
-  for (const tema of nav.themes)
-    for (const sub of tema.subthemes)
-      for (const k of sub.kpis) {
-        const pb = k.periods_by_level || {};
-        const ultimo = {};
-        for (const n of k.map_levels || [])
-          if (pb[n] && pb[n].length) ultimo[n] = pb[n][pb[n].length - 1];
-        kpis.push({
-          id: k.kpi_id,
-          mapa: k.map_levels || [],
-          niveis: k.levels || [],
-          ultimo,
-          dim: k.dimensions && k.dimensions.length ? k.dimensions[0].classification_id : null,
-        });
-      }
+  for (const k of fichas) {
+    const pb = k.periods_by_level || {};
+    const ultimo = {};
+    for (const n of k.map_levels || [])
+      if (pb[n] && pb[n].length) ultimo[n] = pb[n][pb[n].length - 1];
+    kpis.push({
+      id: k.kpi_id,
+      mapa: k.map_levels || [],
+      niveis: k.levels || [],
+      ultimo,
+      dim: k.dimensions && k.dimensions.length ? k.dimensions[0].classification_id : null,
+    });
+  }
   return { kpis: kpis.filter((k) => k.mapa.length && Object.keys(k.ultimo).length) };
 }
 

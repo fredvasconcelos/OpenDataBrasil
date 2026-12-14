@@ -54,20 +54,34 @@ const sorteio = (lista) => lista[Math.floor(Math.random() * lista.length)];
 const api = (caminho, nome) =>
   http.get(`${BASE}/odb-api/${caminho}`, { tags: { name: nome, tipo: "api" }, responseType: "none" });
 
+// A navegação completa (~140 MB) não passa pelo portal (bloqueada no /odb-api, 14/12/2026):
+// o setup lê o índice leve e a ficha de uma amostra de KPIs, como o painel faz.
+const AMOSTRA = Number(__ENV.AMOSTRA || 300);
+
+function fichasDaAmostra(prefixo) {
+  const indice = http.get(`${prefixo}/portal/index`, { responseType: "text", timeout: "60s" }).json();
+  const ids = [];
+  for (const tema of indice.themes) for (const sub of tema.subthemes) for (const k of sub.kpis) ids.push(k.kpi_id);
+  const passo = Math.max(1, Math.floor(ids.length / AMOSTRA));
+  const escolhidos = ids.filter((_, i) => i % passo === 0).slice(0, AMOSTRA);
+  const respostas = http.batch(
+    escolhidos.map((id) => ["GET", `${prefixo}/kpis/${id}`, null, { responseType: "text", timeout: "60s" }]),
+  );
+  return { release: indice.release_id, fichas: respostas.filter((r) => r.status === 200).map((r) => r.json()) };
+}
+
 export function setup() {
-  const nav = http.get(`${BASE}/odb-api/portal/navigation`, { responseType: "text" }).json();
+  const { release, fichas } = fichasDaAmostra(`${BASE}/odb-api`);
   const kpis = [];
-  for (const tema of nav.themes)
-    for (const sub of tema.subthemes)
-      for (const k of sub.kpis)
-        kpis.push({
-          id: k.kpi_id,
-          periodos: k.periods,
-          mapa: k.map_levels,
-          niveis: k.levels,
-          dim: k.dimensions.length ? k.dimensions[0].classification_id : null,
-        });
-  return { kpis };
+  for (const k of fichas)
+    kpis.push({
+      id: k.kpi_id,
+      periodos: k.periods,
+      mapa: k.map_levels,
+      niveis: k.levels,
+      dim: k.dimensions.length ? k.dimensions[0].classification_id : null,
+    });
+  return { release, kpis };
 }
 
 export function visita(dados) {
@@ -81,7 +95,10 @@ export function visita(dados) {
     http.get(`${BASE}/dashboard?kpi=${k.id}`, { tags: { name: "pagina_painel", tipo: "pagina" } });
   });
   group("painel", () => {
-    api("portal/navigation", "navigation");
+    http.get(`${BASE}/catalogo/${dados.release}/search.json`, {
+      tags: { name: "catalogo_busca", tipo: "api" },
+      responseType: "none",
+    });
     api(`kpis/${k.id}`, "kpi");
     api(`geometries/${nivel}`, "geometria");
     const m = api(`kpis/${k.id}/map?level=${nivel}&period=${periodo}`, "mapa");

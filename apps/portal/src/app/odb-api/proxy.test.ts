@@ -32,4 +32,16 @@ describe("proxy das contas", () => {
     expect(response.status).toBe(405);
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("não encaminha a navegação completa do release, só a busca leve", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    for (const path of [["portal", "navigation"], ["Portal", "Navigation"]]) {
+      const response = await GET(new NextRequest(`http://portal/odb-api/${path.join("/")}`), { params: Promise.resolve({ path }) });
+      expect(response.status).toBe(404);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    const index = await GET(new NextRequest("http://portal/odb-api/portal/index"), { params: Promise.resolve({ path: ["portal", "index"] }) });
+    expect(index.status).toBe(200);
+    expect(fetch.mock.calls[0]![0]).toMatch(/\/api\/v1\/portal\/index$/);
+  });
 });

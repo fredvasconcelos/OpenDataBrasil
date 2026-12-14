@@ -13,7 +13,6 @@ import type {
   Indicator,
   Kpi,
   MapData,
-  Navigation,
   PortalIndex,
   Release,
   Series,
@@ -90,7 +89,6 @@ const noStore: RequestInit = { cache: "no-store" };
 
 export const api = {
   index: () => get<PortalIndex>("/portal/index", noStore),
-  navigation: () => get<Navigation>("/portal/navigation", noStore),
   release: () => get<Release>("/release", noStore),
   datasets: () => get<Dataset[]>("/datasets", noStore),
   sources: () => get<Source[]>("/sources", noStore),

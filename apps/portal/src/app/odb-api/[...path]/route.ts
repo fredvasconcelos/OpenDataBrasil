@@ -16,6 +16,10 @@ const ALLOWED = new Set([
   "metrics",
   "contas",
 ]);
+// Rotas internas da Fábrica que o navegador não usa: a navegação completa do release
+// (~140 MB, ~2 GB de memória na API) alimenta só o gerador do catálogo em camadas
+// (ADR-0046), lido direto da API na rede interna. Pelo portal, 404 como rota inexistente.
+const BLOCKED = new Set(["portal/navigation"]);
 // x-odb-kpi e x-odb-format: o log do Caddy lê da resposta da exportação para contar downloads (ADR-0027).
 const PASS_HEADERS = [
   "content-type",
@@ -34,6 +38,7 @@ const PASS_HEADERS = [
 function target(path: string[], search: string): string | null {
   const first = path[0];
   if (!first || !ALLOWED.has(first) || path.some((p) => p === ".." || p.includes("/"))) return null;
+  if (BLOCKED.has(path.map((p) => p.toLowerCase()).join("/"))) return null;
   const internal = (process.env.ODB_API_INTERNAL_URL ?? "http://localhost:8000").replace(/\/$/, "");
   return `${internal}/api/v1/${path.map(encodeURIComponent).join("/")}${search}`;
 }
