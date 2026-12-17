@@ -1,7 +1,7 @@
 # ADR-0059 — Sinesp: origem canônica, cruzamentos e pesos com 13 casas
 
-Estado: aceito pelo mantenedor em 17/12/2026. Suporte implementado e piloto local validado;
-histórico integral pendente.
+Estado: aceito pelo mantenedor em 17/12/2026. Suporte implementado e histórico dos
+12 snapshots locais validado em 18/12/2026; integração ao serviço pendente.
 
 ## Contexto
 
@@ -70,3 +70,11 @@ setembro) conferidos integralmente entre XML original, origem canônica, projeç
 observações e fatos Gold. Confronto SQL separado do modelador também conferiu as
 regiões derivadas e a preservação dos seis indicadores anteriores. O piloto não
 homologa os outros anos nem representa disponibilização da expansão no portal.
+
+Histórico local de 18/12/2026: os dez snapshots restantes foram processados em
+lotes anuais, reutilizando o piloto. Confrontos integrais de origem, projeções,
+observações, fatos e regiões sem divergências; os seis indicadores anteriores
+preservam suas células. O caso de ES/2015 em roubo de veículo ganhou regressão:
+uma UF somente com séries federais não aplicáveis conserva o detalhe sem criar
+um Total. Esta é a exclusão já prevista na decisão 8. Os fragmentos históricos
+ainda precisam de composição e validação de consumo antes da disponibilização.

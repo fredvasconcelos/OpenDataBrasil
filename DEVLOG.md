@@ -5,6 +5,12 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
+## 18/12/2026 — Histórico do Sinesp — conferido em teste local
+
+- Conferidos os 12 arquivos locais de 2015 a 2026, com os 31 eventos e os detalhes publicados pela fonte.
+- Valores originais preservados, pesos normalizados em 13 casas e séries não aplicáveis mantidas no detalhe, fora dos totais.
+- O arquivo de 2026 conferido contém janeiro–setembro. A integração ao serviço e a validação no portal seguem em desenvolvimento.
+
 ## 17/12/2026 — Detalhamento do Sinesp — em teste local
 
 - Ampliação preparada para os 31 eventos e os detalhes por agente, arma, faixa etária, abrangência e sexo publicados pelo Sinesp.
