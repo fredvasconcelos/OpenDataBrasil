@@ -595,6 +595,10 @@ def _joint_aggregates(
                         )
                     else:
                         source = located
+                    if "Abrangência" not in subset:
+                        # Sem detalhar abrangência, as séries federais não aplicáveis
+                        # saem antes do agrupamento, como no Total legado (ADR-0059).
+                        source = source.filter(~pl.col("federal_empty"))
                     if selected:
                         source = source.drop_nulls(selected)
                     active = pl.col("v").filter(~pl.col("federal_empty"))

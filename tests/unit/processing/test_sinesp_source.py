@@ -318,3 +318,37 @@ def test_detalhe_federal_vazio_e_nao_aplicavel_sem_alterar_total_legado() -> Non
     assert total["value"] == 10
     assert federal["value"] is None
     assert federal["value_status"] == "not_applicable"
+
+
+def test_uf_so_com_federal_vazio_conserva_detalhe_sem_criar_total() -> None:
+    row: dict[str, object] = dict.fromkeys(COLUMNS)
+    row.update(
+        uf="ES",
+        municipio="NÃO INFORMADO",
+        evento="Roubo de veículo",
+        data_referencia=date(2023, 1, 1),
+        abrangencia="Polícia Federal",
+    )
+    raw = pl.concat([RAW, pl.DataFrame([row], schema=COLUMNS)])
+    out, _ = sinesp_observations(
+        raw,
+        year="2023",
+        uf_codes={**UF_CODES, "ES": "32"},
+        municipalities=MUNICIPALITIES,
+        table_id="SINESP-VDE-2023",
+        lineage=LINEAGE,
+        joint=True,
+    )
+    cells = out.filter(
+        (pl.col("territorial_level") == "3")
+        & (pl.col("territory_id") == "32")
+        & (pl.col("variable_id") == "roubo-de-veiculo")
+    )
+    assert cells["classification_key"].to_list() == ["Abrangência=policia-federal"]
+    assert cells["value_status"].to_list() == ["not_applicable"]
+    total = out.filter(
+        (pl.col("territorial_level") == "1")
+        & (pl.col("variable_id") == "roubo-de-veiculo")
+        & (pl.col("classification_key") == "Abrangência=T")
+    )
+    assert total["value"].to_list() == [Decimal(10)]

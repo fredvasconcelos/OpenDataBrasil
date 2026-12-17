@@ -8,7 +8,7 @@ Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado 
 ## 17/12/2026 — Detalhamento do Sinesp — em teste local
 
 - Ampliação preparada para os 31 eventos e os detalhes por agente, arma, faixa etária, abrangência e sexo publicados pelo Sinesp.
-- A leitura conserva os valores originais e registra o arredondamento dos pesos para 13 casas decimais.
+- A leitura conserva os valores originais e registra o arredondamento dos pesos para 13 casas decimais. Séries não aplicáveis ficam no detalhe e fora dos totais.
 - Piloto com dados de 2023 e 2026 conferido; o histórico completo e a disponibilização no portal seguem em desenvolvimento.
 
 ## 14/12/2026 — Mapa das contas mantém o zoom — publicado na beta
