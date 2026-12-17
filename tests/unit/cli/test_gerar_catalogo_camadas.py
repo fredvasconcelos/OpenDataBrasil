@@ -670,7 +670,7 @@ def test_unidade_nunca_e_usada_como_qualificador_residual() -> None:
 
 # ------------------------------------------------- pesquisa de origem (ADR-0058)
 
-PESQUISAS = {
+PESQUISAS: dict[str, list[dict[str, Any]]] = {
     "pesquisas": [
         {
             "id": "censo",
