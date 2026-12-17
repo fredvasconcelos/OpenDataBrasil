@@ -326,7 +326,7 @@ def fact_contract(catalog: SemanticCatalog, fact: FactConfig, *, flags: bool) ->
     key = ("geography_key", "period", *fact.classifications.values())
     return Contract(
         name=fact.id,
-        version=catalog.config_version,
+        version=fact.contract_version or catalog.config_version,
         schema=schema,
         key=key,
         required=(*key, "level_id", "silver_table_version", "gold_build_id"),

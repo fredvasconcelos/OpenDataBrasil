@@ -182,6 +182,18 @@ def _record(
     return out
 
 
+def _row_cells(node: ET.Element, row: int, shared: list[str]) -> dict[str, tuple[str | None, str]]:
+    """Confere a identidade das células antes de interpretar os valores da linha."""
+    cells = {}
+    for cell in node:
+        reference = re.fullmatch(r"([A-Z]+)([0-9]+)", cell.get("r", ""))
+        if reference is None or int(reference[2]) != row or reference[1] in cells:
+            msg = f"Sinesp: coordenada de célula inválida ou repetida na linha {row}"
+            raise ParseError(msg)
+        cells[reference[1]] = _cell(cell, shared)
+    return cells
+
+
 def source_batches(  # noqa: PLR0912 — validações independentes do formato e das linhas do XLSX
     path: Path,
     *,
@@ -216,7 +228,7 @@ def source_batches(  # noqa: PLR0912 — validações independentes do formato e
                     msg = "Sinesp: números de linha repetidos ou fora de ordem"
                     raise ParseError(msg)
                 last_row = row
-                cells = {re.sub(r"\d+$", "", c.get("r", "")): _cell(c, shared) for c in node}
+                cells = _row_cells(node, row, shared)
                 if header is None:
                     if tuple(value for value, _ in cells.values()) != COLUMNS:
                         msg = "Sinesp: cabeçalho diferente das 14 colunas contratadas"

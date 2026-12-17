@@ -1,8 +1,5 @@
-# KPIs do Sinesp VDE (MJSP, ADR-0012) no tema "Segurança e vitimização", subtema
-# "Vitimização e violência" do panorama (itens `externos`). Série mensal; mapa por
-# município (homicídio doloso, feminicídio, latrocínio) ou por UF (os demais).
-
-config_version = "1.0.0"
+# Sinesp: todos os eventos e cruzamentos publicados; ADR-0059.
+config_version = "1.1.0"
 scope = "demografia"
 
 [[themes]]
@@ -14,37 +11,356 @@ id = "vitimizacao"
 label = "Vitimização e violência"
 
 [[themes.subthemes.kpis]]
-id = "sinesp_homicidio_doloso"
-label = "Vítimas de homicídio doloso (registros policiais)"
-indicator = "sinesp_homicidio_doloso"
-dimensions = [{ classification = "sexosinesp", partition = "sexo", label = "Sexo" }]
-
-[[themes.subthemes.kpis]]
 id = "sinesp_feminicidio"
 label = "Vítimas de feminicídio (registros policiais)"
 indicator = "sinesp_feminicidio"
-# Sem detalhe por sexo: o crime é contra a mulher; os poucos registros masculinos da
-# fonte (erro na execução ou de registro) estão explicados nas notas.
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_homicidio_doloso"
+label = "Vítimas de homicídio doloso (registros policiais)"
+indicator = "sinesp_homicidio_doloso"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_lesao_seguida_morte"
+label = "Lesão corporal seguida de morte"
+indicator = "sinesp_lesao_seguida_morte"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_mandados_prisao"
+label = "Mandado de prisão cumprido"
+indicator = "sinesp_mandados_prisao"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_morte_transito_decorrencia"
+label = "Morte no trânsito ou em decorrência dele (exceto homicídio doloso)"
+indicator = "sinesp_morte_transito_decorrencia"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_mortes_esclarecer"
+label = "Mortes a esclarecer (sem indício de crime)"
+indicator = "sinesp_mortes_esclarecer"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_mortes_transito"
+label = "Mortes no trânsito"
+indicator = "sinesp_mortes_transito"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["policia-federal", "policia-rodoviaria-federal"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
 
 [[themes.subthemes.kpis]]
 id = "sinesp_latrocinio"
 label = "Vítimas de latrocínio (roubo seguido de morte)"
 indicator = "sinesp_latrocinio"
-dimensions = [{ classification = "sexosinesp", partition = "sexo", label = "Sexo" }]
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_suicidio"
+label = "Suicídio"
+indicator = "sinesp_suicidio"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_tentativa_feminicidio"
+label = "Tentativa de feminicídio"
+indicator = "sinesp_tentativa_feminicidio"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_tentativa_homicidio"
+label = "Tentativa de homicídio"
+indicator = "sinesp_tentativa_homicidio"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_apreensao_cocaina"
+label = "Apreensão de Cocaína"
+indicator = "sinesp_apreensao_cocaina"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_apreensao_maconha"
+label = "Apreensão de Maconha"
+indicator = "sinesp_apreensao_maconha"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_armas_apreendidas"
+label = "Arma de Fogo Apreendida"
+indicator = "sinesp_armas_apreendidas"
+require_published_selection = true
+dimensions = [
+  { classification = "armasinesp", partition = "categorias", label = "Arma", share_basis = "none", category_ids = ["carabina", "espingarda", "fuzil", "metralhadora", "outra", "pistola", "revolver", "rifle", "submetralhadora"] },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+exclusive_dimensions = true
+crossed = [["armasinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_atendimento_pre_hospitalar"
+label = "Atendimento pré-hospitalar"
+indicator = "sinesp_atendimento_pre_hospitalar"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_busca_salvamento"
+label = "Busca e salvamento"
+indicator = "sinesp_busca_salvamento"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_incendios"
+label = "Combate a incêndios"
+indicator = "sinesp_incendios"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_alvaras"
+label = "Emissão de Alvarás de licença"
+indicator = "sinesp_alvaras"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
 
 [[themes.subthemes.kpis]]
 id = "sinesp_estupro"
 label = "Vítimas de estupro (registros policiais)"
 indicator = "sinesp_estupro"
-dimensions = [{ classification = "sexosinesp", partition = "sexo", label = "Sexo" }]
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_estupro_vulneravel"
+label = "Estupro de vulnerável"
+indicator = "sinesp_estupro_vulneravel"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_furto_veiculo"
+label = "Furto de veículo"
+indicator = "sinesp_furto_veiculo"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_morte_agente"
+label = "Morte de Agente do Estado"
+indicator = "sinesp_morte_agente"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "agentesinesp", partition = "categorias", label = "Agente", share_basis = "none", category_ids = ["agente-de-transito", "bombeiro-militar", "guarda-municipal", "pf", "prf", "policia-civil", "policia-militar", "policia-penal", "profissionais-de-pericia"] },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal", "policia-rodoviaria-federal"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "agentesinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
 
 [[themes.subthemes.kpis]]
 id = "sinesp_morte_intervencao"
 label = "Mortes por intervenção de agente do Estado"
 indicator = "sinesp_morte_intervencao"
-dimensions = [{ classification = "sexosinesp", partition = "sexo", label = "Sexo" }]
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo" },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal", "policia-rodoviaria-federal"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_pessoas_desaparecidas"
+label = "Pessoa Desaparecida"
+indicator = "sinesp_pessoas_desaparecidas"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "idadesinesp", partition = "categorias", label = "Faixa etária", share_basis = "none", category_ids = ["idade-nao-informada", "maior-de-idade", "menor-de-idade"] },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "idadesinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_pessoas_localizadas"
+label = "Pessoa Localizada"
+indicator = "sinesp_pessoas_localizadas"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "idadesinesp", partition = "categorias", label = "Faixa etária", share_basis = "none", category_ids = ["idade-nao-informada", "maior-de-idade", "menor-de-idade"] },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "idadesinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_vistorias"
+label = "Realização de vistorias"
+indicator = "sinesp_vistorias"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_roubo_instituicao_financeira"
+label = "Roubo a instituição financeira"
+indicator = "sinesp_roubo_instituicao_financeira"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_roubo_carga"
+label = "Roubo de carga"
+indicator = "sinesp_roubo_carga"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
 
 [[themes.subthemes.kpis]]
 id = "sinesp_roubo_veiculo"
 label = "Roubos de veículo (registros policiais)"
 indicator = "sinesp_roubo_veiculo"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_suicidio_agente"
+label = "Suicídio de Agente do Estado"
+indicator = "sinesp_suicidio_agente"
+require_published_selection = true
+dimensions = [
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "agentesinesp", partition = "categorias", label = "Agente", share_basis = "none", category_ids = ["agente-de-transito", "bombeiro-militar", "guarda-municipal", "pf", "prf", "policia-civil", "policia-militar", "policia-penal", "profissionais-de-pericia"] },
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal", "policia-rodoviaria-federal"] },
+]
+exclusive_dimensions = true
+crossed = [["sexosinesp", "agentesinesp", "abrangsinesp"]]
+crossed_levels = ["brasil", "regiao", "uf", "municipio"]
+
+[[themes.subthemes.kpis]]
+id = "sinesp_trafico_drogas"
+label = "Tráfico de drogas"
+indicator = "sinesp_trafico_drogas"
+require_published_selection = true
+dimensions = [
+  { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal"] },
+]

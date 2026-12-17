@@ -77,8 +77,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -115,8 +116,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -153,8 +155,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -191,8 +194,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -229,8 +233,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -267,8 +272,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -305,8 +311,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -343,8 +350,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -381,8 +389,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -419,8 +428,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -457,8 +467,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).
@@ -495,8 +506,9 @@ min_bytes = 1000000
 max_bytes = 157286400
 
 [datasets.silver]
-# Município x evento x mês: Total e cada dimensão, sem cruzamento (ADR-0012).
+# Origem canônica e projeções conjuntas por execução (ADR-0059).
 transformer = "sinesp_vde"
+observation_mode = "joint"
 territorial_reference = "ibge-dtb"
 table_id = "SINESP-VDE"
 # Membro da série lida pela Gold (configs/indicators/demografia/seguranca_sinesp.toml).

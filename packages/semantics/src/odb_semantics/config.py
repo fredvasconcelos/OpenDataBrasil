@@ -269,6 +269,8 @@ class FactConfig(_Strict):
     dataset: str
     grain: str
     description: str
+    # Evolução localizada do fato sem alterar contratos das outras fontes (ADR-0059).
+    contract_version: str | None = Field(default=None, pattern=r"^\d+\.\d+\.\d+$")
     # Classificação → coluna de chave de categoria no fato.
     classifications: dict[str, str] = Field(default_factory=dict)
     # Dimensões da Silver publicadas numa única categoria (em geral o Total),

@@ -829,7 +829,11 @@ class SilverBuilder:
         names = self._municipality_names(dataset)
         # Uma partição por ano: os datasets são anuais e a escrita substitui a partição.
         table_id = f"{dataset.silver.get('table_id', 'SINESP-VDE')}-{year}"
-        joint = dataset.silver.get("observation_mode") == "joint"
+        mode = dataset.silver.get("observation_mode", "marginal")
+        if mode not in ("marginal", "joint"):
+            msg = f"{dataset.id}: observation_mode inválido: {mode!r}"
+            raise SilverBuildError(msg)
+        joint = mode == "joint"
         canonical: dict[str, object] = {}
         if joint:
             raw, canonical = self._sinesp_canonical(item, year, run, processed_at)

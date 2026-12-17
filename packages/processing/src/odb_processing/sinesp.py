@@ -296,7 +296,16 @@ def sinesp_observations(
         str(r["evento"]): sorted(r["uf"])
         for r in empty.group_by("evento").agg(pl.col("uf").unique()).iter_rows(named=True)
     }
-    base = base.join(empty, on=["uf", "evento", "abrangencia"], how="anti")
+    if joint:
+        # A regra legada exclui estas parcelas dos totais; o detalhe conjunto
+        # conserva a série como não aplicável, sem apagar as linhas da origem.
+        base = base.join(
+            empty.with_columns(pl.lit(True).alias("federal_empty")),
+            on=["uf", "evento", "abrangencia"],
+            how="left",
+        ).with_columns(pl.col("federal_empty").fill_null(False))
+    else:
+        base = base.join(empty, on=["uf", "evento", "abrangencia"], how="anti")
     dims_by_event = _dimensions_of(base)
     if joint:
         # Mesmo quando só há Estadual, conservar o literal permite auditar o suporte.
@@ -500,6 +509,8 @@ def _to_contract(
     value_raw = (
         pl.when(pl.col("v").is_null()).then(pl.lit("...")).otherwise(decimal_text(pl.col("v")))
     )
+    if joint:
+        value_raw = pl.when(pl.col("not_applicable")).then(pl.lit("..")).otherwise(value_raw)
     result = (
         out.select(
             pl.lit(table_id).alias("table_id"),
@@ -571,7 +582,12 @@ def _joint_aggregates(
                             located.drop("v")
                             .unpivot(
                                 on=[c for c, _ in SEX],
-                                index=[*group, *(c for c, _ in ROW_DIMENSIONS), "weight_rounding"],
+                                index=[
+                                    *group,
+                                    *(c for c, _ in ROW_DIMENSIONS),
+                                    "weight_rounding",
+                                    "federal_empty",
+                                ],
                                 variable_name="sex",
                                 value_name="v",
                             )
@@ -581,8 +597,14 @@ def _joint_aggregates(
                         source = located
                     if selected:
                         source = source.drop_nulls(selected)
+                    active = pl.col("v").filter(~pl.col("federal_empty"))
                     part = source.group_by([*group, *selected]).agg(
-                        _sum_or_null("v"), pl.col("weight_rounding").any()
+                        pl.when((active.len() == 0) | active.is_null().any())
+                        .then(pl.lit(None, dtype=VALUE_DTYPE))
+                        .otherwise(active.sum())
+                        .alias("v"),
+                        pl.col("weight_rounding").any(),
+                        pl.col("federal_empty").all().alias("not_applicable"),
                     )
                     part = part.with_columns(
                         pl.lit(level).alias("territorial_level"),
@@ -594,7 +616,14 @@ def _joint_aggregates(
                     )
                     parts.append(
                         part.select(
-                            [*group, "v", "weight_rounding", "territorial_level", *axes.values()]
+                            [
+                                *group,
+                                "v",
+                                "weight_rounding",
+                                "not_applicable",
+                                "territorial_level",
+                                *axes.values(),
+                            ]
                         )
                     )
     return pl.concat(parts)

@@ -7,7 +7,7 @@ Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado 
 
 ## 17/12/2026 — Detalhamento do Sinesp — em desenvolvimento
 
-- Preparação dos eventos e dos detalhes por agente, arma, faixa etária, abrangência e sexo publicados pelo Sinesp.
+- Ampliação preparada para os 31 eventos e os detalhes por agente, arma, faixa etária, abrangência e sexo publicados pelo Sinesp.
 - A leitura conserva os valores originais e registra o arredondamento dos pesos para 13 casas decimais.
 - A expansão ainda depende da transformação e da validação dos dados antes de ficar disponível no portal.
 

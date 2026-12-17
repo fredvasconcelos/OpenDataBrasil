@@ -63,6 +63,7 @@ Cruzeiros,1,sidra_t159_v94,moeda,1,Cr$,Cr$,sim,"Moeda histórica, sem conversão
 Cômodos,1,sidra_t157_v99,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: número médio de cômodos
 Filhos,1,sidra_t3727_v2493,"média, mediana ou per capita",,,,nunca,Conferido pelo nome da variável: taxa de fecundidade
 GT CO2 eq,1,sidra_t8454_v12341,quantidade,1,GT CO2 eq,GT CO2 eq,sim,Prefixo mantido
+Gigagramas,0,,quantidade,,,,nunca,"Unidade física literal das tabelas SIDRA 766, 3855 e 6394. Valores e tipos de gás preservados; a equivalência informada pela fonte não é aplicada aos dados."
 Gigagrama de gás carbônico equivalente,1,sidra_t602_v2698,quantidade,1,Gg CO2 eq,Gg CO2 eq,sim,Prefixo do SI mantido
 Gigajoules,1,sidra_t901_v2156,quantidade,1,GJ,GJ,sim,Prefixo do SI mantido
 Gigajoules por habitante,1,sidra_t901_v2157,razão entre grandezas,,,,nunca,
@@ -99,3 +100,8 @@ Sim/Não,1,sidra_t7459_v10818,categoria codificada,,,,nunca,Resposta nominal (AD
 Não se aplica,0,sidra_t8824_v142_m113859,não aplicável,,,,nunca,"Quantidade Total sem unidade física; apenas .. na fonte. Medidas por produto em validação, fora do release de referência."
 Mil frutos,0,sidra_t8835_v10085_m4844,quantidade,1000,fruto,frutos,sim,"Unidade literal da categoria Abacaxi (4844), classificação 226; fator visual explícito, sem alteração do valor publicado."
 Óbitos por 100.000 habitantes,0,sidra_t10755_v14195,taxa,,,,nunca,"100.000 é o denominador da taxa da variável 14195, sem fator de escala."
+Armas,0,sinesp_armas_apreendidas,quantidade,,,,nunca,"Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+Mandados,0,sinesp_mandados_prisao,quantidade,,,,nunca,"Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+Alvarás,0,sinesp_alvaras,quantidade,,,,nunca,"Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+Vistorias,0,sinesp_vistorias,quantidade,,,,nunca,"Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+Atendimentos,0,sinesp_atendimento_pre_hospitalar,quantidade,,,,nunca,"Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."

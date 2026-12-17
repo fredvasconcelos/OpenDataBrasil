@@ -107,8 +107,8 @@ class DatasetInfo:
     # Série de datasets (ex.: Sinesp VDE, um dataset por ano): as tabelas Silver de cada
     # membro. Vazio para um dataset único (a tabela é ``table_id``).
     table_ids: tuple[str, ...] = ()
-    # Silver no desenho "Total e cada dimensão, as demais no Total" (Sinesp VDE, SIM): o
-    # scan da Gold só lê as linhas que os fatos usam (``GoldBuilder._silver_scan``).
+    # Silver com projeções de categorias: marginais do SIM e também subconjuntos
+    # conjuntos do Sinesp (ADR-0059). O scan só lê as linhas que os fatos usam.
     marginals: bool = False
     # Tabelas pedidas também por outros datasets (recortes por categoria, ADR-0023):
     # por tabela, os conjuntos de categorias pedidos; a linha tem uma de cada conjunto. A Silver

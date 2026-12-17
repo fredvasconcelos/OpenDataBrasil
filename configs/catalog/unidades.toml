@@ -4,7 +4,7 @@
 # Só a exibição usa esta tabela: dados, API e exportações ficam como a fonte (D1).
 versao = 1
 regra = "exibicao-valores/1"
-origem_sha256 = "de09d774ced74ce143a9f12f59d90c35cb01c5889ea21d8c079beb139ad1c1ba"
+origem_sha256 = "285581ea34822a869a0d1679d7bb953a367c84854558ef20467b7fa07d56a1ab"
 
 [[unidades]]
 publicada = "%"
@@ -714,3 +714,33 @@ publicada = "Óbitos por 100.000 habitantes"
 tipo = "taxa"
 abreviar = false
 observacao = "100.000 é o denominador da taxa da variável 14195, sem fator de escala."
+
+[[unidades]]
+publicada = "Armas"
+tipo = "quantidade"
+abreviar = false
+observacao = "Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+
+[[unidades]]
+publicada = "Mandados"
+tipo = "quantidade"
+abreviar = false
+observacao = "Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+
+[[unidades]]
+publicada = "Alvarás"
+tipo = "quantidade"
+abreviar = false
+observacao = "Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+
+[[unidades]]
+publicada = "Vistorias"
+tipo = "quantidade"
+abreviar = false
+observacao = "Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."
+
+[[unidades]]
+publicada = "Atendimentos"
+tipo = "quantidade"
+abreviar = false
+observacao = "Sinesp: contagem específica da fonte, ADR-0012/0059; literal sem fator visual."

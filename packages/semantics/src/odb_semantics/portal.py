@@ -83,6 +83,8 @@ class DimensionConfig(_Strict):
     # Níveis em que a fonte publica esta classificação (vazio: todos os do KPI).
     levels: tuple[str, ...] = ()
     native_categories: bool = False
+    # Subconjunto publicado pelo indicador (ex.: abrangência Estadual no Sinesp).
+    category_ids: tuple[str, ...] = ()
     # Restringe a soma de categorias selecionadas; não altera células publicadas.
     sum_categories: bool = True
     # False quando a fonte não publica Total (ADR-0053, D-R2 caso 3): o KPI é sempre
@@ -171,6 +173,8 @@ class KpiConfig(_Strict):
     map_share: str | None = Field(default=None, pattern=r"^[0-9A-Za-z_\-]{1,32}$")
     # Candidatas nativas sem contrato percentual conservam somente os valores publicados.
     category_shares: bool = True
+    # Seleção explícita deve possuir observação no período, inclusive quando ausente.
+    require_published_selection: bool = False
     # Dimensões marginais (ADR-0016): cada uma vem com as demais no Total, sem os
     # cruzamentos. O portal detalha uma por vez, e a API recusa duas juntas.
     exclusive_dimensions: bool = False

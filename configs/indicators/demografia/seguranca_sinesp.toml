@@ -7,7 +7,7 @@
 # Os KPIs de vítimas detalham por sexo (masculino, feminino, não informado), numa
 # classificação própria (`sexosinesp`): o "Sexo" do Sinesp tem outros códigos que a c2 do
 # IBGE e a categoria "não informado". No portal, o rótulo é o mesmo ("Sexo"). Decisão do
-# mantenedor em 2026-11-12. As demais dimensões (agente, arma, faixa etária) ficam no Total.
+# mantenedor em 2026-11-12. ADR-0059 amplia o detalhe para os cruzamentos publicados, com origem preservada.
 #
 # Conceito: registro policial informado pelos gestores estaduais, por local da
 # ocorrência. Não é a mesma série das declarações de óbito (SIM, SIDRA 6606): KPIs
@@ -31,25 +31,28 @@ categories = ["masculino", "feminino", "nao-informado"]
 exhaustive = true
 
 [[facts]]
+contract_version = "1.6.0"
 id = "fact_public_security_victims"
 dataset = "mjsp-sinesp-vde"
 grain = "território (Brasil, UF, município) x mês"
 description = "Vítimas registradas pelos gestores estaduais no Sinesp VDE: homicídio doloso, feminicídio, latrocínio (município, UF e Brasil) e estupro (UF e Brasil), por sexo."
-classifications = { "sexosinesp" = "sex_category_key" }
+classifications = { "sexosinesp" = "sex_category_key", "abrangsinesp" = "scope_category_key" }
 
 [[facts]]
+contract_version = "1.6.0"
 id = "fact_public_security_state_deaths"
 dataset = "mjsp-sinesp-vde"
 grain = "território (Brasil, UF) x mês"
 description = "Mortes por intervenção de agente do Estado registradas no Sinesp VDE (polícias estaduais, PF e PRF), por sexo."
-classifications = { "sexosinesp" = "sex_category_key" }
-fixed_categories = { "Abrangência" = "T" }
+classifications = { "sexosinesp" = "sex_category_key", "abrangsinesp" = "scope_category_key" }
 
 [[facts]]
+contract_version = "1.6.0"
 id = "fact_public_security_vehicle_theft"
 dataset = "mjsp-sinesp-vde"
 grain = "território (Brasil, UF) x mês"
 description = "Ocorrências de roubo de veículo registradas pelos gestores estaduais no Sinesp VDE."
+classifications = { "abrangsinesp" = "scope_category_key" }
 
 [[indicators]]
 id = "sinesp_homicidio_doloso"
@@ -95,7 +98,7 @@ caveats = [
   "Indisponível onde o estado ainda não separava o feminicídio: TO e MT até 2018, BA até 2016, CE até 2017 (notas dos gestores).",
   "O aumento no início da série reflete em parte a adoção da tipificação pelos estados.",
   "Ceará: mantém casos classificados como feminicídio pela unidade informante mesmo quando a vítima atingida é homem (art. 73 do Código Penal).",
-  "Sexo da vítima: a fonte registra alguns feminicídios com vítima do sexo masculino (no país: 4 em 2019, 5 em 2020, 4 em 2021, 5 em 2022, 7 em 2023, 0 em 2024 e 6 em 2025; em 2025, SP, MG, PA, GO e MA) e com sexo não informado (0 a 4 por ano). São casos de erro na execução (art. 73 do Código Penal: a vítima atingida não é a pretendida) ou de registro. Os totais seguem a fonte; por isso o portal não detalha este indicador por sexo.",
+  "Sexo da vítima: a fonte registra alguns feminicídios com vítima do sexo masculino (no país: 4 em 2019, 5 em 2020, 4 em 2021, 5 em 2022, 7 em 2023, 0 em 2024 e 6 em 2025; em 2025, SP, MG, PA, GO e MA) e com sexo não informado (0 a 4 por ano). São casos de erro na execução (art. 73 do Código Penal: a vítima atingida não é a pretendida) ou de registro. Os totais e o detalhamento por sexo conservam os registros oficiais da fonte (ADR-0059).",
 ]
 
 [[indicators]]
@@ -184,3 +187,495 @@ caveats = [
   "Grandes Regiões derivadas pela soma das UFs (ADR-0023). Se faltar UF ou valor no período e categoria, a soma dos componentes disponíveis é exibida como parcial e não representa a região completa. Ausências e sigilo não viram zero nem são estimados. Sem nenhum componente numérico, não há subtotal calculável.",
   "Publicado só por UF; conta o veículo subtraído inteiro (não roubo de peças ou de passageiros).",
 ]
+
+[[classifications]]
+id = "agentesinesp"
+name = "Agente"
+silver_dimension = "Agente"
+total = "T"
+datasets = ["mjsp-sinesp-vde"]
+
+[[classifications.partitions]]
+id = "categorias"
+label = "Agente"
+categories = ["agente-de-transito", "bombeiro-militar", "guarda-municipal", "pf", "prf", "policia-civil", "policia-militar", "policia-penal", "profissionais-de-pericia"]
+exhaustive = true
+
+[[classifications]]
+id = "armasinesp"
+name = "Arma"
+silver_dimension = "Arma"
+total = "T"
+datasets = ["mjsp-sinesp-vde"]
+
+[[classifications.partitions]]
+id = "categorias"
+label = "Arma"
+categories = ["carabina", "espingarda", "fuzil", "metralhadora", "outra", "pistola", "revolver", "rifle", "submetralhadora"]
+exhaustive = true
+
+[[classifications]]
+id = "idadesinesp"
+name = "Faixa etária"
+silver_dimension = "Faixa etária"
+total = "T"
+datasets = ["mjsp-sinesp-vde"]
+
+[[classifications.partitions]]
+id = "categorias"
+label = "Faixa etária"
+categories = ["idade-nao-informada", "maior-de-idade", "menor-de-idade"]
+exhaustive = true
+
+[[classifications]]
+id = "abrangsinesp"
+name = "Abrangência"
+silver_dimension = "Abrangência"
+total = "T"
+datasets = ["mjsp-sinesp-vde"]
+
+[[classifications.partitions]]
+id = "categorias"
+label = "Abrangência"
+categories = ["estadual", "policia-federal", "policia-rodoviaria-federal"]
+exhaustive = true
+
+[[facts]]
+contract_version = "1.6.0"
+id = "fact_public_security_agent_victims"
+dataset = "mjsp-sinesp-vde"
+grain = "território x mês x categorias publicadas"
+description = "Registros do Sinesp VDE com as classificações conjuntas da fonte (ADR-0059)."
+classifications = { "sexosinesp" = "sex_category_key", "agentesinesp" = "agent_category_key", "abrangsinesp" = "scope_category_key" }
+
+[[facts]]
+contract_version = "1.6.0"
+id = "fact_public_security_age_victims"
+dataset = "mjsp-sinesp-vde"
+grain = "território x mês x categorias publicadas"
+description = "Registros do Sinesp VDE com as classificações conjuntas da fonte (ADR-0059)."
+classifications = { "sexosinesp" = "sex_category_key", "idadesinesp" = "age_category_key", "abrangsinesp" = "scope_category_key" }
+
+[[facts]]
+contract_version = "1.6.0"
+id = "fact_public_security_weapons"
+dataset = "mjsp-sinesp-vde"
+grain = "território x mês x categorias publicadas"
+description = "Registros do Sinesp VDE com as classificações conjuntas da fonte (ADR-0059)."
+classifications = { "armasinesp" = "weapon_category_key", "abrangsinesp" = "scope_category_key" }
+
+[[facts]]
+contract_version = "1.6.0"
+id = "fact_public_security_drug_weight"
+dataset = "mjsp-sinesp-vde"
+grain = "território x mês x categorias publicadas"
+description = "Registros do Sinesp VDE com as classificações conjuntas da fonte (ADR-0059)."
+classifications = { "abrangsinesp" = "scope_category_key" }
+
+[[facts]]
+contract_version = "1.6.0"
+id = "fact_public_security_counts"
+dataset = "mjsp-sinesp-vde"
+grain = "território x mês x categorias publicadas"
+description = "Registros do Sinesp VDE com as classificações conjuntas da fonte (ADR-0059)."
+classifications = { "abrangsinesp" = "scope_category_key" }
+
+[[indicators]]
+id = "sinesp_lesao_seguida_morte"
+name = "Lesão corporal seguida de morte"
+description = "Lesão corporal seguida de morte — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "lesao-corporal-seguida-de-morte"
+fact = "fact_public_security_victims"
+column = "lesao_seguida_morte"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_lesao_seguida_morte"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_mandados_prisao"
+name = "Mandado de prisão cumprido"
+description = "Mandado de prisão cumprido — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "mandado-de-prisao-cumprido"
+fact = "fact_public_security_counts"
+column = "mandados_prisao"
+unit = "Mandados"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_mandados_prisao"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Amazonas: a capital e o interior têm prazos distintos de consolidação. Valores preliminares não comprovam cobertura integral do estado."]
+
+[[indicators]]
+id = "sinesp_morte_transito_decorrencia"
+name = "Morte no trânsito ou em decorrência dele (exceto homicídio doloso)"
+description = "Morte no trânsito ou em decorrência dele (exceto homicídio doloso) — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "morte-no-transito-ou-em-decorrencia-dele-exceto-homicidio-doloso"
+fact = "fact_public_security_victims"
+column = "morte_transito_decorrencia"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_morte_transito_decorrencia"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_mortes_esclarecer"
+name = "Mortes a esclarecer (sem indício de crime)"
+description = "Mortes a esclarecer (sem indício de crime) — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "mortes-a-esclarecer-sem-indicio-de-crime"
+fact = "fact_public_security_victims"
+column = "mortes_esclarecer"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_mortes_esclarecer"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Amazonas: houve reclassificação retroativa desde 2022; o histórico anterior não tem o mesmo detalhamento metodológico."]
+
+[[indicators]]
+id = "sinesp_mortes_transito"
+name = "Mortes no trânsito"
+description = "Mortes no trânsito — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "mortes-no-transito"
+fact = "fact_public_security_victims"
+column = "mortes_transito"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_mortes_transito"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_suicidio"
+name = "Suicídio"
+description = "Suicídio — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "suicidio"
+fact = "fact_public_security_victims"
+column = "suicidio"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_suicidio"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_tentativa_feminicidio"
+name = "Tentativa de feminicídio"
+description = "Tentativa de feminicídio — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "tentativa-de-feminicidio"
+fact = "fact_public_security_victims"
+column = "tentativa_feminicidio"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_tentativa_feminicidio"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "A separação da tentativa de feminicídio varia por UF e período; preservar indisponibilidades da tabela de cobertura e a inclusão anterior em tentativa de homicídio declarada pelos gestores."]
+
+[[indicators]]
+id = "sinesp_tentativa_homicidio"
+name = "Tentativa de homicídio"
+description = "Tentativa de homicídio — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "tentativa-de-homicidio"
+fact = "fact_public_security_victims"
+column = "tentativa_homicidio"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_tentativa_homicidio"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Espírito Santo: mudança metodológica exige procedimento investigativo instaurado; não interpretar a ruptura como variação real isoladamente."]
+
+[[indicators]]
+id = "sinesp_apreensao_cocaina"
+name = "Apreensão de Cocaína"
+description = "Apreensão de Cocaína — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "apreensao-de-cocaina"
+fact = "fact_public_security_drug_weight"
+column = "apreensao_cocaina"
+unit = "Quilogramas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_apreensao_cocaina"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Peso publicado em quilogramas; normalização por célula em 13 casas com desempate para o par, preservando o literal original (ADR-0059)."]
+
+[[indicators]]
+id = "sinesp_apreensao_maconha"
+name = "Apreensão de Maconha"
+description = "Apreensão de Maconha — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "apreensao-de-maconha"
+fact = "fact_public_security_drug_weight"
+column = "apreensao_maconha"
+unit = "Quilogramas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_apreensao_maconha"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Peso publicado em quilogramas; normalização por célula em 13 casas com desempate para o par, preservando o literal original (ADR-0059)."]
+
+[[indicators]]
+id = "sinesp_armas_apreendidas"
+name = "Arma de Fogo Apreendida"
+description = "Arma de Fogo Apreendida — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "arma-de-fogo-apreendida"
+fact = "fact_public_security_weapons"
+column = "armas_apreendidas"
+unit = "Armas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_armas_apreendidas"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_atendimento_pre_hospitalar"
+name = "Atendimento pré-hospitalar"
+description = "Atendimento pré-hospitalar — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "atendimento-pre-hospitalar"
+fact = "fact_public_security_counts"
+column = "atendimento_pre_hospitalar"
+unit = "Atendimentos"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_atendimento_pre_hospitalar"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Cobertura parcial declarada: Maranhão, 2015–2023, Região Metropolitana da Grande São Luís; Ceará, busca/salvamento e incêndios em 2015–2021, Fortaleza e Região Metropolitana; Alagoas, recuperação parcial do sistema anterior em 2015–2017. Consultar a nota específica do evento."]
+
+[[indicators]]
+id = "sinesp_busca_salvamento"
+name = "Busca e salvamento"
+description = "Busca e salvamento — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "busca-e-salvamento"
+fact = "fact_public_security_counts"
+column = "busca_salvamento"
+unit = "Ocorrências"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_busca_salvamento"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Cobertura parcial declarada: Maranhão, 2015–2023, Região Metropolitana da Grande São Luís; Ceará, busca/salvamento e incêndios em 2015–2021, Fortaleza e Região Metropolitana; Alagoas, recuperação parcial do sistema anterior em 2015–2017. Consultar a nota específica do evento."]
+
+[[indicators]]
+id = "sinesp_incendios"
+name = "Combate a incêndios"
+description = "Combate a incêndios — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "combate-a-incendios"
+fact = "fact_public_security_counts"
+column = "incendios"
+unit = "Ocorrências"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_incendios"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Cobertura parcial declarada: Maranhão, 2015–2023, Região Metropolitana da Grande São Luís; Ceará, busca/salvamento e incêndios em 2015–2021, Fortaleza e Região Metropolitana; Alagoas, recuperação parcial do sistema anterior em 2015–2017. Consultar a nota específica do evento."]
+
+[[indicators]]
+id = "sinesp_alvaras"
+name = "Emissão de Alvarás de licença"
+description = "Emissão de Alvarás de licença — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "emissao-de-alvaras-de-licenca"
+fact = "fact_public_security_counts"
+column = "alvaras"
+unit = "Alvarás"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_alvaras"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_estupro_vulneravel"
+name = "Estupro de vulnerável"
+description = "Estupro de vulnerável — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "estupro-de-vulneravel"
+fact = "fact_public_security_victims"
+column = "estupro_vulneravel"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_estupro_vulneravel"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_furto_veiculo"
+name = "Furto de veículo"
+description = "Furto de veículo — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "furto-de-veiculo"
+fact = "fact_public_security_counts"
+column = "furto_veiculo"
+unit = "Ocorrências"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_furto_veiculo"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_morte_agente"
+name = "Morte de Agente do Estado"
+description = "Morte de Agente do Estado — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "morte-de-agente-do-estado"
+fact = "fact_public_security_agent_victims"
+column = "morte_agente"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_morte_agente"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_pessoas_desaparecidas"
+name = "Pessoa Desaparecida"
+description = "Pessoa Desaparecida — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "pessoa-desaparecida"
+fact = "fact_public_security_age_victims"
+column = "pessoas_desaparecidas"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_pessoas_desaparecidas"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Pessoas localizadas no mês podem ter desaparecido em períodos anteriores. As duas séries não constituem uma taxa de solução nem podem ser subtraídas para estimar pessoas ainda desaparecidas."]
+
+[[indicators]]
+id = "sinesp_pessoas_localizadas"
+name = "Pessoa Localizada"
+description = "Pessoa Localizada — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "pessoa-localizada"
+fact = "fact_public_security_age_victims"
+column = "pessoas_localizadas"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_pessoas_localizadas"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados.", "Pessoas localizadas no mês podem ter desaparecido em períodos anteriores. As duas séries não constituem uma taxa de solução nem podem ser subtraídas para estimar pessoas ainda desaparecidas."]
+
+[[indicators]]
+id = "sinesp_vistorias"
+name = "Realização de vistorias"
+description = "Realização de vistorias — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "realizacao-de-vistorias"
+fact = "fact_public_security_counts"
+column = "vistorias"
+unit = "Vistorias"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_vistorias"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_roubo_instituicao_financeira"
+name = "Roubo a instituição financeira"
+description = "Roubo a instituição financeira — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "roubo-a-instituicao-financeira"
+fact = "fact_public_security_counts"
+column = "roubo_instituicao_financeira"
+unit = "Ocorrências"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_roubo_instituicao_financeira"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_roubo_carga"
+name = "Roubo de carga"
+description = "Roubo de carga — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "roubo-de-carga"
+fact = "fact_public_security_counts"
+column = "roubo_carga"
+unit = "Ocorrências"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_roubo_carga"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_suicidio_agente"
+name = "Suicídio de Agente do Estado"
+description = "Suicídio de Agente do Estado — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "suicidio-de-agente-do-estado"
+fact = "fact_public_security_agent_victims"
+column = "suicidio_agente"
+unit = "Vítimas"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_suicidio_agente"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]
+
+[[indicators]]
+id = "sinesp_trafico_drogas"
+name = "Tráfico de drogas"
+description = "Tráfico de drogas — registros publicados no Sinesp VDE (MJSP), com os recortes efetivamente disponíveis na fonte."
+dataset = "mjsp-sinesp-vde"
+variable = "trafico-de-drogas"
+fact = "fact_public_security_counts"
+column = "trafico_drogas"
+unit = "Ocorrências"
+additivity = "additive"
+time_aggregation = "sum"
+derived_levels = ["regiao"]
+concept = "sinesp_trafico_drogas"
+path = ["Segurança e vitimização", "Registros policiais"]
+caveats = ["Registro administrativo do Sinesp VDE; cobertura e metodologia variam por UF e período. Ausência de informação não é zero. As notas dos gestores e o calendário acompanham a fonte.", "Grandes Regiões derivadas das UFs conforme ADR-0023. Resultado parcial não representa a região completa; ausência ou sigilo não são estimados."]

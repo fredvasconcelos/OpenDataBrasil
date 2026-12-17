@@ -11,7 +11,7 @@
 
 config_version = "1.0.0"
 scope = "demografia"
-dimension_order = ["c86", "c2", "sexosim", "sexosinesp", "c287", "c58", "c1", "c2661", "c1714", "c339", "c12190"]
+dimension_order = ["c86", "c2", "sexosim", "sexosinesp", "agentesinesp", "armasinesp", "idadesinesp", "abrangsinesp", "c287", "c58", "c1", "c2661", "c1714", "c339", "c12190"]
 
 [[themes]]
 id = "demografia"

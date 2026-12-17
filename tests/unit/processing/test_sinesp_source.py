@@ -23,6 +23,7 @@ from odb_processing.sinesp_source import COLUMNS as SOURCE_COLUMNS
 from odb_processing.sinesp_source import numeric_cell, source_batches
 from tests.ingestion_support import TEST_SOURCES, InMemoryRegistry
 from tests.silver_support import InMemorySilverRegistry
+from tests.unit.processing.test_sinesp import LINEAGE, MUNICIPALITIES, RAW, UF_CODES
 
 
 def _workbook(path: Path, rows: list[dict[str, str]], *, formula: bool = False) -> Lineage:
@@ -293,3 +294,27 @@ def test_peso_positivo_arredondado_a_zero_preserva_estado(tmp_path: Path) -> Non
     )
     assert set(out["value_status"]) == {"rounded_zero"}
     assert set(out["value"]) == {Decimal(0)}
+
+
+def test_detalhe_federal_vazio_e_nao_aplicavel_sem_alterar_total_legado() -> None:
+    out, _ = sinesp_observations(
+        RAW,
+        year="2023",
+        uf_codes=UF_CODES,
+        municipalities=MUNICIPALITIES,
+        table_id="SINESP-VDE-2023",
+        lineage=LINEAGE,
+        joint=True,
+    )
+    cells = out.filter(
+        (pl.col("territorial_level") == "3")
+        & (pl.col("territory_id") == "35")
+        & (pl.col("variable_id") == "roubo-de-veiculo")
+    )
+    total = cells.filter(pl.col("classification_key") == "Abrangência=T").row(0, named=True)
+    federal = cells.filter(pl.col("classification_key") == "Abrangência=policia-federal").row(
+        0, named=True
+    )
+    assert total["value"] == 10
+    assert federal["value"] is None
+    assert federal["value_status"] == "not_applicable"

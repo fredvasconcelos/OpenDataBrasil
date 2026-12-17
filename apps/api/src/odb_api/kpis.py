@@ -378,7 +378,7 @@ class KpiService:
         stored = set().union(*(t["levels"] for t in coverage.values())) if coverage else set()
         out = []
         for dim in kpi.dimensions:
-            cats = self._gold.partition_categories(ctx, dim.classification, dim.partition)
+            cats = self._partition(ctx, dim, None)
             native = self._native_categories(ctx, kpi, dim) if dim.native_categories else []
             tables = sorted(
                 t for t, v in coverage.items() if dim.classification in v["classifications"]
@@ -891,7 +891,7 @@ class KpiService:
             dim = key.split(":", 1)[0]
             cfg = next((d for d in kpi.dimensions if d.classification == dim), None)
             if cfg is not None and dim not in every:
-                cats = self._gold.partition_categories(ctx, dim, cfg.partition)
+                cats = self._partition(ctx, cfg, None)
                 every[dim] = {c["category_key"] for c in cats}
                 allowed[dim] = every[dim] | (
                     {c["category_key"] for c in self._native_categories(ctx, kpi, cfg)}
@@ -928,6 +928,8 @@ class KpiService:
     ) -> list[Mapping[str, Any]]:
         """Categorias da partição exposta, só as escolhidas quando há filtro."""
         cats = self._gold.partition_categories(ctx, dim.classification, dim.partition)
+        if dim.category_ids:
+            cats = [c for c in cats if c["category_id"] in dim.category_ids]
         chosen = (selected or {}).get(dim.classification)
         if chosen and dim.native_categories:
             return [c for key, c in self._gold.categories(ctx).items() if key in chosen]
@@ -1024,6 +1026,20 @@ class KpiService:
             partial_period=partial,
         )
         plan = plan_query(query, self._gold.indicator_meta(ctx))
+        if kpi.require_published_selection and sel:
+            # Só as categorias escolhidas: incluir Total aqui validaria falsamente
+            # combinações não publicadas (ex.: PF com abrangência Estadual).
+            selected_breakdown = {
+                cid: tuple(sorted(key.split(":", 1)[1] for key in keys))
+                for cid, keys in sel.items()
+            }
+            support = replace(
+                query, within=None, breakdown={**query.breakdown, **selected_breakdown}
+            )
+            if self._gold.count_plan(ctx, plan_query(support, self._gold.indicator_meta(ctx))) == 0:
+                raise SemanticError(
+                    f"{kpi.id}: combinação de categorias não publicada no nível e período pedidos"
+                )
         return plan, query_dims, extra
 
     def _observations(

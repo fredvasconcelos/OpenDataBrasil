@@ -1,6 +1,6 @@
 # ADR-0059 — Sinesp: origem canônica, cruzamentos e pesos com 13 casas
 
-Estado: aceito pelo mantenedor em 17/12/2026. Implementação em andamento.
+Estado: aceito pelo mantenedor em 17/12/2026. Suporte implementado; piloto de dados pendente.
 
 ## Contexto
 
@@ -45,6 +45,15 @@ publicação externa ou mudança de escala geral do lakehouse.
    abrangência. Feminicídio expõe Sexo com os valores oficiais e a nota existente.
    Pesquisas institucionais, taxas, novos percentuais e uniões de eventos têm
    contratos próprios e não são autorizados por esta decisão.
+8. A API restringe categorias por evento e recusa seleções explícitas sem
+   observação na combinação de nível e período solicitada. Uma observação com
+   valor ausente continua sendo suporte publicado. As parcelas federais sempre
+   vazias conservam o estado não aplicável no detalhe e permanecem excluídas do
+   Total conforme a regra anterior.
+9. Os fatos Sinesp usam contrato 1.6.0; os demais mantêm a versão anterior. A
+   composição delimitada confere a preservação das coordenadas, valores e estados
+   existentes, retirando apenas a categoria Total dos eixos novos para essa
+   comparação. A substituição não autoriza escrita nem publicação por si só.
 
 ## Validação e limites
 
