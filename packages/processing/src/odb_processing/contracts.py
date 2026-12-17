@@ -93,6 +93,52 @@ SIDRA_OBSERVATION = Contract(
     partition_by=("table_id",),
 )
 
+SINESP_SOURCE = Contract(
+    name="sinesp_source",
+    version="1.0.0",
+    schema={
+        "source_year": pl.String(),
+        "source_sheet": pl.String(),
+        "source_row": pl.Int64(),
+        **dict.fromkeys(
+            ("uf", "municipio", "evento", "agente", "arma", "faixa_etaria", "abrangencia"),
+            pl.String(),
+        ),
+        "data_referencia": pl.Date(),
+        "data_referencia_raw": pl.String(),
+        "cell_types": pl.String(),
+        **dict.fromkeys(
+            ("feminino", "masculino", "nao_informado", "total_vitima", "total", "total_peso"),
+            VALUE_DTYPE,
+        ),
+        **dict.fromkeys(
+            (
+                "feminino_raw",
+                "masculino_raw",
+                "nao_informado_raw",
+                "total_vitima_raw",
+                "total_raw",
+                "total_peso_raw",
+            ),
+            pl.String(),
+        ),
+        "rounded_fields": pl.List(pl.String()),
+        **LINEAGE,
+    },
+    key=("bronze_checksum_sha256", "source_sheet", "source_row"),
+    required=(
+        "source_year",
+        "source_sheet",
+        "source_row",
+        "uf",
+        "evento",
+        "data_referencia",
+        "cell_types",
+        *LINEAGE,
+    ),
+    partition_by=("source_year",),
+)
+
 DTB_MUNICIPALITY = Contract(
     name="dtb_municipality",
     version="1.0.0",
@@ -366,6 +412,7 @@ CONTRACTS = {
     c.name: c
     for c in (
         SIDRA_OBSERVATION,
+        SINESP_SOURCE,
         DTB_MUNICIPALITY,
         TERRITORIAL_MESH,
         CGU_TRANSFER,

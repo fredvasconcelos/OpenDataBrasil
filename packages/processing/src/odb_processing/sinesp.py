@@ -30,13 +30,16 @@ import tomllib
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 
 import polars as pl
 
 from odb_processing.contracts import SIDRA_OBSERVATION
 from odb_processing.parsers import Lineage, ParseError
-from odb_processing.values import ValueStatus, classify_sidra_values
+from odb_processing.sinesp_source import numeric_cell
+from odb_processing.values import VALUE_DTYPE, ValueStatus, classify_sidra_values, decimal_text
 
 TOTAL = "T"
 NOT_INFORMED = "NÃO INFORMADO"
@@ -146,6 +149,7 @@ class VdeReport:
     # citados na tabela que não existem na planilha (erro de digitação ou evento extinto).
     coverage_applied: dict[str, int] = field(default_factory=dict)
     coverage_unknown_events: list[str] = field(default_factory=list)
+    canonical_source: dict[str, object] = field(default_factory=dict)
 
 
 def read_vde(path: Path) -> pl.DataFrame:
@@ -163,7 +167,13 @@ def _measure(frame: pl.DataFrame) -> dict[str, str]:
     used = frame.group_by("evento").agg(
         pl.col("total_vitima").is_not_null().any().alias("vitima"),
         pl.col("total_peso").is_not_null().any().alias("peso"),
+        pl.col("total").is_not_null().any().alias("total"),
     )
+    mixed = used.filter(pl.sum_horizontal("vitima", "peso", "total") > 1)
+    if not mixed.is_empty():
+        names = mixed["evento"].to_list()
+        msg = f"Sinesp: evento com medidas coexistentes exige contrato próprio: {names}"
+        raise ParseError(msg)
     return {
         str(r["evento"]): "vitima" if r["vitima"] else "peso" if r["peso"] else "total"
         for r in used.iter_rows(named=True)
@@ -194,6 +204,7 @@ def sinesp_observations(
     table_id: str,
     lineage: Lineage,
     unavailable: Sequence[Unavailable] = (),
+    joint: bool = False,
 ) -> tuple[pl.DataFrame, VdeReport]:
     """Planilha de um ano → observações (contrato ``sidra_observation``).
 
@@ -214,6 +225,9 @@ def sinesp_observations(
     report.events = dict(sorted(measures.items()))
 
     names = {f"{uf}/{name}": code for (uf, name), code in municipalities.items()}
+    weights = {
+        str(v): numeric_cell(str(v), weight=True) for v in raw["total_peso"].drop_nulls().unique()
+    }
     frame = raw.with_columns(
         pl.col("data_referencia").dt.strftime("%Y%m").alias("period"),
         pl.col("uf").replace_strict(uf_codes).alias("uf_code"),
@@ -225,7 +239,23 @@ def sinesp_observations(
         )
         .replace_strict(names, default=None)
         .alias("municipality_id"),
-        pl.col("total_peso").str.strip_chars().cast(pl.Float64, strict=False).alias("peso"),
+        # A normalização preserva o texto original na Silver canônica (ADR-0059).
+        pl.col("total_peso")
+        .cast(pl.String)
+        .replace_strict(
+            weights,
+            default=None,
+            return_dtype=VALUE_DTYPE,
+        )
+        .alias("peso"),
+        pl.col("total_peso")
+        .cast(pl.String)
+        .replace_strict(
+            {text: value != Decimal(text) for text, value in weights.items()},
+            default=False,
+            return_dtype=pl.Boolean,
+        )
+        .alias("weight_rounding"),
     )
     keys = ["uf", "municipio", "evento", "data_referencia", "agente", "arma", "faixa_etaria"]
     report.duplicated_keys = (
@@ -245,12 +275,12 @@ def sinesp_observations(
     # Valor por linha na medida do evento e, para vítimas, as colunas de sexo.
     value = (
         pl.when(pl.col("measure") == "vitima")
-        .then(pl.col("total_vitima").cast(pl.Float64))
+        .then(pl.col("total_vitima").cast(VALUE_DTYPE))
         .when(pl.col("measure") == "peso")
         .then(pl.col("peso"))
-        .otherwise(pl.col("total").cast(pl.Float64))
+        .otherwise(pl.col("total").cast(VALUE_DTYPE))
     )
-    base = frame.with_columns(value.alias("v"), *[pl.col(c).cast(pl.Float64) for c, _ in SEX])
+    base = frame.with_columns(value.alias("v"), *[pl.col(c).cast(VALUE_DTYPE) for c, _ in SEX])
     base = _apply_coverage(base, unavailable, report)
     # Série federal sempre vazia na UF e no evento (ex.: PF em roubo de veículo): a
     # polícia federal não informa o evento ali. Sai da soma; a estadual vazia não sai
@@ -268,6 +298,18 @@ def sinesp_observations(
     }
     base = base.join(empty, on=["uf", "evento", "abrangencia"], how="anti")
     dims_by_event = _dimensions_of(base)
+    if joint:
+        # Mesmo quando só há Estadual, conservar o literal permite auditar o suporte.
+        for event, labels in dims_by_event.items():
+            if (
+                "Abrangência" not in labels
+                and base.filter(pl.col("evento") == event)["abrangencia"].is_not_null().any()
+            ):
+                labels.insert(0, "Abrangência")
+        agg = _joint_aggregates(base, dims_by_event)
+        return _to_contract(
+            agg, dims_by_event, table_id=table_id, lineage=lineage, joint=True
+        ), report
     with_dim = {
         label: [e for e, labels in dims_by_event.items() if label in labels]
         for _, label in (*ROW_DIMENSIONS, ("", "Sexo"))
@@ -280,12 +322,14 @@ def sinesp_observations(
         ("1", pl.lit("1")),  # Brasil: soma estrita de todas as linhas (derivado)
     )
     for level, territory in territories:
-        located = base.with_columns(territory.alias("territory_id")).drop_nulls("territory_id")
+        located = base.with_columns(territory.cast(pl.String).alias("territory_id")).drop_nulls(
+            "territory_id"
+        )
         group = ["territory_id", "evento", "measure", "period"]
         # Total (todas as dimensões no Total).
         parts.append(
             located.group_by(group)
-            .agg(_sum_or_null("v"))
+            .agg(_sum_or_null("v"), pl.col("weight_rounding").any())
             .with_columns(
                 pl.lit(level).alias("territorial_level"),
                 pl.lit(None, dtype=pl.String).alias("dim_label"),
@@ -299,7 +343,7 @@ def sinesp_observations(
             )
             parts.append(
                 present.group_by([*group, column])
-                .agg(_sum_or_null("v"))
+                .agg(_sum_or_null("v"), pl.col("weight_rounding").any())
                 .with_columns(
                     pl.lit(level).alias("territorial_level"),
                     pl.lit(label).alias("dim_label"),
@@ -311,7 +355,7 @@ def sinesp_observations(
         for column, label in SEX:
             parts.append(
                 victims.group_by(group)
-                .agg(_sum_or_null(column).alias("v"))
+                .agg(_sum_or_null(column).alias("v"), pl.col("weight_rounding").any())
                 .with_columns(
                     pl.lit(level).alias("territorial_level"),
                     pl.lit("Sexo").alias("dim_label"),
@@ -319,7 +363,7 @@ def sinesp_observations(
                 )
             )
     columns = [
-        "territory_id", "evento", "measure", "period", "v",
+        "territory_id", "evento", "measure", "period", "v", "weight_rounding",
         "territorial_level", "dim_label", "dim_value",
     ]  # fmt: skip
     agg = pl.concat([p.select(columns) for p in parts])
@@ -351,7 +395,7 @@ def _apply_coverage(
     columns = ["v", *(c for c, _ in SEX)]
     return base.with_columns(
         [
-            pl.when(mask).then(pl.lit(None, dtype=pl.Float64)).otherwise(pl.col(c)).alias(c)
+            pl.when(mask).then(pl.lit(None, dtype=base.schema[c])).otherwise(pl.col(c)).alias(c)
             for c in columns
         ]
     )
@@ -387,15 +431,23 @@ def _to_contract(
     *,
     table_id: str,
     lineage: Lineage,
+    joint: bool = False,
 ) -> pl.DataFrame:
     rows = []
     # Código da categoria: o nome sem acento nem espaço ("Não informado" → "nao-informado"),
     # no formato que o catálogo e a API aceitam; o nome publicado fica em category_name.
-    codes = {v: slug(v) for v in agg["dim_value"].drop_nulls().unique().to_list()}
+    dimension_columns = {label: column for column, label in (*ROW_DIMENSIONS, ("sex", "Sexo"))}
+    codes = (
+        {v: slug(v) for v in agg["dim_value"].drop_nulls().unique().to_list()} if not joint else {}
+    )
     for event, labels in dims_by_event.items():
         part = agg.filter(pl.col("evento") == event)
 
-        def category(label: str) -> pl.Expr:
+        def category(label: str, part: pl.DataFrame = part) -> pl.Expr:
+            if joint:
+                column = dimension_columns[label]
+                values = part[column].drop_nulls().unique().to_list()
+                return pl.col(column).replace_strict({v: slug(v) for v in values}, default=TOTAL)
             return (
                 pl.when(pl.col("dim_label") == label)
                 .then(pl.col("dim_value").replace_strict(codes, default=None))
@@ -403,6 +455,8 @@ def _to_contract(
             )
 
         def category_name(label: str) -> pl.Expr:
+            if joint:
+                return pl.col(dimension_columns[label]).fill_null("Total")
             return (
                 pl.when(pl.col("dim_label") == label)
                 .then(pl.col("dim_value"))
@@ -444,11 +498,7 @@ def _to_contract(
     )
     month = pl.col("period").str.slice(4, 2).cast(pl.Int32)
     value_raw = (
-        pl.when(pl.col("v").is_null())
-        .then(pl.lit("..."))
-        .when(pl.col("measure") == "peso")
-        .then(pl.col("v").round(3).cast(pl.String))
-        .otherwise(pl.col("v").cast(pl.Int64).cast(pl.String))
+        pl.when(pl.col("v").is_null()).then(pl.lit("...")).otherwise(decimal_text(pl.col("v")))
     )
     result = (
         out.select(
@@ -472,11 +522,15 @@ def _to_contract(
             pl.col("classification_key"),
             pl.col("classifications"),
             value_raw.alias("value_raw"),
+            pl.col("weight_rounding"),
         )
         .with_columns(*classify_sidra_values(), *lineage.columns())
         # Zero informado pelo gestor é contagem, não arredondamento (legenda do SIDRA).
         .with_columns(
-            pl.when(pl.col("value_status") == ValueStatus.ROUNDED_ZERO.value)
+            pl.when(
+                (pl.col("value_status") == ValueStatus.ROUNDED_ZERO.value)
+                & ~pl.col("weight_rounding")
+            )
             .then(pl.lit(ValueStatus.TRUE_ZERO.value))
             .otherwise(pl.col("value_status"))
             .alias("value_status")
@@ -485,3 +539,62 @@ def _to_contract(
     return result.select(SIDRA_OBSERVATION.frame_schema().names()).cast(
         SIDRA_OBSERVATION.frame_schema()
     )
+
+
+def _joint_aggregates(
+    base: pl.DataFrame,
+    dims_by_event: Mapping[str, list[str]],
+) -> pl.DataFrame:
+    """Projeta somente subconjuntos reais das linhas, sem multiplicar marginais.
+
+    Total e cada subconjunto têm coordenadas distintas: o consumidor filtra as
+    dimensões não selecionadas em T antes de agregar (ADR-0059).
+    """
+    parts = []
+    axes = {label: column for column, label in (*ROW_DIMENSIONS, ("sex", "Sexo"))}
+    group = ["territory_id", "evento", "measure", "period"]
+    for event, labels in dims_by_event.items():
+        event_rows = base.filter(pl.col("evento") == event)
+        for level, territory in (
+            ("6", pl.col("municipality_id")),
+            ("3", pl.col("uf_code")),
+            ("1", pl.lit("1")),
+        ):
+            located = event_rows.with_columns(
+                territory.cast(pl.String).alias("territory_id")
+            ).drop_nulls("territory_id")
+            for size in range(len(labels) + 1):
+                for subset in combinations(labels, size):
+                    selected = [axes[label] for label in subset]
+                    if "Sexo" in subset:
+                        source = (
+                            located.drop("v")
+                            .unpivot(
+                                on=[c for c, _ in SEX],
+                                index=[*group, *(c for c, _ in ROW_DIMENSIONS), "weight_rounding"],
+                                variable_name="sex",
+                                value_name="v",
+                            )
+                            .with_columns(pl.col("sex").replace_strict(dict(SEX)))
+                        )
+                    else:
+                        source = located
+                    if selected:
+                        source = source.drop_nulls(selected)
+                    part = source.group_by([*group, *selected]).agg(
+                        _sum_or_null("v"), pl.col("weight_rounding").any()
+                    )
+                    part = part.with_columns(
+                        pl.lit(level).alias("territorial_level"),
+                        *[
+                            pl.lit(None, dtype=pl.String).alias(c)
+                            for c in axes.values()
+                            if c not in selected
+                        ],
+                    )
+                    parts.append(
+                        part.select(
+                            [*group, "v", "weight_rounding", "territorial_level", *axes.values()]
+                        )
+                    )
+    return pl.concat(parts)

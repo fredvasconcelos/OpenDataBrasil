@@ -507,7 +507,21 @@ def sinesp_checks(report: Any) -> list[CheckResult]:
     """
     unmatched = dict(report.unmatched)
     lines = sum(unmatched.values())
+    canonical = (
+        [
+            CheckResult(
+                "sinesp.canonical_source",
+                CheckStatus.PASS,
+                "Linhas originais preservadas; pesos normalizados em 13 casas (ADR-0059)",
+                observed=report.canonical_source.get("rows"),
+                details=report.canonical_source,
+            )
+        ]
+        if report.canonical_source
+        else []
+    )
     return [
+        *canonical,
         CheckResult(
             "sinesp.municipality_names",
             CheckStatus.WARN if unmatched else CheckStatus.PASS,

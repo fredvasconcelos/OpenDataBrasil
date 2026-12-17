@@ -1,0 +1,56 @@
+# ADR-0059 — Sinesp: origem canônica, cruzamentos e pesos com 13 casas
+
+Estado: aceito pelo mantenedor em 17/12/2026. Implementação em andamento.
+
+## Contexto
+
+O catálogo inicial do Sinesp expõe seis eventos. A transformação original produz
+totais e marginais, sem conservar os cruzamentos existentes nas linhas do XLSX.
+As planilhas também publicam peso com literais numéricos de até 19 casas: 574 das
+13.705 células de peso dos snapshots conferidos excedem a escala 13 do lakehouse.
+
+O mantenedor aprovou preservar integralmente as linhas e implementar os cruzamentos
+publicados, exibir todas as categorias oficiais de sexo no feminicídio com a nota
+metodológica e aplicar arredondamento aos pesos excedentes. A permissão não inclui
+publicação externa ou mudança de escala geral do lakehouse.
+
+## Decisão
+
+1. Acrescentar `sinesp_source` 1.0.0 como contrato Silver: identidade por SHA da
+   Bronze × aba × linha, literais e tipos das células, todas as medidas e dimensões
+   simultâneas e linhagem. Vazios continuam vazios, sem imputação ou limpeza de
+   repetições. A origem preservada não executa fórmulas.
+2. Números são interpretados com Decimal, sem passagem por float. Pesos são
+   normalizados por célula em Decimal(38,13), com ROUND_HALF_EVEN (desempate para
+   o par), antes das somas. Literais integrais permanecem em `total_peso_raw` e a
+   lista `rounded_fields` identifica as alterações. Contagens fracionárias,
+   negativos, valores não finitos e overflow são recusados.
+3. Zero oficial continua zero verdadeiro; um peso positivo que resulte em zero
+   após arredondamento conserva `rounded_zero`. A regra não arredonda valores
+   analíticos novamente a três casas nem aumenta a escala de outras fontes.
+4. No modo conjunto, conservar os cruzamentos publicados por evento, medida,
+   território e mês. Produzir projeções de subconjuntos reais das linhas; não
+   multiplicar marginais. Cada projeção tem coordenadas próprias e dimensões não
+   selecionadas em Total; o consumidor seleciona a projeção antes de agregar.
+5. A consolidação, cobertura, ausências e somas temporais já aprovadas nas ADRs
+   0012/0013/0014/0023 permanecem válidas. Sexo desconhecido não é preenchido por
+   diferença; total oficial preenchido permanece disponível mesmo se o sexo
+   estiver incompleto. Mudanças metodológicas continuam nas notas.
+6. A entrada conjunta grava uma origem canônica isolada por execução, em um
+   commit Delta, antes das observações. URI, versão, contrato e contagem de
+   arredondamentos entram no resultado de qualidade. Falha não publica a
+   tentativa; versões anteriores e originais permanecem preservados.
+7. Preservar os seis IDs existentes. Ampliar a seleção para todos os eventos dos
+   snapshots conferidos, com classificações próprias para agente, arma, faixa e
+   abrangência. Feminicídio expõe Sexo com os valores oficiais e a nota existente.
+   Pesquisas institucionais, taxas, novos percentuais e uniões de eventos têm
+   contratos próprios e não são autorizados por esta decisão.
+
+## Validação e limites
+
+Exigir testes de arredondamento, literal e linhagem, lotes, SHA e datas, fórmulas,
+identidade de vítimas completa/incompleta, chave da origem, cruzamentos reais,
+ausência de combinações fabricadas e compatibilidade das projeções anteriores.
+O pipeline roda no worker Docker; candidatas e versões publicadas são distintas.
+Aceite desta ADR não comprova ingestão, Gold, integração, API, exportações ou
+portal da nova versão. Cada etapa conserva sua prova específica.

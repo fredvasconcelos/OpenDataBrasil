@@ -5,6 +5,12 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
+## 17/12/2026 — Detalhamento do Sinesp — em desenvolvimento
+
+- Preparação dos eventos e dos detalhes por agente, arma, faixa etária, abrangência e sexo publicados pelo Sinesp.
+- A leitura conserva os valores originais e registra o arredondamento dos pesos para 13 casas decimais.
+- A expansão ainda depende da transformação e da validação dos dados antes de ficar disponível no portal.
+
 ## 14/12/2026 — Mapa das contas mantém o zoom — publicado na beta
 
 - Clicar num município ou ampliar o mapa das contas públicas não faz mais o mapa voltar ao enquadramento do estado inteiro.
