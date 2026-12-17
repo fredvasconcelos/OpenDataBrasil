@@ -1,6 +1,7 @@
 # ADR-0059 — Sinesp: origem canônica, cruzamentos e pesos com 13 casas
 
-Estado: aceito pelo mantenedor em 17/12/2026. Suporte implementado; piloto de dados pendente.
+Estado: aceito pelo mantenedor em 17/12/2026. Suporte implementado e piloto local validado;
+histórico integral pendente.
 
 ## Contexto
 
@@ -63,3 +64,9 @@ ausência de combinações fabricadas e compatibilidade das projeções anterior
 O pipeline roda no worker Docker; candidatas e versões publicadas são distintas.
 Aceite desta ADR não comprova ingestão, Gold, integração, API, exportações ou
 portal da nova versão. Cada etapa conserva sua prova específica.
+
+Piloto local de 17/12/2026: arquivo de 2023 e snapshot parcial de 2026 (janeiro a
+setembro) conferidos integralmente entre XML original, origem canônica, projeções,
+observações e fatos Gold. Confronto SQL separado do modelador também conferiu as
+regiões derivadas e a preservação dos seis indicadores anteriores. O piloto não
+homologa os outros anos nem representa disponibilização da expansão no portal.
