@@ -223,7 +223,7 @@
     "abbreviatedNote": "Valores abreviados para leitura. Unidade na fonte: {unit}. A API e as exportações trazem o valor integral."
   },
   "grainNotes": {
-    "sum": "Soma dos períodos publicados (valor derivado). Período com parte sem dado fica sem valor.",
+    "sum": "Soma dos valores disponíveis nos períodos publicados (valor derivado). Lacunas são sinalizadas no botão de informação.",
     "mean": "Média dos períodos publicados (valor derivado), como o IBGE faz com os números-índice anuais. Período com parte sem dado fica sem valor.",
     "last": "Valor do último período publicado (por exemplo, o acumulado em 12 meses de dezembro). Período incompleto fica sem valor.",
     "compound": "Composição das variações mensais, (Π(1 + v/100) − 1) × 100: a variação acumulada no período, como o IBGE calcula. Período incompleto fica sem valor."
