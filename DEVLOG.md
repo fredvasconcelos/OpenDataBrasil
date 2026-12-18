@@ -5,6 +5,12 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
+## 18/12/2026 — Revisão completa dos tooltips de sexo no Sinesp — em revisão local
+
+- O mapa mantém o modelo do Censo ao combinar Sexo com Agente, Faixa etária ou Abrangência.
+- Seleções parciais de sexo conservam os valores e percentuais fornecidos pela API, sem completar categorias ausentes.
+- Os detalhes cruzados aparecem em uma tabela no tooltip quando há espaço; em telas estreitas, a tabela do painel mantém a consulta completa.
+
 ## 18/12/2026 — Sexo no Sinesp com o modelo visual do Censo — em revisão local
 
 - O detalhamento por sexo passa a mostrar valores e percentuais sobre o Total publicado, com o modelo de tooltip do Censo Demográfico.

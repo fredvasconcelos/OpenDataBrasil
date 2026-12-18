@@ -2498,3 +2498,8 @@ a.kpi-link:hover { text-decoration: underline; }
   grid-template-rows: auto auto auto auto;
 }
 .dash-grid.is-nominal :is(.area-map, .area-chart, .area-picked, .area-views) { display: none; }
+
+/* Sexo conserva o resumo do Censo e os cruzamentos oficiais em subcolunas. */
+.tt-sex-grid { table-layout: fixed; }
+.tt-sex-grid th, .tt-sex-grid td { white-space: normal; overflow-wrap: anywhere; }
+.tt-sex-grid th:first-child { width: 11rem; }

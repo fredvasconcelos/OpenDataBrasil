@@ -177,8 +177,28 @@ describe("DetailTooltip", () => {
   it("preserva os filhos quando sexo está cruzado com outra dimensão", () => {
     const d = base(node("Total", 100, 100, [node("Masculino", 50, 50, [node("Estadual", 50, 100)]), node("Feminino", 30, 30, [node("Estadual", 30, 100)]), node("Não informado", 20, 20, [node("Estadual", 20, 100)])]));
     wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
-    expect(screen.getByRole("tooltip").querySelector(".tt-sexes")).toBeNull();
-    expect(within(screen.getByRole("tooltip")).getAllByText("Estadual")).toHaveLength(3);
+    expect(screen.getByRole("tooltip").querySelector(".tt-sexes")).toBeTruthy();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Estadual")).toBeTruthy();
+    expect(table.querySelectorAll("tbody td")).toHaveLength(3);
+    expect(table.textContent).toContain("50");
+  });
+
+  it.each([["Masculino"], ["Feminino"], ["Não informado"], ["Feminino", "Não informado"], ["Masculino", "Não informado"]])("mantém o modelo de sexo na seleção parcial %j", (...labels) => {
+    const nodes = labels.map((label) => ({ ...node(label, 10, 10), classification_id: "sexosinesp" }));
+    wrap(<DetailTooltip name="Paraíba" detail={base(node("Total", 100, 100, nodes))} loading={false} x={10} y={10} />);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.querySelectorAll(".tt-sexes > div")).toHaveLength(labels.length);
+    expect(tip.querySelector(".tt-figures")).toBeNull();
+    for (const label of labels) expect(within(tip).getByText(label)).toBeTruthy();
+  });
+
+  it("preserva totais e folhas de três eixos sem completar células ausentes", () => {
+    const nodes = [node("Masculino", 60, 60, [node("Polícia Civil", 50, null, [node("Estadual", 40, null), node("Polícia Federal", 10, null)])]), node("Feminino", 40, 40, [node("Polícia Civil", 40, null, [node("Estadual", 40, null)])])];
+    wrap(<DetailTooltip name="Paraíba" detail={base(node("Total", 100, 100, nodes))} loading={false} x={10} y={10} />);
+    const cells = screen.getByRole("table").querySelectorAll("tbody td");
+    expect(Array.from(cells).map((cell) => cell.textContent)).toEqual(["50", "40", "10", "40", "40", "sem dado"]);
+    expect(screen.getByRole("tooltip").querySelector(".tt-sexes")).toBeTruthy();
   });
 
   it("abre a forma matriz (larga e baixa) quando as categorias têm os mesmos filhos", () => {

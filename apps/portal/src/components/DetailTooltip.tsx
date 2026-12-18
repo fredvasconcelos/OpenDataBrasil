@@ -82,15 +82,17 @@ function sexPair(nodes: readonly DetailNode[]): [DetailNode, DetailNode] | null 
   return m && f ? [m, f] : null;
 }
 
-/** O modelo do Censo também admite a categoria oficial de sexo não informado. */
-function sexBreakdown(nodes: readonly DetailNode[]): { pair: [DetailNode, DetailNode]; unknown: DetailNode | null } | null {
-  const pair = sexPair(nodes);
-  if (pair) return { pair, unknown: null };
-  if (nodes.length !== 3 || nodes.some((n) => (n.children ?? []).length)) return null;
-  const known = nodes.filter((n) => sexOf(n) !== null);
-  const unknown = nodes.find((n) => /^(nao informado|ignorado|sexo nao informado|sexo ignorado)$/.test(normalize(n.label)));
-  const both = sexPair(known);
-  return both && unknown ? { pair: both, unknown } : null;
+/** Reconhece também seleções parciais e sexo com outras dimensões aninhadas. */
+function sexBreakdown(nodes: readonly DetailNode[]): DetailNode[] | null {
+  if (!nodes.length || nodes.length > 3) return null;
+  const known = nodes.some((n) => sexOf(n) !== null);
+  const kind = (n: DetailNode) => sexOf(n) ?? (
+    /^(nao informado|ignorado|sexo nao informado|sexo ignorado)$/.test(normalize(n.label)) &&
+    (known || n.classification_id === "sexosinesp" || n.classification_id === "sexosim") ? "unknown" : null
+  );
+  const kinds = nodes.map(kind);
+  if (kinds.some((k) => k === null) || new Set(kinds).size !== nodes.length) return null;
+  return [...nodes].sort((a, b) => ["m", "f", "unknown"].indexOf(kind(a)!) - ["m", "f", "unknown"].indexOf(kind(b)!));
 }
 
 const childrenOf = (node: DetailNode): DetailNode[] => node.children ?? [];
@@ -406,59 +408,73 @@ function Columns({ nodes }: { nodes: DetailNode[] }) {
   );
 }
 
-function SexOnly({ pair, note, unknown }: { pair: [DetailNode, DetailNode]; note: string; unknown: DetailNode | null }) {
+function SexOnly({ nodes, note }: { nodes: DetailNode[]; note: string }) {
   const fv = useContext(ValueFormat);
-  const [m, f] = pair;
-  const share = menShare(m, f);
-  // Não atribuir a parcela desconhecida às mulheres nem completar ausência por diferença.
-  const complete = [m, f, ...(unknown ? [unknown] : [])].every((n) => n.value !== null && n.share_pct != null);
-  const known = unknown
-    ? complete && Math.abs((m.share_pct ?? 0) + (f.share_pct ?? 0) + (unknown.share_pct ?? 0) - 100) <= 0.05
-    : m.share_pct !== null || f.share_pct !== null;
+  const m = nodes.find((n) => sexOf(n) === "m");
+  const f = nodes.find((n) => sexOf(n) === "f");
+  const unknown = nodes.find((n) => sexOf(n) === null);
+  const pair = m && f ? [m, f] : null;
+  // Seleção parcial não autoriza completar categorias ou percentuais por diferença.
+  const complete = nodes.every((n) => n.value !== null && n.share_pct != null);
+  const binary = !!pair && !unknown;
+  const known = binary ? m!.share_pct !== null || f!.share_pct !== null
+    : complete && Math.abs(nodes.reduce((sum, n) => sum + (n.share_pct ?? 0), 0) - 100) <= 0.05;
+  const share = binary ? menShare(m!, f!) : clamp(m?.share_pct);
   const menFigures = Math.round(share / 10);
-  const knownFigures = unknown ? Math.round((clamp(m.share_pct) + clamp(f.share_pct)) / 10) : 10;
+  const knownFigures = binary ? 10 : Math.round((clamp(m?.share_pct) + clamp(f?.share_pct)) / 10);
+  const cards = pair ? [m!, f!] : nodes;
+  const colorOf = (n: DetailNode) => sexOf(n) === "m" ? MEN : sexOf(n) === "f" ? WOMEN : "var(--odbr-text-muted)";
   return (
     <>
       {known ? (
         <>
-          <div className="tt-figures" role="img" aria-label={`${m.label} ${shareOrValue(m)}, ${f.label} ${shareOrValue(f)}${unknown ? `, ${unknown.label} ${shareOrValue(unknown)}` : ""}`}>
+          <div className="tt-figures" role="img" aria-label={nodes.map((n) => `${n.label} ${shareOrValue(n)}`).join(", ")}>
             {Array.from({ length: 10 }, (_, i) =>
               i < menFigures ? <Figure key={i} sex="m" size={26} color={MEN} /> : i < knownFigures ? <Figure key={i} sex="f" size={26} color={WOMEN} /> : <span key={i} style={{ color: "var(--odbr-text-muted)" }}><FaIcon icon={FA.pessoa} size={26} /></span>,
             )}
           </div>
           <div className="tt-split" aria-hidden="true">
-            <span style={{ width: `${share}%`, background: MEN }} />
-            <span style={{ width: unknown ? `${clamp(f.share_pct)}%` : undefined, background: WOMEN }} />
-            {unknown ? <span style={{ width: `${clamp(unknown.share_pct)}%`, background: "var(--odbr-text-muted)" }} /> : null}
+            {binary ? <><span style={{ width: `${share}%`, background: MEN }} /><span style={{ background: WOMEN }} /></> : nodes.map((n) => <span key={keyOf(n)} style={{ width: `${clamp(n.share_pct)}%`, background: colorOf(n) }} />)}
           </div>
         </>
       ) : null}
       <div className="tt-sexes">
-        <div>
-          <span className="tt-sex-label">
-            <span className="tt-dot" style={{ background: MEN }} aria-hidden="true" />
-            {m.label}
-          </span>
-          <span className="tt-sex-share" style={{ color: MEN }}>
-            {shareOrValue(m)}
-          </span>
-          <span className="tt-sex-value">{fv(m.value, m.status)}</span>
-        </div>
-        <div className="end">
-          <span className="tt-sex-label">
-            {f.label}
-            <span className="tt-dot" style={{ background: WOMEN }} aria-hidden="true" />
-          </span>
-          <span className="tt-sex-share" style={{ color: WOMEN }}>
-            {shareOrValue(f)}
-          </span>
-          <span className="tt-sex-value">{fv(f.value, f.status)}</span>
-        </div>
+        {cards.map((n, i) => <div key={keyOf(n)} className={i === 1 ? "end" : undefined}>
+          <span className="tt-sex-label"><span className="tt-dot" style={{ background: colorOf(n) }} aria-hidden="true" />{n.label}</span>
+          <span className="tt-sex-share" style={{ color: colorOf(n) }}>{shareOrValue(n)}</span>
+          <span className="tt-sex-value">{fv(n.value, n.status)}</span>
+        </div>)}
       </div>
-      {unknown ? <SubList nodes={[unknown]} color="var(--odbr-text-muted)" /> : null}
+      {pair && unknown ? <SubList nodes={[unknown]} color="var(--odbr-text-muted)" /> : null}
       {known ? <p className="tt-caption">{note}</p> : null}
     </>
   );
+}
+
+/** Linhas publicadas do segundo eixo; o terceiro eixo ocupa subcolunas por sexo. */
+function sexCrossColumns(nodes: DetailNode[]): { key: string; label: string }[] {
+  const columns = new Map<string, string>();
+  for (const n of nodes) for (const child of childrenOf(n)) for (const leaf of childrenOf(child)) columns.set(keyOf(leaf), leaf.label);
+  return [...columns].map(([key, label]) => ({ key, label }));
+}
+
+function SexCross({ nodes, totalLabel }: { nodes: DetailNode[]; totalLabel: string }) {
+  const fv = useContext(ValueFormat);
+  const rows = new Map<string, string>();
+  for (const n of nodes) for (const child of childrenOf(n)) rows.set(keyOf(child), child.label);
+  const columns = [{ key: "", label: totalLabel }, ...sexCrossColumns(nodes)];
+  return <table className="tt-grid tt-sex-grid">
+    <thead><tr><th scope="col" />{nodes.map((n) => <th key={keyOf(n)} scope="colgroup" colSpan={columns.length}>{n.label}</th>)}</tr>
+      {columns.length > 1 ? <tr><th scope="col" />{nodes.flatMap((n) => columns.map((col) => <th scope="col" key={`${keyOf(n)}/${col.key}`}>{col.label}</th>))}</tr> : null}
+    </thead>
+    <tbody>{[...rows].map(([key, label]) => <tr key={key}><th scope="row">{label}</th>{nodes.flatMap((n) => {
+      const child = childrenOf(n).find((c) => keyOf(c) === key);
+      return columns.map((col) => {
+        const cell = col.key ? child?.children?.find((c) => keyOf(c) === col.key) : child;
+        return <td key={`${keyOf(n)}/${col.key}`} data-detail-key={[keyOf(n), key, col.key].filter(Boolean).join("/")}>{fv(cell?.value, cell?.status ?? "absent")}{cell?.share_pct != null ? <span className="tt-grid-share">({formatShare(cell.share_pct)})</span> : null}</td>;
+      });
+    })}</tr>)}</tbody>
+  </table>;
 }
 
 export function DetailTooltip({ valueDisplay = null, name, detail, loading, error = false, x, y }: Props) {
@@ -473,7 +489,9 @@ export function DetailTooltip({ valueDisplay = null, name, detail, loading, erro
   const kids = root ? childrenOf(root) : [];
   const onlySex = sexBreakdown(kids);
   const mode = tooltipMode(kids);
-  const wide = mode === "matrix" ? matrixWidth(kids.length, vw) : null;
+  const sexColumns = onlySex?.some((n) => childrenOf(n).length) ? onlySex.length * (1 + sexCrossColumns(onlySex).length) : 0;
+  const wide = sexColumns ? matrixWidth(sexColumns, vw) : !onlySex && mode === "matrix" ? matrixWidth(kids.length, vw) : null;
+  const crossFits = 176 + sexColumns * 62 + 36 <= vw - 2 * EDGE;
   const grouped = mode === "grouped" ? groupedLayout(kids, vw) : null;
   const width = wide
     ? wide.width
@@ -543,7 +561,10 @@ export function DetailTooltip({ valueDisplay = null, name, detail, loading, erro
               </p>
             ) : null}
             {onlySex ? (
-              <SexOnly pair={onlySex.pair} unknown={onlySex.unknown} note={t("figureNote")} />
+              <div className={sexColumns && wide?.side ? "tt-matrix side" : "tt-matrix"}>
+                <div className="tt-matrix"><SexOnly nodes={onlySex} note={t("figureNote")} /></div>
+                {sexColumns ? crossFits ? <SexCross nodes={onlySex} totalLabel={root.label} /> : <p className="tt-caption">{t("crossDetailsTable")}</p> : null}
+              </div>
             ) : mode === "matrix" ? (
               <Matrix nodes={kids} side={wide?.side ?? false} sharesNote={t("relativeNote")} />
             ) : mode === "columns" ? (
