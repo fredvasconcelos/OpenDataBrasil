@@ -615,7 +615,7 @@
       "A2": "Em {periods}, há registros para {observed, number} de {expected, number} territórios do nível {level}, segundo a referência territorial do período.",
       "A3": "{dimension}: neste nível, há categorias somente em: {available}.",
       "A3Territories": "{dimension}: em {periods}, pelo menos uma categoria aparece em {observed, number} dos {expected, number} territórios com Total publicado no recorte.",
-      "A4": "O valor de {periods} é parcial: a soma considera apenas as parcelas disponíveis.",
+      "A4": "Há dados parciais em {periods}. As somas consideram apenas os valores disponíveis.",
       "V1": "{dimension}: a fonte não publica este detalhe por {level}. Há detalhe em: {levels}.",
       "V2": "{dimension}: a fonte não traz este detalhe para o recorte escolhido; a tabela mostra só o Total.",
       "V3Periods": "Não há dados disponíveis em: {periods}. Sigilo não é classificado como ausência.",

@@ -90,6 +90,38 @@ def _territories(cells: Sequence[CoverageCell]) -> dict[tuple[str, str], set[str
     return territories
 
 
+def _partial_detail_periods(cells: Sequence[CoverageCell]) -> set[str]:
+    """Distingue detalhe sem valor de sigilo e de ausência de todo o recorte."""
+    numeric = {(cell.territory, cell.period) for cell in cells if cell.has_value}
+    return {
+        cell.period
+        for cell in cells
+        if not cell.has_value
+        and cell.status in {"not_available", "incomplete_period"}
+        and (cell.territory, cell.period) in numeric
+    }
+
+
+def _window_has_gaps(cells: Sequence[CoverageCell], selection: set[str]) -> bool:
+    """Detecta seleção parcial na tabela que permanece sem acumular.
+
+    O indicador também explica o acumulado do mapa/gráfico; sigilo não é ausência.
+    """
+    if len(selection) <= 1:
+        return False
+    windows: dict[tuple[str, tuple[str, ...]], list[CoverageCell]] = defaultdict(list)
+    for cell in cells:
+        if cell.period in selection:
+            windows[(cell.territory, cell.categories)].append(cell)
+    for window in windows.values():
+        if any(cell.status == "suppressed" for cell in window):
+            continue
+        numeric_periods = {cell.period for cell in window if cell.has_value}
+        if numeric_periods and numeric_periods < selection:
+            return True
+    return False
+
+
 def coverage_alerts(
     *,
     level: str,
@@ -161,6 +193,9 @@ def coverage_alerts(
     if missing_periods or not cells:
         add("V3", periods=sorted(missing_periods))
     partial_periods = {c.period for c in cells if c.status in {"partial_sum", "partial_period"}}
+    partial_periods.update(_partial_detail_periods(cells))
+    if _window_has_gaps(cells, set(selected_periods)):
+        partial_periods.update(selected_periods)
     if partial_periods:
         add("A4", periods=sorted(partial_periods))
     territories = _territories(cells)

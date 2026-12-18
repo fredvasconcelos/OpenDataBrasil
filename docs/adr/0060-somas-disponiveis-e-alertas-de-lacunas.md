@@ -31,6 +31,11 @@ incluindo as temporais. Valores com lacunas não recebem apresentação de soma
 completa. Percentuais continuam com a base contratada e valores disponíveis;
 Não informado é categoria explícita, nunca resto calculado de Total positivo.
 
+A tabela preserva os períodos separados mesmo quando Acumular está ativo no
+mapa/gráfico. Seu indicador de informação também sinaliza a seleção com valores
+e lacunas, incluindo observações não disponíveis e períodos sem linha. Sigilo
+continua distinto de ausência; a tabela não é convertida em acumulado.
+
 ## Validação exigida
 
 Testar meses com e sem valor, soma de zeros válidos, nenhuma parcela numérica,
