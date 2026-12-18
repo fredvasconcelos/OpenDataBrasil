@@ -78,3 +78,11 @@ preservam suas células. O caso de ES/2015 em roubo de veículo ganhou regressã
 uma UF somente com séries federais não aplicáveis conserva o detalhe sem criar
 um Total. Esta é a exclusão já prevista na decisão 8. Os fragmentos históricos
 ainda precisam de composição e validação de consumo antes da disponibilização.
+
+Composição local de 18/12/2026: os fragmentos foram reunidos e integrados em uma
+candidata isolada, com 31 indicadores Sinesp. As coordenadas, os valores e os
+estados dos seis indicadores anteriores foram confrontados integralmente. As
+demais fontes conservaram suas versões e células; famílias, universos e séries
+também foram preservados. O manifesto passou pela validação das versões Delta
+e pelo comando de conferência do release. A candidata permanece validada, sem
+ativação; API, exportações e navegador ainda dependem da validação de consumo.

@@ -5,6 +5,12 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
+## 18/12/2026 — Sinesp integrado ao acervo — em teste local
+
+- Os 31 eventos do histórico local foram reunidos em uma candidata com as demais fontes do acervo.
+- Os valores anteriores e os metadados das outras fontes foram preservados, com conferência integral da composição.
+- A candidata passou pela validação do release. API, exportações e disponibilização no portal aguardam a próxima etapa de testes.
+
 ## 18/12/2026 — Histórico do Sinesp — conferido em teste local
 
 - Conferidos os 12 arquivos locais de 2015 a 2026, com os 31 eventos e os detalhes publicados pela fonte.
