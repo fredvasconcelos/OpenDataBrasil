@@ -5,6 +5,12 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
+## 18/12/2026 — Consumo do Sinesp conferido — em teste local
+
+- Os 31 eventos foram conferidos na API e no navegador, com os detalhes publicados por sexo, agente, arma, faixa etária e abrangência.
+- JSON, CSV, Parquet e Excel preservam valores exatos, estados, códigos e origem nos recortes testados; a precisão de 13 casas foi conferida.
+- As regressões das outras fontes passaram. A revisão permanece isolada; o aceite final e a abertura dos arquivos no Office continuam separados.
+
 ## 18/12/2026 — Sinesp integrado ao acervo — em teste local
 
 - Os 31 eventos do histórico local foram reunidos em uma candidata com as demais fontes do acervo.

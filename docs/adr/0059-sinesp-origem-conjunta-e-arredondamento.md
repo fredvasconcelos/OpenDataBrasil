@@ -86,3 +86,12 @@ demais fontes conservaram suas versões e células; famílias, universos e séri
 também foram preservados. O manifesto passou pela validação das versões Delta
 e pelo comando de conferência do release. A candidata permanece validada, sem
 ativação; API, exportações e navegador ainda dependem da validação de consumo.
+
+Consumo local de 18/12/2026: 31 eventos conferidos em 115 recortes, com 460 arquivos
+JSON/CSV/Parquet/XLSX e 147.229 linhas por formato comparadas com a Gold. A releitura
+conferiu valores exatos, estados, códigos, unidades, origem e release, incluindo
+valores com 13 casas decimais. Mapas e séries preservaram as células consultadas;
+períodos e cruzamentos não publicados foram recusados, assim como exportações
+acima do limite. Navegador, famílias, universos, dicionários nominais e séries
+mensais de regressão também foram conferidos. É uma matriz de consumo delimitada,
+sem ativação ou publicação na beta e sem abertura/renderização no Office.
