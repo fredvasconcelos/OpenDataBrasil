@@ -254,7 +254,8 @@ def covers(node: str, code: str) -> bool:
 TIME_AGGREGATION_NOTES = {
     "sum": (
         "Método: trimestre, semestre e ano são a soma dos períodos publicados (valor "
-        "derivado, ADR-0017). Período com alguma parte sem valor fica sem valor."
+        "derivado, ADR-0060). Lacunas permanecem na origem; a soma dos valores "
+        "disponíveis é identificada como parcial e acompanhada de alerta."
     ),
     "mean": (
         "Método: trimestre, semestre e ano são a média dos períodos publicados (valor "
