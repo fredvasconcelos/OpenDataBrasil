@@ -2,6 +2,8 @@
 
 import { AgroIcon } from "@/components/agroIcons";
 import { categoryIcon } from "@/components/agroIconMap";
+import { FaIcon } from "@/components/FaIcon";
+import { FA } from "@/lib/faIcons";
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef } from "react";
 
@@ -78,6 +80,17 @@ function sexPair(nodes: readonly DetailNode[]): [DetailNode, DetailNode] | null 
   const m = nodes.find((n) => sexOf(n) === "m");
   const f = nodes.find((n) => sexOf(n) === "f");
   return m && f ? [m, f] : null;
+}
+
+/** O modelo do Censo também admite a categoria oficial de sexo não informado. */
+function sexBreakdown(nodes: readonly DetailNode[]): { pair: [DetailNode, DetailNode]; unknown: DetailNode | null } | null {
+  const pair = sexPair(nodes);
+  if (pair) return { pair, unknown: null };
+  if (nodes.length !== 3 || nodes.some((n) => (n.children ?? []).length)) return null;
+  const known = nodes.filter((n) => sexOf(n) !== null);
+  const unknown = nodes.find((n) => /^(nao informado|ignorado|sexo nao informado|sexo ignorado)$/.test(normalize(n.label)));
+  const both = sexPair(known);
+  return both && unknown ? { pair: both, unknown } : null;
 }
 
 const childrenOf = (node: DetailNode): DetailNode[] => node.children ?? [];
@@ -393,24 +406,30 @@ function Columns({ nodes }: { nodes: DetailNode[] }) {
   );
 }
 
-function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string }) {
+function SexOnly({ pair, note, unknown }: { pair: [DetailNode, DetailNode]; note: string; unknown: DetailNode | null }) {
   const fv = useContext(ValueFormat);
   const [m, f] = pair;
   const share = menShare(m, f);
-  const known = m.share_pct !== null || f.share_pct !== null;
+  // Não atribuir a parcela desconhecida às mulheres nem completar ausência por diferença.
+  const complete = [m, f, ...(unknown ? [unknown] : [])].every((n) => n.value !== null && n.share_pct != null);
+  const known = unknown
+    ? complete && Math.abs((m.share_pct ?? 0) + (f.share_pct ?? 0) + (unknown.share_pct ?? 0) - 100) <= 0.05
+    : m.share_pct !== null || f.share_pct !== null;
   const menFigures = Math.round(share / 10);
+  const knownFigures = unknown ? Math.round((clamp(m.share_pct) + clamp(f.share_pct)) / 10) : 10;
   return (
     <>
       {known ? (
         <>
-          <div className="tt-figures" role="img" aria-label={`${m.label} ${shareOrValue(m)}, ${f.label} ${shareOrValue(f)}`}>
+          <div className="tt-figures" role="img" aria-label={`${m.label} ${shareOrValue(m)}, ${f.label} ${shareOrValue(f)}${unknown ? `, ${unknown.label} ${shareOrValue(unknown)}` : ""}`}>
             {Array.from({ length: 10 }, (_, i) =>
-              i < menFigures ? <Figure key={i} sex="m" size={26} color={MEN} /> : <Figure key={i} sex="f" size={26} color={WOMEN} />,
+              i < menFigures ? <Figure key={i} sex="m" size={26} color={MEN} /> : i < knownFigures ? <Figure key={i} sex="f" size={26} color={WOMEN} /> : <span key={i} style={{ color: "var(--odbr-text-muted)" }}><FaIcon icon={FA.pessoa} size={26} /></span>,
             )}
           </div>
           <div className="tt-split" aria-hidden="true">
             <span style={{ width: `${share}%`, background: MEN }} />
-            <span style={{ background: WOMEN }} />
+            <span style={{ width: unknown ? `${clamp(f.share_pct)}%` : undefined, background: WOMEN }} />
+            {unknown ? <span style={{ width: `${clamp(unknown.share_pct)}%`, background: "var(--odbr-text-muted)" }} /> : null}
           </div>
         </>
       ) : null}
@@ -436,6 +455,7 @@ function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string 
           <span className="tt-sex-value">{fv(f.value, f.status)}</span>
         </div>
       </div>
+      {unknown ? <SubList nodes={[unknown]} color="var(--odbr-text-muted)" /> : null}
       {known ? <p className="tt-caption">{note}</p> : null}
     </>
   );
@@ -451,7 +471,7 @@ export function DetailTooltip({ valueDisplay = null, name, detail, loading, erro
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const root = detail?.root ?? null;
   const kids = root ? childrenOf(root) : [];
-  const onlySex = sexPair(kids);
+  const onlySex = sexBreakdown(kids);
   const mode = tooltipMode(kids);
   const wide = mode === "matrix" ? matrixWidth(kids.length, vw) : null;
   const grouped = mode === "grouped" ? groupedLayout(kids, vw) : null;
@@ -523,7 +543,7 @@ export function DetailTooltip({ valueDisplay = null, name, detail, loading, erro
               </p>
             ) : null}
             {onlySex ? (
-              <SexOnly pair={onlySex} note={t("figureNote")} />
+              <SexOnly pair={onlySex.pair} unknown={onlySex.unknown} note={t("figureNote")} />
             ) : mode === "matrix" ? (
               <Matrix nodes={kids} side={wide?.side ?? false} sharesNote={t("relativeNote")} />
             ) : mode === "columns" ? (

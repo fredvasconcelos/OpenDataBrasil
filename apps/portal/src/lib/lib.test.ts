@@ -7,9 +7,30 @@ import { rewindForD3 } from "./geo";
 import { MISSING_COLOR, ZERO_COLOR, nextNice, niceCuts, quantileScale, snapNice } from "./scale";
 import { indexTitle, unitShort } from "./format";
 import { navFixture } from "./fixtures";
-import { allKpis, canAccumulate, canCross, grainPeriods, periodQuery, readState, writeState } from "./state";
+import { allKpis, canAccumulate, canCross, detailDimensions, grainPeriods, periodQuery, readState, writeState } from "./state";
 import { fitView, levelOf, nextLevel, previousLevel, validFocus, zoomDecision, zoomLadder } from "./zoom";
 import type { GeoCollection, Kpi, Navigation } from "./types";
+
+it("oculta abrangência única e normaliza links antigos sem apagar a dimensão da ficha", () => {
+  const original = allKpis<Kpi>(navFixture)[0]!;
+  const scope = {
+    ...original.dimensions[0]!,
+    classification_id: "abrangsinesp",
+    label: "Abrangência",
+    categories: [{ category_key: "abrangsinesp:estadual", category_id: "estadual", name: "Estadual", full_name: "Estadual", depth: 0 }],
+    explorable_categories: [],
+  };
+  const kpi = { ...original, dimensions: [scope] } as Kpi;
+  const nav = { ...navFixture, dimension_order: [...navFixture.dimension_order, "abrangsinesp"] };
+  const params = new URLSearchParams({ kpi: kpi.kpi_id, dim: "abrangsinesp", cat: "abrangsinesp:estadual" });
+  expect(detailDimensions(kpi)).toEqual([]);
+  expect(readState(params, nav, kpi).dimensions).toEqual([]);
+  expect(readState(params, nav, kpi).categories).toEqual([]);
+  expect(kpi.dimensions).toHaveLength(1);
+  const mixed = { ...kpi, dimensions: [{ ...scope, categories: [...scope.categories, { category_key: "abrangsinesp:policia-federal", category_id: "policia-federal", name: "Polícia Federal", full_name: "Polícia Federal", depth: 0 }] }] } as Kpi;
+  expect(detailDimensions(mixed)).toHaveLength(1);
+  expect(readState(params, nav, mixed).dimensions).toEqual(["abrangsinesp"]);
+});
 
 describe("format", () => {
   it("formata em pt-BR e nunca transforma ausência em zero", () => {

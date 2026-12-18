@@ -8,7 +8,7 @@ import { formatPeriod } from "@/lib/format";
 import { flatten, flattenPlanned, highlight, matchKpi, matchPlanned, snippet, sourceTable } from "@/lib/catalog";
 import type { Geography, Kpi, KpiIndex, Navigation, PortalIndex } from "@/lib/types";
 import { PeriodFilter } from "@/components/PeriodFilter";
-import { dimensionCategories, canAccumulate, canIsolate, canCross, familyCrosses, grainPeriods, timeGrains, yearsOf } from "@/lib/state";
+import { detailDimensions, dimensionCategories, canAccumulate, canIsolate, canCross, familyCrosses, grainPeriods, timeGrains, yearsOf } from "@/lib/state";
 
 interface Props {
   nav: Navigation | PortalIndex;
@@ -134,6 +134,9 @@ export function Sidebar({
       : selection[0]
         ? formatPeriod(selection[0])
         : "—";
+  const availableDimensions = detailDimensions(kpi);
+  const availableIds = new Set(availableDimensions.map((d) => d.classification_id));
+  const crossedGroups = (kpi?.crossed ?? []).map((g) => g.filter((c) => availableIds.has(c))).filter((g) => g.length > 1);
   return (
     <aside className="sidebar" ref={aside}>
       <div className="sb-current">
@@ -298,15 +301,15 @@ export function Sidebar({
               {kpi.universes.note ? <p className="hint">{t("dashboard.universeNote")}</p> : null}
             </fieldset>
           ) : null}
-          {kpi.dimensions.length ? (
+          {availableDimensions.length ? (
             <fieldset>
               <legend>{t("dashboard.dimensions")}</legend>
-              {kpi.exclusive_dimensions ? (
+              {kpi.exclusive_dimensions && availableDimensions.length > 1 ? (
                 <p className="hint">
                   {kpi.crossed_levels?.length
                     ? kpi.crossed_levels.includes(level)
                       ? t("dashboard.dimensionsCrossed", {
-                          groups: (kpi.crossed ?? [])
+                          groups: crossedGroups
                             .map((g) =>
                               g.map((c) => kpi.dimensions.find((d) => d.classification_id === c)?.label ?? c).join(" × "),
                             )
@@ -319,7 +322,7 @@ export function Sidebar({
               {kpi.family ? (
                 <p className="hint">{t("dashboard.dimensionsFamily", { count: kpi.family.members.length })}</p>
               ) : null}
-              {kpi.dimensions.map((d) => (
+              {availableDimensions.map((d) => (
                 <DimensionFilter
                   key={d.classification_id}
                   dimension={d}

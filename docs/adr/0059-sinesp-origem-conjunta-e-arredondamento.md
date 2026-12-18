@@ -58,6 +58,17 @@ publicação externa ou mudança de escala geral do lakehouse.
 
 ## Validação e limites
 
+Ampliação aprovada pelo mantenedor em 18/12/2026, após os apontamentos da revisão:
+o percentual por Sexo usa o Total publicado do mesmo recorte nos 13 eventos antes
+sem percentual, com o método já utilizado no homicídio (`published_total`). Esta
+é a exceção expressa à decisão 7 para esse eixo; os outros eixos e taxas continuam
+com seus contratos anteriores. Ausências não são estimadas e denominador ausente
+ou zero não produz percentual. O tooltip segue o modelo de Sexo do Censo, com
+valores e percentuais recebidos da API, mantendo a categoria Não informado.
+O controle de Abrangência com uma categoria fica oculto no portal, preservando a
+dimensão na Gold, na API e nas exportações. Links antigos são normalizados no
+estado visual, sem apagar ou mudar os dados de origem.
+
 Exigir testes de arredondamento, literal e linhagem, lotes, SHA e datas, fórmulas,
 identidade de vítimas completa/incompleta, chave da origem, cruzamentos reais,
 ausência de combinações fabricadas e compatibilidade das projeções anteriores.

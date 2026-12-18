@@ -150,6 +150,37 @@ describe("DetailTooltip", () => {
     expect(tip.textContent).toContain("Cada figura");
   });
 
+  it("reutiliza o modelo do Censo sem redistribuir o sexo não informado", () => {
+    const d = base(node("Total", 100, 100, [node("Masculino", 50, 50), node("Feminino", 30, 30), node("Não informado", 20, 20)]));
+    wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.querySelector(".tt-sexes")).toBeTruthy();
+    expect(tip.querySelectorAll(".tt-figures svg")).toHaveLength(10);
+    expect(tip.querySelectorAll('.tt-figures [data-fa="user"]')).toHaveLength(2);
+    expect(within(tip).getByRole("img").getAttribute("aria-label")).toBe("Masculino 50,0%, Feminino 30,0%, Não informado 20,0%");
+    expect(tip.querySelectorAll(".tt-split span")[1]?.getAttribute("style")).toContain("width: 30%");
+    expect(tip.querySelector(".tt-sub")?.textContent).toContain("Não informado");
+    expect(tip.querySelector(".tt-sub")?.textContent).toContain("20,0%");
+  });
+
+  it("mantém o sexo ausente sem inventar pictograma ou percentual", () => {
+    const d = base(node("Total", 100, 100, [node("Masculino", 60, 60), node("Feminino", 40, 40), node("Não informado", null, null, [], "not_available")]));
+    wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.querySelector(".tt-sexes")).toBeTruthy();
+    expect(tip.querySelector(".tt-figures")).toBeNull();
+    expect(tip.querySelector(".tt-split")).toBeNull();
+    expect(tip.querySelector(".tt-sub")?.textContent).toContain("Não informado");
+    expect(tip.querySelector(".tt-sub")?.textContent).not.toContain("0,0%");
+  });
+
+  it("preserva os filhos quando sexo está cruzado com outra dimensão", () => {
+    const d = base(node("Total", 100, 100, [node("Masculino", 50, 50, [node("Estadual", 50, 100)]), node("Feminino", 30, 30, [node("Estadual", 30, 100)]), node("Não informado", 20, 20, [node("Estadual", 20, 100)])]));
+    wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
+    expect(screen.getByRole("tooltip").querySelector(".tt-sexes")).toBeNull();
+    expect(within(screen.getByRole("tooltip")).getAllByText("Estadual")).toHaveLength(3);
+  });
+
   it("abre a forma matriz (larga e baixa) quando as categorias têm os mesmos filhos", () => {
     const groups = ["2.1.1 Alimentação", "2.1.2 Habitação", "2.1.3 Vestuário", "2.1.4 Transporte"];
     const cls = (label: string, value: number) =>

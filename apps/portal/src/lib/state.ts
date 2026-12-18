@@ -149,6 +149,13 @@ export function dimensionCategories(d: Dimension): Dimension["categories"] {
   return result;
 }
 
+/** Abrangência Sinesp com uma categoria conserva a ficha, sem repetir o Total no painel. */
+export function detailDimensions(kpi: Pick<Kpi, "dimensions"> | null): Dimension[] {
+  return (kpi?.dimensions ?? []).filter((d) =>
+    d.classification_id !== "abrangsinesp" || dimensionCategories(d).length !== 1,
+  );
+}
+
 /** Família de tabelas irmãs (ADR-0046, D6.2): alguma tabela publica juntas essas opções? */
 export function familyCrosses(kpi: Pick<Kpi, "family"> | null, dims: readonly string[]): boolean {
   const members = kpi?.family?.members;
@@ -220,7 +227,7 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
   const levels = kpi?.map_levels.length ? kpi.map_levels : (kpi?.levels ?? []);
   const level = params.get("nivel");
   const chosen = level && kpi?.levels.includes(level) ? level : defaultLevel(levels);
-  const exposed = new Set(kpi?.dimensions.map((d) => d.classification_id) ?? []);
+  const exposed = new Set(detailDimensions(kpi).map((d) => d.classification_id));
   const dims = (params.get("dim") ?? "").split(",").filter((d) => exposed.has(d));
   const asked_periods = (params.get("periodo") ?? "").split(",").filter(Boolean);
   const requested = params.get("grao");

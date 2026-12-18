@@ -1,5 +1,5 @@
 # Sinesp: todos os eventos e cruzamentos publicados; ADR-0059.
-config_version = "1.1.0"
+config_version = "1.2.0"
 scope = "demografia"
 
 [[themes]]
@@ -16,7 +16,7 @@ label = "Vítimas de feminicídio (registros policiais)"
 indicator = "sinesp_feminicidio"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -42,7 +42,7 @@ label = "Lesão corporal seguida de morte"
 indicator = "sinesp_lesao_seguida_morte"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -64,7 +64,7 @@ label = "Morte no trânsito ou em decorrência dele (exceto homicídio doloso)"
 indicator = "sinesp_morte_transito_decorrencia"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -77,7 +77,7 @@ label = "Mortes a esclarecer (sem indício de crime)"
 indicator = "sinesp_mortes_esclarecer"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -90,7 +90,7 @@ label = "Mortes no trânsito"
 indicator = "sinesp_mortes_transito"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["policia-federal", "policia-rodoviaria-federal"] },
 ]
 exclusive_dimensions = true
@@ -116,7 +116,7 @@ label = "Suicídio"
 indicator = "sinesp_suicidio"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -129,7 +129,7 @@ label = "Tentativa de feminicídio"
 indicator = "sinesp_tentativa_feminicidio"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -142,7 +142,7 @@ label = "Tentativa de homicídio"
 indicator = "sinesp_tentativa_homicidio"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -235,7 +235,7 @@ label = "Estupro de vulnerável"
 indicator = "sinesp_estupro_vulneravel"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
 exclusive_dimensions = true
@@ -257,7 +257,7 @@ label = "Morte de Agente do Estado"
 indicator = "sinesp_morte_agente"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "agentesinesp", partition = "categorias", label = "Agente", share_basis = "none", category_ids = ["agente-de-transito", "bombeiro-militar", "guarda-municipal", "pf", "prf", "policia-civil", "policia-militar", "policia-penal", "profissionais-de-pericia"] },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal", "policia-rodoviaria-federal"] },
 ]
@@ -284,7 +284,7 @@ label = "Pessoa Desaparecida"
 indicator = "sinesp_pessoas_desaparecidas"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "idadesinesp", partition = "categorias", label = "Faixa etária", share_basis = "none", category_ids = ["idade-nao-informada", "maior-de-idade", "menor-de-idade"] },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
@@ -298,7 +298,7 @@ label = "Pessoa Localizada"
 indicator = "sinesp_pessoas_localizadas"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "idadesinesp", partition = "categorias", label = "Faixa etária", share_basis = "none", category_ids = ["idade-nao-informada", "maior-de-idade", "menor-de-idade"] },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual"] },
 ]
@@ -348,7 +348,7 @@ label = "Suicídio de Agente do Estado"
 indicator = "sinesp_suicidio_agente"
 require_published_selection = true
 dimensions = [
-  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "none" },
+  { classification = "sexosinesp", partition = "sexo", label = "Sexo", share_basis = "published_total" },
   { classification = "agentesinesp", partition = "categorias", label = "Agente", share_basis = "none", category_ids = ["agente-de-transito", "bombeiro-militar", "guarda-municipal", "pf", "prf", "policia-civil", "policia-militar", "policia-penal", "profissionais-de-pericia"] },
   { classification = "abrangsinesp", partition = "categorias", label = "Abrangência", share_basis = "none", category_ids = ["estadual", "policia-federal", "policia-rodoviaria-federal"] },
 ]

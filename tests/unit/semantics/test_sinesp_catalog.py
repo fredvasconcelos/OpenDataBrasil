@@ -9,10 +9,26 @@ from odb_ingestion import load_sources
 from odb_modeling.contracts import fact_contract
 from odb_processing.sinesp import slug
 from odb_semantics import load_scope
-from odb_semantics.portal import load_portal
+from odb_semantics.portal import dimension_share_basis, load_portal
 from tests.unit.processing.test_sinesp import EVENTS
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_percentual_por_sexo_usa_total_publicado_sem_ampliar_os_demais_eixos() -> None:
+    """Aceite de 18/12 estende o método existente aos eventos com vítimas e Sexo."""
+    portal = load_portal(ROOT / "configs/portal", "demografia")
+    checked = 0
+    for kpi in portal.kpis():
+        if not kpi.id.startswith("sinesp_"):
+            continue
+        for dim in kpi.dimensions:
+            if dim.classification == "sexosinesp":
+                assert dimension_share_basis("Vítimas", "additive", dim) == "published_total"
+                checked += 1
+            else:
+                assert dim.share_basis == "none"
+    assert checked == 17
 
 
 def test_catalogo_cobre_31_eventos_e_dimensoes_compativeis_com_os_fatos() -> None:

@@ -5,6 +5,12 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
+## 18/12/2026 — Sexo no Sinesp com o modelo visual do Censo — em revisão local
+
+- O detalhamento por sexo passa a mostrar valores e percentuais sobre o Total publicado, com o modelo de tooltip do Censo Demográfico.
+- A categoria Não informado continua explícita, sem redistribuição entre os sexos ou preenchimento de ausências.
+- O controle de Abrangência aparece quando há mais de uma categoria; os dados completos permanecem disponíveis na API e nas exportações.
+
 ## 18/12/2026 — Consumo do Sinesp conferido — em teste local
 
 - Os 31 eventos foram conferidos na API e no navegador, com os detalhes publicados por sexo, agente, arma, faixa etária e abrangência.
