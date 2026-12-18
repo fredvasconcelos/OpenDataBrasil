@@ -185,16 +185,22 @@ def accumulate(
     """Acumulado de um território e combinação de categorias em vários períodos.
 
     ``sum`` soma; ``compound`` compõe variações % ((prod(1 + v/100) - 1) * 100). Um período
-    sem valor deixa o acumulado sem valor (``incomplete_period``): não se completam
-    lacunas. Um período em andamento marca o resultado como ``partial_period``; outro
+    sem valor permanece ausente na origem; somas usam os valores disponíveis e
+    recebem ``partial_sum`` quando há lacunas. Sem nenhuma parcela, não há soma.
+    Um período em andamento marca o resultado como ``partial_period``; outro
     status (estimativa, provisório) passa adiante.
     """
     if rule not in ACCUMULABLE:
         msg = f"a regra {rule!r} não admite acumular períodos"
         raise PeriodError(msg)
-    if not items or any(v is None for v, _ in items):
+    missing = any(v is None for v, _ in items)
+    # Correção do mantenedor em 18/12/2026: uma lacuna não apaga as parcelas
+    # disponíveis de um fluxo. Composição de taxas e sigilo conservam o bloqueio.
+    if not items or (missing and (rule != "sum" or any(s == "suppressed" for _, s in items))):
         return None, "incomplete_period"
     values = [v for v, _ in items if v is not None]
+    if not values:
+        return None, "incomplete_period"
     if rule == "sum":
         total = sum(values, Decimal(0))
     else:
@@ -206,7 +212,7 @@ def accumulate(
     other = next((s for s in statuses if s not in _OK), None)
     status = (
         "partial_sum"
-        if "partial_sum" in statuses
+        if missing or "partial_sum" in statuses
         else other or ("partial_period" if "partial_period" in statuses else "valid")
     )
     return total, status

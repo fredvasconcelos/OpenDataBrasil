@@ -1,5 +1,12 @@
 # ADR-0059 — Sinesp: origem canônica, cruzamentos e pesos com 13 casas
 
+> Correção decidida pelo mantenedor em18/12/2026: a
+> [ADR-0060](0060-somas-disponiveis-e-alertas-de-lacunas.md) substitui a propagação
+> de lacunas em somas temporais e corrige a contribuição de linhas Sinesp com
+> Total zero e sexo vazio. Os trechos abaixo conservam a decisão anterior onde
+> houver divergência; aplicar a ADR-0060 nesse escopo.
+
+
 Estado: aceito pelo mantenedor em 17/12/2026. Suporte implementado e histórico dos
 12 snapshots locais validado em 18/12/2026; integração ao serviço pendente.
 

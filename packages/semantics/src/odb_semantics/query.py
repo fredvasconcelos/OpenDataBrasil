@@ -19,8 +19,9 @@ Regras aplicadas:
    e traz os alertas do indicador.
 6. ``grain`` (trimestre, semestre ou ano a partir dos meses, ADR-0013) só vale para
    fluxos (``time_aggregation = "sum"``). O período maior é a soma das partes e só
-   tem valor quando todas as partes têm valor; senão fica ``incomplete_period``,
-   sem valor. Também é derivado, e não se combina com ``sum_to``.
+   soma os valores disponíveis e sinaliza ``partial_sum`` quando há lacunas
+   (correção do mantenedor em 18/12/2026, ADR-0060). Também é derivado,
+   e não se combina com ``sum_to``.
 """
 
 from __future__ import annotations
@@ -217,9 +218,14 @@ def _check_time(query: IndicatorQuery, selected: Sequence[IndicatorMeta]) -> str
         msg = f"indicadores com agregações no tempo diferentes na mesma consulta: {listed}"
         raise SemanticError(msg)
     how = TIME_AGGREGATION_LABELS.get(next(iter(rules), None) or "sum", "somados")
+    gap_note = (
+        "Lacunas preservadas: soma dos valores disponíveis, identificada como parcial."
+        if next(iter(rules), None) in (None, "sum")
+        else "Período incompleto fica sem valor."
+    )
     return (
-        f"valores por {label} {how} a partir dos períodos publicados: resultado "
-        "derivado. Período incompleto fica sem valor."
+        f"valores por {label} {how} a partir dos períodos publicados: "
+        f"resultado derivado. {gap_note}"
     )
 
 
@@ -342,16 +348,20 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
         complete = "count(o.value) = any_value(p.parts)"
         rule = time_aggregation(query, meta)
         value, status = TIME_AGGREGATION_SQL[rule], TIME_AGGREGATION_STATUS[rule]
+        available = "count(o.value) > 0 AND NOT bool_or(o.value_status = 'suppressed')"
+        partial_value = f"WHEN {available} THEN {value} " if rule == "sum" else ""
+        partial_status = f"WHEN {available} THEN 'partial_sum' " if rule == "sum" else ""
         sql = (
             "SELECT o.indicator_id, o.geography_key, g.name AS territory_name, o.level_id, "
             "p.ancestor_period AS period, o.breakdown_key, b.label AS breakdown_label, "
             f"CASE WHEN {complete} THEN {value} "
-            f"WHEN p.ancestor_period = $partial THEN {value} END AS value, "
+            f"WHEN p.ancestor_period = $partial THEN {value} "
+            f"{partial_value}END AS value, "
             f"CASE WHEN ({complete} OR p.ancestor_period = $partial) "
             "AND bool_or(o.value_status = 'partial_sum') THEN 'partial_sum' "
             f"WHEN {complete} THEN '{status}' "
             "WHEN p.ancestor_period = $partial THEN 'partial_period' "
-            "ELSE 'incomplete_period' END "
+            f"{partial_status}ELSE 'incomplete_period' END "
             "AS value_status, any_value(o.unit) AS unit, count(o.value) AS parts_with_value, "
             "any_value(p.parts) AS parts_expected, "
             "min(o.source_table_id) AS source_table_id FROM {{obs}} AS o "

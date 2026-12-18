@@ -178,3 +178,10 @@ def test_descritor_so_aceita_universo_generico_com_intervalo_explicito(tmp_path:
         json.dumps({"VisoesTerritoriais": conflicting}), encoding="utf-8"
     )
     assert historical_expected(tmp_path, "1595", "municipio", "2008") is None
+
+
+@pytest.mark.parametrize("status", ["partial_sum", "partial_period"])
+def test_soma_parcial_aciona_indicador_de_alerta(status: str) -> None:
+    alerts = classify(cells=[cell(status=status)])
+    assert [(a.code, a.severity) for a in alerts] == [("A4", "warning")]
+    assert alerts[0].params.periods == ["2008"]

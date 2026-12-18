@@ -160,8 +160,9 @@ def coverage_alerts(
     missing_periods = set(selected_periods or level_periods) - present_periods
     if missing_periods or not cells:
         add("V3", periods=sorted(missing_periods))
-    if any(c.status == "partial_sum" for c in cells):
-        add("A4", periods=sorted({c.period for c in cells if c.status == "partial_sum"}))
+    partial_periods = {c.period for c in cells if c.status in {"partial_sum", "partial_period"}}
+    if partial_periods:
+        add("A4", periods=sorted(partial_periods))
     territories = _territories(cells)
     for (table, period), present in sorted(territories.items()):
         reference = expected.get((table, period))

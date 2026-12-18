@@ -282,6 +282,22 @@ def sinesp_observations(
     )
     base = frame.with_columns(value.alias("v"), *[pl.col(c).cast(VALUE_DTYPE) for c, _ in SEX])
     base = _apply_coverage(base, unavailable, report)
+    # Correção do mantenedor em 18/12/2026: linha de contagem zero não pode
+    # invalidar o sexo das demais vítimas. A canônica conserva o vazio original.
+    zero_victims = (
+        (pl.col("measure") == "vitima")
+        & (pl.col("v") == 0)
+        & pl.all_horizontal([pl.col(c).is_null() | (pl.col(c) == 0) for c, _ in SEX])
+    )
+    base = base.with_columns(
+        *[
+            pl.when(zero_victims & pl.col(c).is_null())
+            .then(pl.lit(0, dtype=VALUE_DTYPE))
+            .otherwise(pl.col(c))
+            .alias(c)
+            for c, _ in SEX
+        ]
+    )
     # Série federal sempre vazia na UF e no evento (ex.: PF em roubo de veículo): a
     # polícia federal não informa o evento ali. Sai da soma; a estadual vazia não sai
     # (dado indisponível deixa o total ausente).

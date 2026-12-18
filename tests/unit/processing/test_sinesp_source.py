@@ -352,3 +352,34 @@ def test_uf_so_com_federal_vazio_conserva_detalhe_sem_criar_total() -> None:
         & (pl.col("classification_key") == "Abrangência=T")
     )
     assert total["value"].to_list() == [Decimal(10)]
+
+
+def test_linha_sem_vitimas_nao_invalida_sexo_de_outras_linhas(tmp_path: Path) -> None:
+    path = tmp_path / "zero.xlsx"
+    lineage = _workbook(
+        path,
+        [
+            _victim(),
+            {
+                k: v
+                for k, v in _victim(municipio="NÃO INFORMADO", total_vitima="0").items()
+                if k not in {"feminino", "masculino", "nao_informado"}
+            },
+        ],
+    )
+    source = pl.concat(source_batches(path, year="2023", lineage=lineage))
+    assert source["masculino"].null_count() == 1
+    raw = source.select([pl.col(c).cast(dtype) for c, dtype in COLUMNS.items()])
+    out, _ = sinesp_observations(
+        raw,
+        year="2023",
+        uf_codes={"AC": "12"},
+        municipalities={("AC", "RIO BRANCO"): "1200401"},
+        table_id="SINESP-VDE-2023",
+        lineage=lineage,
+        joint=True,
+    )
+    uf = out.filter(pl.col("territorial_level") == "3")
+    male = uf.filter(pl.col("classification_key") == "Abrangência=T;Agente=T;Sexo=masculino")
+    assert male["value"][0] == 2
+    assert source["masculino"].null_count() == 1
