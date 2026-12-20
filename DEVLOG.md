@@ -5,11 +5,11 @@ Cada entrada destaca o que muda para quem consulta os dados. A situação indica
 vale para a data do registro: **Em teste** ainda não significa disponível na beta.
 Quando a mudança chega ao público depois, a entrada ganha a linha **Publicado na beta em …**.
 
-## 18/12/2026 — Acumulados com lacunas preservam os valores disponíveis — em teste
+## 20/12/2026 — Acumulados com lacunas preservam os valores disponíveis — validado localmente
 
 - A soma mantém os valores dos meses disponíveis e sinaliza o resultado parcial quando há lacunas.
 - Um mês sem dado permanece identificado na sua origem e não apaga os outros períodos da seleção.
-- O histórico do Sinesp passa por conferência integral; linhas sem vítimas deixam de bloquear o detalhamento por sexo das demais linhas.
+- O histórico local dos 31 eventos do Sinesp foi conferido; linhas sem vítimas deixam de bloquear o detalhamento por sexo das demais linhas.
 
 ## 18/12/2026 — Revisão completa dos tooltips de sexo no Sinesp — em revisão local
 
