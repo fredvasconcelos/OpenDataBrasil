@@ -56,7 +56,9 @@ def engine(owner_engine: Engine) -> Engine:
     with owner_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE catalog.indicator, quality.gold_check_result, operations.gold_build, "
+                "TRUNCATE operations.orchestration_error, operations.orchestration_check, "
+                "operations.orchestration_step, operations.orchestration_run, catalog.indicator, "
+                "quality.gold_check_result, operations.gold_build, "
                 "publication.release_event, publication.release_table, "
                 "publication.release, quality.check_result, operations.transformation_run, "
                 "operations.watermark, operations.bronze_artifact, "

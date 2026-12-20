@@ -46,11 +46,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from odb_modeling import contracts
+from odb_modeling.integracao import IntegracaoError, unir_dimensao, unir_metadados_indicador
 from odb_modeling.model import category_column
 from odb_processing.contracts import Contract
 from odb_processing.quality import check_contract, check_required, check_unique
 from odb_semantics import SemanticCatalog
-from odb_semantics.capture_notes import merge_scope_notes
 
 SHARED = (
     "indicator_observation",
@@ -68,8 +68,8 @@ SHARED = (
 COPIED = ("indicator_observation", "dim_breakdown")
 
 
-class MergeError(RuntimeError):
-    """Incompatibilidade que impede a combinação."""
+# A união das dimensões mora em ``odb_modeling.integracao`` (ADR-0062); o erro é o mesmo.
+MergeError = IntegracaoError
 
 
 def require(cond: bool, msg: str) -> None:
@@ -232,37 +232,7 @@ def combine_observation(cur: dict, ond: dict, args: argparse.Namespace, evid: Pa
 
 def combine_indicator_metadata(base: pl.DataFrame, additional: pl.DataFrame) -> pl.DataFrame:
     """Amplia só cobertura e contagem; nomes, unidades e métodos devem coincidir."""
-    key = "indicator_id"
-    both = base.join(additional, on=key, how="inner", suffix="_o")
-    mutable = {"available_levels", "periods", "observation_count", "caveats"}
-    fixed = [c for c in base.columns if c != key and c not in mutable]
-    require(
-        both.filter(
-            pl.any_horizontal([~pl.col(c).eq_missing(pl.col(c + "_o")) for c in fixed])
-        ).is_empty(),
-        "dim_indicator: identidade, unidade ou método divergente no acréscimo",
-    )
-    rank = {"brasil": 0, "regiao": 1, "uf": 2, "municipio": 3}
-    updated = []
-    for row in both.iter_rows(named=True):
-        levels = set(row["available_levels"]) | set(row["available_levels_o"])
-        require(levels <= rank.keys(), "dim_indicator: nível fora do contrato de acréscimo")
-        record = {c: row[c] for c in base.columns}
-        record.update(
-            available_levels=sorted(levels, key=rank.__getitem__),
-            periods=sorted(set(row["periods"]) | set(row["periods_o"])),
-            observation_count=row["observation_count"] + row["observation_count_o"],
-            caveats=merge_scope_notes(row["caveats"], row["caveats_o"]),
-        )
-        updated.append(record)
-    keys = both.select(key)
-    return pl.concat(
-        [
-            base.join(keys, on=key, how="anti"),
-            pl.DataFrame(updated, schema=base.schema),
-            additional.join(base.select(key), on=key, how="anti"),
-        ]
-    )
+    return unir_metadados_indicador(base, additional)
 
 
 def combine_breakdown_on_base(cur: dict, ond: dict, args: argparse.Namespace) -> dict:
@@ -363,84 +333,16 @@ def combine_breakdown(cur: dict, ond: dict, args: argparse.Namespace, evid: Path
 def combine_small(
     name: str, cur: dict, ond: dict, args: argparse.Namespace
 ) -> tuple[pl.DataFrame, dict]:
-    key = list(contract(name).key)
     a = pl.read_delta(local(cur[name]["uri"]), version=cur[name]["version"])
     b = pl.read_delta(local(ond[name]["uri"], args.onda_raiz), version=ond[name]["version"])
-    require(a.schema == b.schema, f"{name}: schema diferente")
-    if name == "dim_indicator" and getattr(args, "append_coordinates", False):
-        combined = combine_indicator_metadata(a, b)
-        return combined, {
-            "curado": a.height,
-            "onda": b.height,
-            "comuns": a.join(b.select(key), on=key, how="semi").height,
-            "combinado": combined.height,
-        }
-    both = a.join(b, on=key, how="inner", suffix="_o")
-    cols = [c for c in a.columns if c not in key]
-    diff = (
-        both.filter(pl.any_horizontal([~pl.col(c).eq_missing(pl.col(c + "_o")) for c in cols]))
-        if cols
-        else both.head(0)
+    return unir_dimensao(
+        name,
+        a,
+        b,
+        list(contract(name).key),
+        acrescentar_coordenadas=getattr(args, "append_coordinates", False),
+        base_combinada=getattr(args, "curado_combinado", False),
     )
-    info: dict[str, Any] = {"curado": a.height, "onda": b.height, "comuns": both.height}
-    if name == "dim_indicator_node":
-        roots = diff.filter(pl.col("depth") == 0)
-        inner = diff.filter(pl.col("depth") > 0)
-        if getattr(args, "curado_combinado", False):
-            # Base já combinada: um nó interno comum às duas ondas (a pesquisa sob um
-            # assunto) só pode diferir na ordem e no caminho herdado do rótulo da raiz;
-            # vale o da base, como nas raízes.
-            fixed = [c for c in cols if c not in ("sort_order", "path_labels")]
-            require(
-                inner.filter(
-                    pl.any_horizontal([~pl.col(c).eq_missing(pl.col(c + "_o")) for c in fixed])
-                    | (pl.col("path_labels").list.slice(1) != pl.col("path_labels_o").list.slice(1))
-                ).is_empty(),
-                "dim_indicator_node: nó interno comum com conteúdo diferente",
-            )
-            info["nos_internos_comuns"] = inner.height
-        else:
-            require(inner.is_empty(), "dim_indicator_node: conflito fora das raízes")
-        require(
-            diff.filter(
-                ~pl.col("parent_key").eq_missing(pl.col("parent_key_o"))
-                | (pl.col("node_type") != pl.col("node_type_o"))
-            ).is_empty(),
-            "dim_indicator_node: raiz comum com estrutura diferente",
-        )
-        relabel = dict(zip(roots["node_key"], roots["label"], strict=True))
-        offset = int(a["sort_order"].max()) + 1
-        root_of = pl.col("node_key").str.split("/").list.first()
-        b2 = b.join(a.select(key), on=key, how="anti").with_columns(
-            pl.when(root_of.is_in(list(relabel)))
-            .then(
-                pl.concat_list(
-                    [
-                        root_of.replace_strict(relabel, default=None),
-                        pl.col("path_labels").list.slice(1),
-                    ]
-                )
-            )
-            .otherwise(pl.col("path_labels"))
-            .alias("path_labels"),
-            (pl.col("sort_order") + offset).cast(pl.Int32),
-        )
-        info.update(
-            raizes_resolvidas=sorted(relabel),
-            rotulos_raiz_trocados={
-                r["node_key"]: [r["label_o"], r["label"]]
-                for r in roots.to_dicts()
-                if r["label"] != r["label_o"]
-            },
-            deslocamento_ordem_onda=offset,
-        )
-    else:
-        require(diff.is_empty(), f"{name}: {diff.height} chaves comuns com atributos diferentes")
-        b2 = b.join(a.select(key), on=key, how="anti")
-    out = pl.concat([a, b2.select(a.columns)], how="vertical")
-    require(out.select(key).is_unique().all(), f"{name}: chave repetida")
-    info["combinado"] = out.height
-    return out, info
 
 
 def promote_facts(

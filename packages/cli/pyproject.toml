@@ -13,6 +13,7 @@ dependencies = [
     "odb-processing",
     "odb-modeling",
     "odb-semantics",
+    "odb-orchestration",
     "typer==0.27.3",
 ]
 
@@ -28,6 +29,7 @@ odb-ingestion = { workspace = true }
 odb-processing = { workspace = true }
 odb-modeling = { workspace = true }
 odb-semantics = { workspace = true }
+odb-orchestration = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.13.2,<0.14"]

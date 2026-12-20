@@ -11,6 +11,7 @@ members = [
     "odb-ingestion",
     "odb-lakehouse",
     "odb-modeling",
+    "odb-orchestration",
     "odb-processing",
     "odb-query-engine",
     "odb-semantics",
@@ -629,6 +630,7 @@ dependencies = [
     { name = "odb-ingestion" },
     { name = "odb-lakehouse" },
     { name = "odb-modeling" },
+    { name = "odb-orchestration" },
     { name = "odb-processing" },
     { name = "odb-query-engine" },
     { name = "odb-semantics" },
@@ -642,6 +644,7 @@ requires-dist = [
     { name = "odb-ingestion", editable = "packages/ingestion" },
     { name = "odb-lakehouse", editable = "packages/lakehouse" },
     { name = "odb-modeling", editable = "packages/modeling" },
+    { name = "odb-orchestration", editable = "packages/orchestration" },
     { name = "odb-processing", editable = "packages/processing" },
     { name = "odb-query-engine", editable = "packages/query_engine" },
     { name = "odb-semantics", editable = "packages/semantics" },
@@ -724,6 +727,39 @@ requires-dist = [
     { name = "odb-lakehouse", editable = "packages/lakehouse" },
     { name = "odb-processing", editable = "packages/processing" },
     { name = "odb-semantics", editable = "packages/semantics" },
+]
+
+[[package]]
+name = "odb-orchestration"
+version = "0.1.0"
+source = { editable = "packages/orchestration" }
+dependencies = [
+    { name = "deltalake" },
+    { name = "duckdb" },
+    { name = "odb-catalog" },
+    { name = "odb-common" },
+    { name = "odb-lakehouse" },
+    { name = "odb-modeling" },
+    { name = "odb-processing" },
+    { name = "odb-semantics" },
+    { name = "polars" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pyarrow" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "deltalake", specifier = "==1.6.6" },
+    { name = "duckdb", specifier = "==1.5.6" },
+    { name = "odb-catalog", editable = "packages/catalog" },
+    { name = "odb-common", editable = "packages/common" },
+    { name = "odb-lakehouse", editable = "packages/lakehouse" },
+    { name = "odb-modeling", editable = "packages/modeling" },
+    { name = "odb-processing", editable = "packages/processing" },
+    { name = "odb-semantics", editable = "packages/semantics" },
+    { name = "polars", specifier = "==1.44.2" },
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
+    { name = "pyarrow", specifier = "==26.0.0" },
 ]
 
 [[package]]

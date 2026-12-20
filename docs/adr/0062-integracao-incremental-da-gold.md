@@ -1,0 +1,127 @@
+# ADR-0062 — Integração incremental da Gold
+
+Estado: aprovada pelo mantenedor em 20/12/2026, com a consolidação inicial (D-I1) e o
+confronto integral periódico (D-I2). Reprodução da remessa 024d aprovada na fase O1;
+a adoção na operação começa na O2.
+
+## Contexto
+
+Para acrescentar uma remessa, a integração atual cria uma Gold integrada nova e
+completa. O processo:
+
+- copia byte a byte todos os arquivos de `indicator_observation` da base;
+- relê e regrava cada arquivo da base para igualar o tipo físico das strings;
+- recria o log Delta com estatísticas da tabela inteira;
+- relê os 31,9 milhões de linhas de `dim_breakdown`;
+- refaz um confronto integral.
+
+Numa remessa de 99.186 células sobre 525,9 milhões de observações, isso levou o
+pico de memória a 20,8 GiB, perto da guarda de 22 GiB. Cada remessa também deixou
+uma cópia de cerca de 4,2 GB: são 30 cópias, somando 105,5 GB. O custo cresce com a
+base, não com o acréscimo, e cada fonte tem seu próprio integrador.
+
+## Decisão proposta
+
+1. **Uma tabela integrada permanente por tabela lógica** (`indicator_observation`,
+   `dim_breakdown`, dimensões), numa raiz única da Gold. Ela nasce de uma
+   consolidação inicial, a última cópia completa, a partir do release vigente.
+2. **Cada remessa é um commit Delta novo** nessas tabelas. O release fixa a versão no
+   manifesto, como já se faz (`delta_scan(uri, version => n)`). O release anterior
+   continua legível na versão dele.
+3. **Fatos só por acréscimo.** O commit de uma remessa nova só pode conter ações
+   `add`. Uma revisão oficial de dados já publicados (por exemplo, um mês do Sinesp)
+   só pode remover arquivos das partições que a remessa declara, e o orquestrador
+   confere isso no log.
+4. **As remessas gravam no tipo físico da tabela integrada.** Converte-se só o
+   acréscimo, nunca a base.
+5. **Provas proporcionais ao acréscimo:**
+   - retenção da base: os arquivos da versão anterior estão contidos na nova, lido
+     no log;
+   - contagens: base + acréscimo, pelas estatísticas do log;
+   - disjunção: as partições e os ids novos não existem na base, conferido pelo log
+     e pelas dimensões;
+   - conteúdo: confronto integral só das partições novas;
+   - recortes: busca das chaves novas, com filtro empurrado ao leitor.
+6. **Confronto integral periódico** da tabela inteira: a cada cinco remessas e
+   sempre antes de levar um release à beta ou à produção.
+7. **Sem `VACUUM` nas tabelas integradas** enquanto houver release registrado que
+   dependa das versões antigas. Retenção e limpeza seguem política própria (§17.3).
+8. **Uma só operação de acréscimo para todas as fontes** (SIDRA, Sinesp e as
+   próximas).
+
+## Alternativas consideradas
+
+- **Manter a cópia integral por remessa:** é simples, mas a memória e o disco
+  crescem com a base e a guarda de 22 GiB já está no limite.
+- **Processar no Databricks Free Edition:** a Gold teria que ir e voltar a cada
+  remessa, as cotas não são publicadas, o uso é "não comercial" e não há SLA. A
+  decisão do mantenedor de 20/12/2026 é manter tudo nesta máquina.
+- **Tabelas por remessa ligadas só pelo manifesto, sem tabela integrada:** dispensa
+  qualquer escrita, mas multiplica as referências por consulta. Hoje o manifesto já
+  tem milhares de tabelas, e isso pioraria a abertura e a consulta do DuckDB.
+
+## Consequências
+
+- Integrar passa a custar o tamanho da remessa. Meta: pico menor que 4 GiB e
+  nenhuma cópia nova da base.
+- O `combinar` e o integrador do Sinesp convergem para a operação de acréscimo.
+- As 30 cópias existentes não são removidas por esta ADR. A retenção delas segue a
+  auditoria de espaço de 13/12/2026 e depende de decisão própria.
+- O protocolo Delta continua reader 1 / writer 2, sem recursos novos.
+
+## Validação exigida
+
+- Prova mínima (feita): o append gera um commit só com `add`; a versão anterior
+  está contida na nova; o DuckDB lê a v0 e a v1 com as contagens corretas; as linhas
+  novas saem do log (delta-rs 1.6.6, Polars 1.44.2, DuckDB 1.5.6).
+- O1: reproduzir a remessa 024d pelo acréscimo e comparar o conteúdo com a
+  integração por cópia (EXCEPT ALL nos dois sentidos). Medir memória, tempo e
+  tamanho do log. Ler pela API as duas versões.
+- Testes de regressão: o release anterior continua igual depois do commit novo, e
+  um commit com `remove` fora das partições declaradas é recusado.
+
+## Resultado da O1 (20/12/2026)
+
+A remessa 024d foi reproduzida sobre a base 023d pelo acréscimo, com 28 checagens
+aprovadas e nenhuma falha:
+
+- mesmas 525.949.234 observações e mesmos 7.728 datasets, contados pelo DuckDB na
+  versão fixada;
+- mesmos 9.928 caminhos de arquivo; 9.925 com os mesmos bytes. Nos outros 3, o método
+  antigo tinha regravado o arquivo da base; o conteúdo é igual;
+- as 1.964 chaves novas de recortes têm o mesmo conteúdo da referência;
+- a versão anterior continua legível e intacta.
+
+Por remessa, a integração caiu de 440 s para 2,1 s e de 12,18 GiB para 0,87 GiB de RSS,
+sem nenhuma cópia nova da base. A consolidação inicial (uma única vez) levou 8,3 s.
+
+## Resultado da O2, integração completa (20/12/2026)
+
+A reprodução passou a cobrir toda a integração da 024d: observações e recortes por
+acréscimo, as nove dimensões pequenas, os oito `fact_onda_t*`, o manifesto do release,
+o confronto do acréscimo, os pares D-3 e o confronto integral. Foram 118 checagens
+aprovadas, nenhuma falha e nenhum erro:
+
+- as dimensões pequenas saíram iguais às da referência, linha a linha e na mesma ordem,
+  com as mesmas contagens e a mesma resolução das raízes de `dim_indicator_node`;
+- os fatos nativos têm o mesmo hash de árvore;
+- o manifesto tem as mesmas 7.743 tabelas na mesma ordem; as 7.724 herdadas da base
+  têm URI, versão, contrato e qualidade idênticos;
+- os pares D-3 e os dois arquivos de pares são iguais byte a byte;
+- o confronto integral dá os mesmos números da verificação da referência.
+
+Por remessa, a integração completa levou 4,5 s, com no máximo 1,56 GiB de RSS. O
+confronto integral levou 188 s e 11,24 GiB, como o da cópia (161 s e 11,13 GiB), e
+por isso só roda nos marcos do item 6.
+
+O catálogo e o registro também foram reproduzidos, num PostgreSQL descartável
+restaurado do dump anterior à 024d. Os catálogos nativos foram unidos e os metadados
+da remessa importados numa só transação. O release registrado como `validated` ficou
+igual ao da referência: as mesmas 7.743 tabelas, 34 pass, 1 warn D-3 conhecido e 0
+fail, as mesmas 35 checagens do build e as mesmas linhas por tabela. Nada foi ativado.
+
+**Precisão do item 3.** As dimensões pequenas não são fatos. Elas são unidas pela regra
+de `odb_modeling.integracao`, que é a mesma do `combinar`, e gravadas como versão nova
+(`overwrite`) só quando mudam. Isso é necessário porque um indicador já existente que
+recebe coordenadas novas tem a linha ampliada em `dim_indicator` (níveis, períodos e
+contagem). A versão anterior continua legível e é conferida depois de cada gravação.
