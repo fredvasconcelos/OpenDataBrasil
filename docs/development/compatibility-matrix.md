@@ -14,6 +14,7 @@ seleção. Todas as dependências transitivas estão fixadas em `uv.lock`.
 | Python | 3.12.16 (container) / 3.12.3 (host) | `python:3.12-slim-bookworm@sha256:e697c818…` | |
 | uv | 0.13.2 | `ghcr.io/astral-sh/uv:0.13.2@sha256:b9fddcde…` | fixado em `tool.uv.required-version` |
 | PostgreSQL | 17.11 | `postgres:17-bookworm@sha256:839fbb5a…` | |
+| Valkey | 9.2.2 | `valkey/valkey:9.2.2-alpine@sha256:63acba13…` | só na Vitrine: contadores do limitador, sem persistência (ADR-0066). Lançada em 09/12/2026 |
 | Arquitetura | linux/amd64 | | arm64 não testado |
 
 ## Bibliotecas
@@ -37,7 +38,9 @@ seleção. Todas as dependências transitivas estão fixadas em `uv.lock`.
 | numpy | 2.5.4 | 2026-10-10 | dependência do shapely; arredondamento das coordenadas (Fase 5) |
 | fastapi | 0.161.1 | 2026-10-22 | API (Fase 5) |
 | starlette | 1.9.0 | 2026-10-18 | transitiva do FastAPI, fixada (a 1.10.0 tinha menos de 14 dias) |
-| opentelemetry-api | 1.45.1 | 2026-10-06 | transitiva do FastAPI, fixada (a 1.45.2 tinha menos de 14 dias) |
+| opentelemetry-api / sdk / exporter-otlp-proto-http | 1.45.2 | 2026-10-29 | observabilidade. Subiu da 1.45.1 em 27/12/2026 porque a 1.45.1 tem a CVE-2026-126360, apontada pelo pip-audit; a 1.45.2 já tinha mais de 14 dias |
+| opentelemetry-instrumentation-fastapi | 0.66b2 | 2026-10-29 | mesma correção, acompanha a 1.45.2 |
+| valkey | 6.2.0 | 2026-10-12 | cliente do limitador de requisições compartilhado entre processos (ADR-0066, MIT) |
 | uvicorn | 0.54.0 | 2026-09-25 | servidor ASGI da API |
 | xlsxwriter | 3.3.0 | 2026-10-22 | exportação XLSX (`polars.write_excel`) |
 | anyio | 4.15.1 | 2026-09-05 | transitiva do httpx e do Starlette. **Correção:** o lock da Fase 2 tinha a 4.16.0 (2026-11-01), contra a regra dos 14 dias. Agora fixada em `tool.uv.constraint-dependencies` |

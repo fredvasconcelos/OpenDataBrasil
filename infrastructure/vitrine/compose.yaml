@@ -38,11 +38,33 @@ services:
       resources:
         limits: { memory: 1g, cpus: "2" }
 
+  # Contadores do limite de requisições e, depois, das quotas da API externa (V1,
+  # ADR-0066). Só memória: perder os contadores num reinício zera janelas de 1 minuto.
+  # Valkey 9.2.2 (lançado em 09/12/2026), imagem oficial fixada por digest.
+  valkey:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    command: [valkey-server, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, volatile-ttl]
+    networks: [backend]
+    read_only: true
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 128m, cpus: "0.5" }
+
   api:
     image: opendatabrasil/odb:${ODB_IMAGE_TAG}
-    command: [uvicorn, --factory, "odb_api.app:create_default_app", --host, 0.0.0.0, --port, "8000", --no-access-log, --workers, "${ODB_API_WORKERS:-3}"]
+    # V2 (relatório de 13/12/2026): o temporário do DuckDB fica em disco e começa vazio a
+    # cada partida do contêiner, antes de os processos subirem (restos de um processo
+    # derrubado não ocupam a cota).
+    command: [sh, -c, 'rm -rf /lakehouse/tmp/duckdb/* && exec uvicorn --factory odb_api.app:create_default_app --host 0.0.0.0 --port 8000 --no-access-log --workers "$${ODB_API_WORKERS:-3}"']
     environment:
       ODB_ENV: prod
+      ODB_API_WORKERS: ${ODB_API_WORKERS:-3}
       ODB_CONFIG_DIR: /app/configs/environments
       ODB_LAKEHOUSE_ROOT_URI: file:///lakehouse
       ODB_PG_HOST: postgres
@@ -54,12 +76,16 @@ services:
       ODB_DUCKDB_EXTENSION_DIRECTORY: /opt/duckdb/extensions
       ODB_DUCKDB_MEMORY_LIMIT: ${ODB_API_DUCKDB_MEMORY:-1GB}
       ODB_DUCKDB_TEMP_DIRECTORY: /lakehouse/tmp/duckdb
+      # Teto POR PROCESSO; a soma (x ODB_API_WORKERS) precisa caber no disco livre.
+      ODB_DUCKDB_MAX_TEMP_DIRECTORY_SIZE: ${ODB_API_DUCKDB_MAX_TEMP:-4GB}
       ODB_API_CORS_ORIGINS: ${ODB_API_CORS_ORIGINS:?defina no .env}
       ODB_API_PORTAL_CONFIG_DIR: /app/configs/portal
       ODB_API_PANORAMA_PATH: /app/configs/catalog/panorama.toml
       # Limite por visitante: o IP real vem do Caddy pelo portal (X-Forwarded-For), aceito
       # só de conexões da rede interna.
       ODB_API_RATE_LIMIT_PER_MINUTE: ${ODB_API_RATE_LIMIT_PER_MINUTE:-600}
+      # V1: contador comum aos processos; sem o Valkey, cai para o limite por processo.
+      ODB_API_RATE_LIMIT_VALKEY_URL: valkey://valkey:6379/0
       ODB_API_TRUSTED_PROXIES: '["172.30.10.0/24"]'
       # Cache de respostas por release, por worker (V5).
       ODB_API_RESPONSE_CACHE_MB: ${ODB_API_RESPONSE_CACHE_MB:-256}
@@ -73,8 +99,9 @@ services:
       OTEL_SEMCONV_STABILITY_OPT_IN: http
     volumes:
       - /srv/odb/gold:/lakehouse/gold:ro
-    tmpfs:
-      - /lakehouse/tmp:size=1g,uid=1000,gid=1000
+      # Antes: tmpfs de 1 GiB dividido pelos 3 processos (900 MB cada), causa dos 500 de
+      # 27/11. O volume herda /lakehouse/tmp/duckdb da imagem, com o dono odb.
+      - api_duckdb_tmp:/lakehouse/tmp
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -100,7 +127,8 @@ services:
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # V9: rota leve; a página inicial chamava três rotas da API a cada 10 s.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -338,6 +366,7 @@ networks:
 
 volumes:
   pg_data: {}
+  api_duckdb_tmp: {}
   caddy_data: {}
   caddy_logs: {}
   prom_data: {}

@@ -48,6 +48,12 @@
 	header @metodos Allow "GET, HEAD, POST, OPTIONS"
 	respond @metodos 405
 
+	# V7 (relatório de 13/12/2026): corpo limitado na borda; acima disso, 413 sem
+	# chegar ao portal. O proxy do portal repete o mesmo teto.
+	request_body /odb-api/* {
+		max_size 64KB
+	}
+
 	# Log de acesso para as métricas (ADR-0027), lido e apagado pelo metrics-aggregator.
 	# O filtro APAGA antes de gravar: IP remoto, porta, client_ip e TODOS os cabeçalhos da
 	# requisição e da resposta (CF-Connecting-IP, X-Forwarded-For, Cookie, Authorization,

@@ -1,0 +1,97 @@
+# ADR-0066: API externa: identidade, chaves de API, quotas e administração
+
+- **Data:** 27/12/2026.
+- **Estado:** aceita pelo mantenedor em 27/12/2026 (etapa 2 da estratégia de BI e API
+  externa). Itens marcados como **pendente** aguardam decisão própria.
+- **Relacionadas:** ADR-0025 (Fábrica e Vitrine), ADR-0027 (métricas sem IP nem cookie),
+  ADR-0031 (pessoas físicas das contas), ADR-0065 (pacote BI); relatório
+  `docs/relatorios/2026-12-13-viabilidade-api-externa.md` (ops), seções 5 a 8.
+
+## Contexto
+
+A API do portal responde sem credencial, com limite por IP e por processo. Para abrir
+consultas a scripts, BI e, depois, a um servidor MCP, é preciso saber quem consulta,
+limitar por cliente e por serviço, revogar quem abusa e ter um contato para mudanças de
+contrato. O MCP remoto exige OAuth 2.1 desde o início, então a identidade não pode ser
+uma tabela caseira que depois teria de ser trocada.
+
+## Decisão
+
+1. **Serviço separado `api-externa`.** Mesma imagem da API, com `ODB_API_MODE=externa`,
+   limites próprios de CPU, memória e DuckDB e a mesma Gold em leitura. Hostname
+   `api.opendatabrasil.org` pelo túnel existente, sem portas novas. A API do portal
+   continua anônima, com limite menor que o da API com chave.
+2. **Identidade no Keycloak** (Apache 2.0), com banco próprio no PostgreSQL. Ele cuida
+   de cadastro, senha, verificação de e-mail, recuperação, bloqueio por força bruta e
+   OAuth 2.1 com PKCE. Nenhuma senha é guardada por código do projeto. A configuração do
+   realm é versionada e importada por script (reprodutível, §26.2).
+3. **Chaves pessoais de API** para scripts e BI, emitidas para a conta logada:
+   - formato `odb_<prefixo de 8>_<segredo de 32 bytes em base64url>`;
+   - guardado só o SHA-256 do segredo e o prefixo; a chave aparece uma única vez;
+   - validade de 12 meses, várias por conta, cada uma revogável;
+   - aceitas só em `Authorization: Bearer`, nunca na URL.
+4. **Banco separado `odb_access`** (como o `odb_metrics` da ADR-0027), com papel
+   próprio. Guarda contas (o `sub` do Keycloak, e-mail só para contato operacional,
+   plano, aceite dos termos), chaves, consumo diário agregado e trilha de auditoria. O
+   catálogo continua só leitura para a API.
+5. **Quotas e limites** num único ponto, a `api-externa`, com contadores em **Valkey**
+   (BSD), que valem para todos os processos:
+   - por chave: requisições por minuto, requisições e linhas por dia;
+   - global do serviço: requisições por minuto e por dia;
+   - uma consulta cara por vez, com fila curta e `429`/`503` com `Retry-After`;
+   - página de até 10 mil linhas e 5 MB; paginação por cursor assinado com o release.
+   Os valores ficam em configuração; os do piloto (relatório de 13/12, seção 4) são o
+   ponto de partida (**pendente**: aprovação dos números).
+6. **Página de administração** de contas, chaves e quotas, para o mantenedor:
+   - acessível só pela rede local ou por túnel SSH, **nunca pelo túnel da Cloudflare**;
+     o console de administração do Keycloak segue a mesma regra;
+   - login no Keycloak com papel de administrador e segundo fator (TOTP);
+   - cada ação (criar, suspender, revogar, mudar plano) gravada na auditoria;
+   - a CLI `odb api-clients` faz o mesmo, para scripts e para quando a página cair.
+7. **Fora da API externa:** rotas de pessoas físicas das contas (ADR-0031) e datasets
+   em `requires_review` (§23.1). Respostas sempre com `release_id`, licença por
+   dataset e cabeçalhos de quota.
+8. **E-mail do cadastro (pendente):** sem relé SMTP, o piloto funciona com contas
+   criadas pelo administrador (página ou CLI) para 20 a 30 convidados, sem cadastro
+   aberto. A escolha entre relé SMTP e login pelo GitHub fica para decisão própria
+   (§28.5: pode ter custo ou ser proprietário).
+
+## Ordem de implementação
+
+| Passo | Conteúdo |
+|---|---|
+| **E1** | Correções que valem também para o portal: limitador compartilhado (Valkey) e sem a limpeza total dos baldes; temporário do DuckDB em disco; chave do cache sem parâmetros desconhecidos; teto do `offset`; limite do corpo no proxy do portal e no Caddy; `/healthz` leve no portal |
+| **E4b** | Keycloak no Compose (perfil próprio), realm versionado, banco `odb_access` com migrações, CLI `odb api-clients` |
+| **E4c** | Modo `externa`: dependência de chave, quotas em Valkey, cabeçalhos, exclusões, OpenAPI próprio; página "Minhas chaves" para o usuário logado |
+| **E4d** | Página de administração local com login de administrador e TOTP |
+| **E2** | Ensaio de carga com a guarda térmica, depois da troca da memória do servidor |
+
+Nada é aberto ao público antes da homologação doméstica (§26.2).
+
+## Consequências e limites
+
+- O Keycloak custa de 0,5 a 1 GiB de RAM no servidor doméstico.
+- Uma chave gravada num arquivo do Power BI compartilhado vaza; por isso a revogação
+  precisa ser simples e a chave pode ter plano só de leitura.
+- O Valkey é mais um serviço na rede interna; sem ele, o limitador cai para o limite por
+  processo (com aviso no log), nunca para "sem limite".
+- O pedido estruturado (E4a do relatório) continua sendo o contrato futuro comum de API,
+  MCP e vistas de BI; a v1 da `api-externa` usa os contratos atuais.
+
+## Andamento
+
+- 27/12/2026: ADR escrita; E1 em implementação.
+- 27/12/2026: E1 feita, sem implantação na beta. Itens do relatório de 13/12:
+  - V1: `SharedRateLimiter` em Valkey 9.2.2, com janela fixa por minuto. Se o Valkey falhar,
+    usa o balde local por 30 s, com aviso no log. O balde local descarta o cliente menos
+    recente, em vez de limpar tudo. IPv6 é agrupado por /64.
+  - V2: o temporário do DuckDB foi para um volume em disco, com teto de 4 GB e limpeza a cada
+    partida.
+  - V3: OpenTelemetry 1.45.2/0.66b2 (CVE-2026-126360). O CI ganhou o job `audit`, com
+    pip-audit 2.10.1 e `npm audit --omit=dev --audit-level=high`.
+  - V5: a chave do cache só usa os parâmetros que a rota declara, ordenados por nome.
+  - V6: o `offset` tem teto de 100.000, tanto no `POST /query` quanto na tabela.
+  - V7: o corpo do POST tem limite de 64 KB, no proxy do portal (413) e no Caddy.
+  - V9: o portal ganhou o `/healthz` leve, usado pelos healthchecks.
+  - Testes: 657 de API, contrato e CLI; 300 do portal; teste real com Valkey. Medidas no
+    Caddy: 413 para corpo grande, com ou sem `chunked`.

@@ -706,6 +706,10 @@ class TableOut(_Out):
     provenance: Provenance
 
 
+# Teto do deslocamento de página (V6).
+MAX_OFFSET = 100_000
+
+
 class QueryIn(BaseModel):
     """Consulta estruturada sobre indicadores (sem SQL)."""
 
@@ -717,7 +721,9 @@ class QueryIn(BaseModel):
     periods: list[str] = Field(default_factory=list, max_length=50)
     breakdown: dict[str, list[str] | None] = Field(default_factory=dict, max_length=6)
     sum_to: str | None = Field(default=None, pattern=ID)
-    offset: int = Field(default=0, ge=0)
+    # V6 (relatório de 13/12/2026): OFFSET relê as linhas anteriores; um valor enorme é
+    # um jeito barato de gerar consulta cara. A paginação por cursor virá na api-externa.
+    offset: int = Field(default=0, ge=0, le=MAX_OFFSET)
     limit: int = Field(default=1000, ge=1)
 
 

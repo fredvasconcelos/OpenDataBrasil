@@ -14,13 +14,15 @@ dependencies = [
     "fastapi==0.161.1",
     # Transitiva do FastAPI, fixada na última versão com 14 dias ou mais (ADR-0002).
     "starlette==1.9.0",
-    "opentelemetry-api==1.45.1",
+    "opentelemetry-api==1.45.2",
     "uvicorn==0.54.0",
     "polars==1.44.2",
     "xlsxwriter==3.3.0",
-    "opentelemetry-sdk==1.45.1",
-    "opentelemetry-exporter-otlp-proto-http==1.45.1",
-    "opentelemetry-instrumentation-fastapi==0.66b1",
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
+    "opentelemetry-instrumentation-fastapi==0.66b2",
+    # Contador comum do limite de requisições e das quotas (V1, ADR-0066).
+    "valkey==6.2.0",
 ]
 
 [tool.uv.sources]

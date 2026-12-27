@@ -19,7 +19,7 @@ from starlette.types import Receive, Scope, Send
 from odb_api import errors, telemetry, warmup
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps, build_deps
-from odb_api.middleware import RateLimiter, make_middleware
+from odb_api.middleware import Limiter, RateLimiter, SharedRateLimiter, make_middleware
 from odb_api.response_cache import ResponseCache, make_cache_middleware
 from odb_api.routes import catalog, contas, kpi, metrics, query, territory
 from odb_api.routes.common import Deps
@@ -44,12 +44,23 @@ class PortalGZipMiddleware(GZipMiddleware):
             await super().__call__(scope, receive, send)
 
 
+def build_limiter(settings: ApiSettings) -> Limiter:
+    """Limitador compartilhado em Valkey quando configurado; senão, por processo (V1)."""
+    if settings.rate_limit_valkey_url:
+        return SharedRateLimiter.from_url(
+            settings.rate_limit_valkey_url, settings.rate_limit_per_minute
+        )
+    return RateLimiter(settings.rate_limit_per_minute)
+
+
 def create_app(deps: ApiDeps | None, settings: ApiSettings | None = None) -> FastAPI:
     """Aplicação com os componentes informados (os testes injetam os seus).
 
     ``deps=None`` monta só as rotas, para gerar o contrato OpenAPI.
     """
     settings = settings or (deps.settings if deps else ApiSettings())
+
+    limiter = build_limiter(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -60,6 +71,7 @@ def create_app(deps: ApiDeps | None, settings: ApiSettings | None = None) -> Fas
             )
             await asyncio.to_thread(warmup.warm, deps, lock)
         yield
+        await limiter.aclose()
         if deps is not None:
             deps.close()
 
@@ -85,9 +97,7 @@ def create_app(deps: ApiDeps | None, settings: ApiSettings | None = None) -> Fas
                 contas_release=contas_release,
             )
         )
-    app.middleware("http")(
-        make_middleware(RateLimiter(settings.rate_limit_per_minute), settings.trusted_proxies)
-    )
+    app.middleware("http")(make_middleware(limiter, settings.trusted_proxies))
     app.add_middleware(PortalGZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,

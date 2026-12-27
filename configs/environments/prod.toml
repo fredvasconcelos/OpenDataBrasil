@@ -12,5 +12,6 @@ pg_database = "odb"
 duckdb_memory_limit = "1GB"
 duckdb_threads = 2
 duckdb_temp_directory = "/lakehouse/tmp/duckdb"
-# O tmpfs de /lakehouse/tmp tem 1 GB no compose da Vitrine.
-duckdb_max_temp_directory_size = "900MB"
+# Por processo. Na Vitrine, /lakehouse/tmp é um volume em disco (V2, 27/12/2026) e o
+# compose define o teto por ODB_API_DUCKDB_MAX_TEMP (padrão 4GB), que vale sobre este.
+duckdb_max_temp_directory_size = "4GB"

@@ -13,6 +13,7 @@ from odb_api import export_bi, exports
 from odb_api.dictionaries import DictionaryEntryOut, DictionaryIndexOut, load_dictionaries
 from odb_api.routes.common import ERRORS, GEOGRAPHY_KEY, ID, PERIOD, Cats, Ctx, Deps, Dims, Periods
 from odb_api.schemas import (
+    MAX_OFFSET,
     DetailOut,
     ErrorOut,
     ExportIn,
@@ -274,7 +275,7 @@ def kpi_table(
     order: Annotated[Literal["asc", "desc"], Query()] = "desc",
     grain: GrainQ = None,
     correction: CorrectionQ = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     limit: Annotated[int, Query(ge=1, le=10_000)] = 100,
     locate: Annotated[
         str | None,

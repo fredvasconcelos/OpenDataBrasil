@@ -69,10 +69,38 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ path: s
   return forward(request, (await ctx.params).path, { method: "GET" });
 }
 
+// V7 (relatório de 13/12/2026): o corpo do POST tem teto. O maior pedido de exportação
+// legítimo (500 categorias) tem cerca de 10 KiB; acima de 64 KiB, 413 sem ler o resto.
+export const MAX_BODY_BYTES = 64 * 1024;
+
+async function readLimited(request: NextRequest, max: number): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > max) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 export async function POST(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
   if (path[0] !== "exports") return notAllowed(path);
-  return forward(request, path, { method: "POST", body: await request.text() });
+  const body = await readLimited(request, MAX_BODY_BYTES);
+  if (body === null) {
+    return Response.json({ error: { code: "too_large", message: "pedido grande demais" } }, { status: 413 });
+  }
+  return forward(request, path, { method: "POST", body });
 }
 
 // Métodos que o proxy não repassa: 405 com o Allow da rota (RFC 9110); rota inexistente: 404.

@@ -36,6 +36,9 @@ class ApiSettings(BaseSettings):
     export_max_rows: int = Field(default=10_000, ge=1)
     # Limite simples por IP; 0 desliga. Cache e limites finos ficam para a Fase 7.
     rate_limit_per_minute: int = Field(default=600, ge=0)
+    # V1 (13/12/2026): Valkey comum a todos os processos (ex.: valkey://valkey:6379/0).
+    # Vazio: balde por processo. Sem Valkey disponível, cai para o balde, com aviso.
+    rate_limit_valkey_url: str = ""
     # Redes (CIDR) dos proxies cujo X-Forwarded-For é aceito para identificar o cliente.
     # Na Vitrine, a rede interna do portal; vazio: só o IP da conexão (cada proxy vira
     # um único cliente e o limite passaria a valer para o site inteiro).
