@@ -138,7 +138,7 @@ def build_deps(settings: Settings | None = None, api: ApiSettings | None = None)
         kpis=KpiService(
             gold,
             portal,
-            page_max=api.page_max,
+            page_max=api.page_limit,
             panorama=panorama,
             provenance=provenance(sources),
             table_links=table_links(sources),

@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import Engine, create_engine, text
@@ -25,9 +26,12 @@ from odb_catalog.api_access import (
     AccessError,
     KeyVerifier,
     Plan,
+    SelfServiceError,
     access_engine,
     generate_key,
     owner_url,
+    personal_account,
+    record_usage,
 )
 from odb_catalog.migrate import ACCESS, current_revision, downgrade, head_revision, upgrade
 from odb_common.settings import Settings
@@ -221,12 +225,17 @@ def test_papel_admin_nao_reescreve_segredo_nem_consumo(
     [
         "INSERT INTO account (email, display_name, plan) VALUES ('z@y.org', 'z', 'piloto')",
         "UPDATE account SET status = 'ativa'",
-        "UPDATE api_key SET revoked_at = NULL, revoked_reason = NULL",
-        "INSERT INTO audit_event (actor, action) VALUES ('x', 'conta_criada')",
+        "UPDATE account SET plan = 'pesquisa'",
+        "UPDATE account SET email = 'x@y.org'",
+        "UPDATE api_key SET secret_sha256 = sha256('x')",
+        "UPDATE api_key SET prefix = 'aaaaaaaa'",
+        "UPDATE api_key SET expires_at = now()",
+        "DELETE FROM api_key",
+        "UPDATE audit_event SET action = 'termos_aceitos'",
         "SELECT * FROM audit_event",
     ],
 )
-def test_papel_api_so_le_chaves_e_soma_consumo(api_engine: Engine, statement: str) -> None:
+def test_api_cannot_administer_accounts_or_rewrite_keys(api_engine: Engine, statement: str) -> None:
     with pytest.raises(ProgrammingError, match="permission denied"), api_engine.begin() as conn:
         conn.execute(text(statement))
 
@@ -255,3 +264,108 @@ def test_papel_api_marca_uso_e_soma_consumo(admin: AccessAdmin, api_engine: Engi
     assert tuple(total) == (2, 20)
     (key,) = admin.keys("uso@exemplo.org")
     assert key.last_used_at is not None
+
+
+def test_personal_account_flow(admin: AccessAdmin, api_engine: Engine) -> None:
+    email = "pessoa@exemplo.org"
+    sub = uuid4()
+    admin.create_account(email, "Pessoa", "piloto")
+    with personal_account(api_engine, sub, email.upper()) as account:
+        assert account.email == email
+        assert account.terms_version is None
+        assert account.list_keys() == []
+    with personal_account(api_engine, sub, email) as account:
+        account.accept_terms("v1", "v1")
+    with personal_account(api_engine, sub, "mudou@exemplo.org") as account:
+        assert account.email == email
+        assert account.terms_version == "v1"
+        issued = account.issue_key("Planilha", 30, "v1", 1)
+    assert KeyVerifier(api_engine).verify(issued.token) is not None
+    day = datetime.now(UTC).date()
+    record_usage(api_engine, issued.key_id, day, 2, 20, touch=True)
+    record_usage(api_engine, issued.key_id, day, 3, 10, touch=False)
+    with personal_account(api_engine, sub, email) as account:
+        assert account.usage(day) == {"requests": 2, "rows": 5}
+        assert account.usage(day - timedelta(days=1)) == {"requests": 0, "rows": 0}
+        (key,) = account.list_keys()
+        assert key["state"] == "active"
+        assert key["last_used_at"] is not None
+        assert key["expires_at"].tzinfo is not None
+        assert "secret_sha256" not in key
+        assert (
+            account.conn.execute(
+                text("SELECT bytes FROM usage_daily WHERE key_id = :key"), {"key": issued.key_id}
+            ).scalar_one()
+            == 30
+        )
+        account.revoke_key(issued.prefix, None)
+    assert KeyVerifier(api_engine).verify(issued.token) is None
+    assert admin.keys(email)[0].revoked_reason == "revogada pela pessoa"
+    with personal_account(api_engine, sub, email) as account:
+        assert account.list_keys()[0]["state"] == "revoked"
+        account.issue_key("Nova", 1, "", 1)
+
+    events = admin.audit()[:-1]
+    assert [event.action for event in reversed(events)] == [
+        "conta_vinculada",
+        "termos_aceitos",
+        "chave_emitida",
+        "chave_revogada",
+        "chave_emitida",
+    ]
+    assert all(event.actor == f"conta:{email}" for event in events)
+    assert issued.token not in str(events)
+
+
+def test_personal_account_refusals(admin: AccessAdmin, api_engine: Engine) -> None:
+    email = "pessoa@exemplo.org"
+    sub = uuid4()
+    with pytest.raises(SelfServiceError) as error, personal_account(api_engine, sub, email):
+        pytest.fail("conta inexistente")
+    assert error.value.code == "sem_conta"
+    admin.create_account(email, "Pessoa", "piloto")
+    admin.create_account("outra@exemplo.org", "Outra", "piloto")
+    other = admin.issue_key("outra@exemplo.org", "Outra")
+    with personal_account(api_engine, sub, email) as account:
+        assert account.email == email
+    with pytest.raises(SelfServiceError) as error, personal_account(api_engine, uuid4(), email):
+        pytest.fail("conta já vinculada")
+    assert error.value.code == "conta_vinculada_a_outro"
+    with personal_account(api_engine, sub, "outra@exemplo.org") as account:
+        assert account.email == email
+        with pytest.raises(SelfServiceError) as error:
+            account.revoke_key(other.prefix, "teste")
+        assert error.value.code == "chave_nao_encontrada"
+        with pytest.raises(SelfServiceError) as error:
+            account.accept_terms("v0", "v1")
+        assert error.value.code == "termos_divergentes"
+        with pytest.raises(SelfServiceError) as error:
+            account.issue_key("BI", 30, "v1", 1)
+        assert error.value.code == "termos_pendentes"
+        account.issue_key("BI", 30, "", 1)
+        with pytest.raises(SelfServiceError) as error:
+            account.issue_key("BI", 30, "", 1)
+        assert error.value.code == "limite_de_chaves"
+    assert KeyVerifier(api_engine).verify(other.token) is not None
+    admin.set_status(email, "suspensa", "teste")
+    with pytest.raises(SelfServiceError) as error, personal_account(api_engine, sub, email):
+        pytest.fail("conta suspensa")
+    assert error.value.code == "conta_suspensa"
+
+
+def test_personal_account_rollback(admin: AccessAdmin, api_engine: Engine) -> None:
+    email = "x" * 115 + "@exemplo.org"
+    admin.create_account(email, "Pessoa", "piloto")
+
+    def abort() -> None:
+        with personal_account(api_engine, uuid4(), email) as account:
+            account.issue_key("teste", 1, "", 1)
+            raise RuntimeError("desfazer")
+
+    with pytest.raises(RuntimeError, match="desfazer"):
+        abort()
+    assert admin.keys(email) == []
+    assert [event.action for event in admin.audit()] == ["conta_criada"]
+    with personal_account(api_engine, uuid4(), email) as account:
+        assert account.email == email
+    assert admin.audit()[0].actor == f"conta:{email}"

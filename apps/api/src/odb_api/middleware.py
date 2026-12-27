@@ -88,6 +88,15 @@ class RateLimiter:
         """Nada a fechar: o balde vive na memória do processo."""
 
 
+def valkey_client(url: str) -> Any:
+    """Cliente assíncrono com tempos curtos para os limitadores dos dois serviços."""
+    import valkey.asyncio as valkey_asyncio  # noqa: PLC0415 - só quando configurado
+
+    return valkey_asyncio.from_url(  # type: ignore[no-untyped-call]
+        url, socket_timeout=0.2, socket_connect_timeout=0.2, health_check_interval=30
+    )
+
+
 class SharedRateLimiter:
     """Contador por cliente e minuto em Valkey (janela fixa), comum a todos os processos.
 
@@ -118,11 +127,7 @@ class SharedRateLimiter:
     @classmethod
     def from_url(cls, url: str, per_minute: int, **kwargs: Any) -> SharedRateLimiter:
         """Cliente com tempos curtos: o limitador não pode segurar a requisição."""
-        import valkey.asyncio as valkey_asyncio  # noqa: PLC0415 - só quando configurado
-
-        client = valkey_asyncio.from_url(  # type: ignore[no-untyped-call]
-            url, socket_timeout=0.2, socket_connect_timeout=0.2, health_check_interval=30
-        )
+        client = valkey_client(url)
         return cls(client, per_minute, RateLimiter(per_minute), **kwargs)
 
     async def check(self, client: str) -> bool:

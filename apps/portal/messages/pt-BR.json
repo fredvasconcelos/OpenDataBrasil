@@ -1278,5 +1278,94 @@
     "failed": "Não foi possível copiar. Selecione o texto:",
     "datum": "{territory}, {period}: {value} {unit}.",
     "text": "{institution}. {label}, {table}. Open Data Brasil, versão dos dados {release}. Acesso em {date}. Disponível em: {url}"
+  },
+  "conta": {
+    "navLink": "Minhas chaves",
+    "metaTitle": "Minhas chaves · Open Data Brasil",
+    "title": "Minhas chaves",
+    "lead": "Crie e revogue as chaves que dão acesso à API do Open Data Brasil em scripts e ferramentas de BI.",
+    "invite": "O acesso à API é por convite: entre com a conta criada para você.",
+    "signIn": "Entrar",
+    "signOut": "Sair",
+    "retry": "Tentar de novo",
+    "contact": "Falar com o mantenedor",
+    "reload": "Atualizar a página",
+    "stale": "A ação foi concluída, mas não foi possível atualizar os dados desta página.",
+    "errors": {
+      "login": "Não foi possível concluir a entrada. Tente entrar de novo.",
+      "expirada": "Sua sessão terminou. Entre de novo para continuar.",
+      "token_invalido": "Sua sessão não é mais válida. Entre de novo para continuar.",
+      "sem_conta": "A conta de API ainda não foi criada para este login. Procure o mantenedor.",
+      "conta_suspensa": "Sua conta está suspensa e não pode criar nem usar chaves. Procure o mantenedor.",
+      "conta_vinculada_a_outro": "Esta conta de API está vinculada a outro login. Procure o mantenedor.",
+      "termos_pendentes": "Aceite os termos de uso antes de criar uma chave. Se não houver o aceite nesta página, atualize-a.",
+      "limite_de_chaves": "Você chegou ao limite de chaves. Revogue uma que não usa mais antes de criar outra.",
+      "chave_nao_encontrada": "Chave não encontrada. Atualize a página para ver a lista atual.",
+      "generico": "Não foi possível concluir. Atualize a página e confira a lista de chaves antes de tentar de novo."
+    },
+    "usage": {
+      "title": "Plano e uso de hoje",
+      "plan": "Plano",
+      "requestsToday": "Requisições hoje",
+      "rowsToday": "Linhas hoje",
+      "perMinute": "Limite por minuto",
+      "of": "{used} de {limit}",
+      "perMinuteValue": "{limit} requisições (rajada de {burst})"
+    },
+    "terms": {
+      "title": "Termos de uso",
+      "text": "Para criar chaves, aceite a versão {version} dos termos de uso. Se você ainda não recebeu o texto, peça ao mantenedor antes de aceitar.",
+      "check": "Li e aceito os termos de uso, versão {version}",
+      "accept": "Aceitar os termos",
+      "accepted": "Termos aceitos."
+    },
+    "create": {
+      "title": "Criar chave",
+      "label": "Nome da chave",
+      "hint": "Um nome para você reconhecer onde a chave é usada, como \"Power BI do trabalho\".",
+      "validity": "Validade",
+      "days": "{days} dias",
+      "submit": "Criar chave",
+      "blockedTerms": "Para criar chaves, aceite antes os termos de uso, acima."
+    },
+    "created": {
+      "title": "Chave “{label}” criada",
+      "warning": "Copie a chave agora: ela não será mostrada de novo. Se você a perder, revogue-a e crie outra.",
+      "usage": "Envie a chave no cabeçalho HTTP de cada pedido, nunca no endereço (URL):",
+      "header": "Authorization: Bearer SUA_CHAVE",
+      "expires": "Vence em {date}.",
+      "copy": "Copiar chave",
+      "copied": "Chave copiada",
+      "copyFailed": "Não foi possível copiar. A chave está selecionada: copie com o teclado ou o menu do navegador.",
+      "done": "Já guardei a chave"
+    },
+    "keys": {
+      "title": "Suas chaves",
+      "empty": "Você ainda não tem chaves.",
+      "tableRegion": "Tabela de chaves, com rolagem lateral",
+      "columns": {
+        "label": "Nome",
+        "prefix": "Prefixo",
+        "state": "Situação",
+        "created": "Criada em",
+        "expires": "Vence em",
+        "lastUsed": "Último uso",
+        "action": "Ação"
+      },
+      "states": {
+        "active": "Ativa",
+        "revoked": "Revogada",
+        "expired": "Expirada"
+      },
+      "never": "Nunca",
+      "revoke": "Revogar",
+      "revokeLabel": "Revogar a chave {label} ({prefix})",
+      "confirmText": "Quem usa esta chave perde o acesso na hora. Não dá para desfazer.",
+      "confirm": "Confirmar revogação",
+      "confirmLabel": "Confirmar revogação da chave {label} ({prefix})",
+      "cancel": "Cancelar",
+      "revoked": "Chave {label} revogada.",
+      "revokedOn": "Revogada em {date}"
+    }
   }
 }

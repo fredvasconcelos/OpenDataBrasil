@@ -1,11 +1,13 @@
 "use client";
 
+import { faKey } from "@fortawesome/free-solid-svg-icons/faKey";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { BlockChooser } from "@/components/BlockChooser";
+import { FaIcon } from "@/components/FaIcon";
 import { CloseIcon, HeartIcon, MenuIcon } from "@/components/icons";
 import { LanguageMenu } from "@/components/LanguageMenu";
 import { Logo } from "@/components/Logo";
@@ -20,6 +22,12 @@ import { CONTACT_URL } from "@/lib/links";
 // tema). Até 991 px (DS 2.18): logo, "Apoie" (só o coração) e o botão de menu, que abre uma gaveta
 // com as páginas (Contato e Apoie inclusos), as redes, o idioma e o tema. A gaveta fecha
 // ao trocar de página, com Esc e ao tocar fora; o foco volta para o botão de menu.
+// DS 2.28: "Minhas chaves" só com a identidade da API externa ligada: botão redondo com a
+// chave antes das redes (o texto no menu quebrava a linha entre 992 e 1.100 px) e, na
+// gaveta, em texto.
+// Importado sozinho: o catálogo de lib/faIcons não entra no pacote de todas as páginas.
+const KEY_ICON = { name: "key", w: faKey.icon[0], h: faKey.icon[1], d: String(faKey.icon[4]) };
+
 export function Header() {
   const notice = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -36,6 +44,20 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // "Painel de análise" não é link: abre a escolha do bloco (BlockChooser, ADR-0039).
+  // Várias páginas saem prontas do build e a identidade é ligada em tempo de execução: o
+  // cabeçalho pergunta ao servidor (cabeçalho X-ODB-Identidade: on ou off).
+  const [identity, setIdentity] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetch("/conta/situacao", { cache: "no-store" })
+      .then((response) => {
+        if (active) setIdentity(response.headers.get("X-ODB-Identidade") === "on");
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const home = { href: "/", label: t("nav.home") };
   const about = { href: "/sobre", label: t("nav.about") };
 
@@ -104,6 +126,18 @@ export function Header() {
         </Link>
         <div className="header-end">
           <div className="header-desktop">
+            {identity ? (
+              <Link
+                href="/conta"
+                prefetch={false}
+                className="icon-btn header-account"
+                aria-label={t("conta.navLink")}
+                title={t("conta.navLink")}
+                aria-current={path === "/conta" ? "page" : undefined}
+              >
+                <FaIcon icon={KEY_ICON} size={15} />
+              </Link>
+            ) : null}
             <div className="header-group" role="group" aria-label={t("nav.social")}>
               <ProjectLinks variant="header" />
             </div>
@@ -149,6 +183,11 @@ export function Header() {
               <Link href="/apoie" aria-current={path === "/apoie" ? "page" : undefined}>
                 {t("nav.supportLong")}
               </Link>
+              {identity ? (
+                <Link href="/conta" prefetch={false} aria-current={path === "/conta" ? "page" : undefined}>
+                  {t("conta.navLink")}
+                </Link>
+              ) : null}
               {(
                 [
                   ["/roadmap", "nav.roadmap"],

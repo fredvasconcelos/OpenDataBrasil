@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from odb_api.exports import exact_text
 from odb_api.kpis import provenance, to_float
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/v1", tags=["consulta"], responses=ERRORS)
 
 
 @router.post("/query", response_model=QueryOut, summary="Consulta de indicadores")
-def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
+def query(http: Request, d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
     """Indicadores x território x período x desagregação, com as regras semânticas.
 
     ``breakdown`` mapeia classificação → categorias (``null`` traz todas). As
@@ -26,7 +26,7 @@ def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
     """
     if body.sum_to is not None and not d.settings.derived_queries_enabled:
         raise SemanticError("Esta revisão permite somente valores publicados pela fonte")
-    limit = min(body.limit, d.settings.page_max)
+    limit = min(body.limit, d.settings.page_limit)
     request = IndicatorQuery(
         indicators=tuple(body.indicators),
         level=body.level,
@@ -51,6 +51,7 @@ def query(d: Deps, ctx: Ctx, body: QueryIn) -> QueryOut:
         raise QueryRejectedError("Página excede o limite do motor; reduza o parâmetro limit")
     rows = [dict(zip(result.columns, r, strict=True)) for r in result.rows]
     page = rows[:limit]
+    http.state.rows = len(page)
     has_more = len(rows) > limit
     return QueryOut(
         rows=[

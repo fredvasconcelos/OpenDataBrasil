@@ -31,6 +31,7 @@ from odb_api.schemas import (
 )
 from odb_semantics import SemanticError
 
+navigation_router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 KpiId = Annotated[str, Path(pattern=ID)]
 Level = Annotated[str, Query(pattern=ID, description="Nível territorial, ex.: uf.")]
@@ -62,14 +63,18 @@ def _cached_json(request: Request, release_id: str, key: str, body: bytes) -> Re
     return Response(body, media_type="application/json", headers=headers)
 
 
-@router.get("/portal/navigation", response_model=NavigationOut, summary="Navegação do portal")
+@navigation_router.get(
+    "/portal/navigation", response_model=NavigationOut, summary="Navegação do portal"
+)
 def navigation(request: Request, d: Deps, ctx: Ctx) -> Response:
     """Temas, subtemas e KPIs, com níveis, períodos e dimensões disponíveis."""
     body, _ = d.kpis.serialized(ctx)
     return _cached_json(request, ctx.release_id, "navigation", body)
 
 
-@router.get("/portal/index", response_model=PortalIndexOut, summary="Índice leve do portal")
+@navigation_router.get(
+    "/portal/index", response_model=PortalIndexOut, summary="Índice leve do portal"
+)
 def portal_index(request: Request, d: Deps, ctx: Ctx) -> Response:
     """Temas, subtemas e campos de busca; metadados completos em ``/kpis/{id}``."""
     return _cached_json(request, ctx.release_id, "index", d.kpis.serialized_index(ctx))
@@ -106,6 +111,7 @@ def kpi(request: Request, d: Deps, ctx: Ctx, kpi_id: KpiId) -> Response:
 
 @router.get("/kpis/{kpi_id}/map", response_model=MapOut, summary="Valores para o mapa")
 def kpi_map(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -119,7 +125,7 @@ def kpi_map(
     accumulate: AccumulateQ = False,
 ) -> MapOut:
     """Total do KPI em cada território do nível (ou a soma das categorias filtradas)."""
-    return d.kpis.map(
+    result = d.kpis.map(
         ctx,
         kpi_id,
         level=level,
@@ -131,6 +137,8 @@ def kpi_map(
         periods=periods,
         accumulate=accumulate,
     )
+    request.state.rows = len(result.values)
+    return result
 
 
 @router.get("/kpis/{kpi_id}/detail", response_model=DetailOut, summary="Detalhe (tooltip)")
@@ -197,6 +205,7 @@ def kpi_details(
 
 @router.get("/kpis/{kpi_id}/series", response_model=SeriesOut, summary="Série temporal")
 def kpi_series(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -212,7 +221,7 @@ def kpi_series(
     ] = None,
 ) -> SeriesOut:
     """Todos os períodos publicados de um território (ou somados no grão pedido)."""
-    return d.kpis.series(
+    result = d.kpis.series(
         ctx,
         kpi_id,
         geography=geography,
@@ -223,6 +232,8 @@ def kpi_series(
         periods=periods,
         accumulate=accumulate,
     )
+    request.state.rows = sum(len(item.points) for item in result.series)
+    return result
 
 
 @router.get(
@@ -258,6 +269,7 @@ def kpi_seasonal(
 
 @router.get("/kpis/{kpi_id}/table", response_model=TableOut, summary="Tabela")
 def kpi_table(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -286,7 +298,7 @@ def kpi_table(
     ] = None,
 ) -> TableOut:
     """Territórios do nível com o Total e as combinações de categorias, paginados."""
-    return d.kpis.table(
+    result = d.kpis.table(
         ctx,
         kpi_id,
         level=level,
@@ -296,7 +308,7 @@ def kpi_table(
         sort=sort,
         descending=order == "desc",
         offset=offset,
-        limit=limit,
+        limit=min(limit, d.settings.externa_page_max) if d.settings.mode == "externa" else limit,
         locate=locate,
         grain=grain,
         correction=correction,
@@ -304,6 +316,8 @@ def kpi_table(
         periods=periods,
         accumulate=accumulate,
     )
+    request.state.rows = len(result.rows)
+    return result
 
 
 @router.get(
@@ -344,6 +358,7 @@ FIELDS = r"^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,7}$"
 
 @router.get("/kpis/{kpi_id}/pivot", response_model=PivotOut, summary="Tabela dinâmica")
 def kpi_pivot(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -361,7 +376,7 @@ def kpi_pivot(
     """Linhas e colunas à escolha; os campos fora delas ficam no Total publicado (B6).
 
     Com ``periods``, só esses períodos (DS 2.9: a tabela segue o Período do portal)."""
-    return d.kpis.pivot(
+    result = d.kpis.pivot(
         ctx,
         kpi_id,
         level=level,
@@ -373,6 +388,8 @@ def kpi_pivot(
         categories=cats,
         periods=periods,
     )
+    request.state.rows = len(result.rows)
+    return result
 
 
 @router.get(
@@ -423,7 +440,7 @@ def _bi_package(
         413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
     },
 )
-def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
+def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     """CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados."""
     limit = exports.row_limit(body.kpi_id, d.settings.export_max_rows)
     levels = body.levels or [body.level]
@@ -599,6 +616,7 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
             f"{kpi_cfg.id}_{where}.{exports.EXTENSIONS[body.format]}",
         )
     )
+    request.state.rows = data.height
     return Response(
         content,
         media_type=exports.MEDIA_TYPES[body.format],

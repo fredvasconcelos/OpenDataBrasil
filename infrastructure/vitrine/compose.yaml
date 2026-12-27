@@ -124,10 +124,66 @@ services:
         # resto da pilha usa menos de 1.
         limits: { memory: 5g, cpus: "12" }
 
+  api-externa:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    # Uma consulta cara por vez: o semáforo é por processo.
+    command: [sh, -c, 'rm -rf /lakehouse/tmp/duckdb/* && exec uvicorn --factory odb_api.app:create_default_app --host 0.0.0.0 --port 8000 --no-access-log --workers 1']
+    environment:
+      ODB_ENV: prod
+      ODB_API_MODE: externa
+      ODB_API_WORKERS: "1"
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_LAKEHOUSE_ROOT_URI: file:///lakehouse
+      ODB_PG_HOST: postgres
+      ODB_PG_USER: odb_reader
+      ODB_PG_PASSWORD: ${ODB_READER_PASSWORD}
+      ODB_ACCESS_API_PASSWORD: ${ODB_ACCESS_API_PASSWORD:-}
+      ODB_LOG_LEVEL: ${ODB_LOG_LEVEL:-INFO}
+      ODB_DUCKDB_EXTENSION_DIRECTORY: /opt/duckdb/extensions
+      ODB_DUCKDB_MEMORY_LIMIT: ${ODB_API_EXTERNA_DUCKDB_MEMORY:-1GB}
+      ODB_DUCKDB_TEMP_DIRECTORY: /lakehouse/tmp/duckdb
+      ODB_DUCKDB_MAX_TEMP_DIRECTORY_SIZE: ${ODB_API_DUCKDB_MAX_TEMP:-4GB}
+      ODB_API_CORS_ORIGINS: ${ODB_API_CORS_ORIGINS:?defina no .env}
+      ODB_API_PORTAL_CONFIG_DIR: /app/configs/portal
+      ODB_API_PANORAMA_PATH: /app/configs/catalog/panorama.toml
+      ODB_API_RATE_LIMIT_VALKEY_URL: valkey://valkey:6379/1
+      ODB_API_TRUSTED_PROXIES: '["172.30.40.0/24"]'
+      ODB_API_KEYCLOAK_USERINFO_URL: http://keycloak:8080/auth/realms/odb/protocol/openid-connect/userinfo
+      ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_API_EXTERNA_TERMS_VERSION: ${ODB_API_EXTERNA_TERMS_VERSION:-}
+      ODB_API_WARM_ON_START: ${ODB_API_WARM_ON_START:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: odb-api-externa
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+    volumes:
+      - /srv/odb/gold:/lakehouse/gold:ro
+      - api_externa_duckdb_tmp:/lakehouse/tmp
+    networks: [backend, externa]
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 3g, cpus: "2" }
+
   portal:
     image: opendatabrasil/portal:${ODB_IMAGE_TAG}
     environment:
       ODB_API_INTERNAL_URL: http://api:8000
+      ODB_IDENTITY_ENABLED: ${ODB_IDENTITY_ENABLED:-false}
+      ODB_KEYCLOAK_PUBLIC_URL: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      ODB_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      ODB_API_EXTERNA_INTERNAL_URL: http://api-externa:8000
+      ODB_PORTAL_PUBLIC_URL: ${ODB_PORTAL_PUBLIC_URL:-}
+      ODB_PORTAL_SESSION_SECRET: ${ODB_PORTAL_SESSION_SECRET:-}
     networks: [backend, edge]
     depends_on:
       api: { condition: service_healthy }
@@ -158,13 +214,14 @@ services:
     environment:
       # Homologação fora dos buscadores; na VPS, pôr ODB_ROBOTS_TAG=all no .env.
       ODB_ROBOTS_TAG: ${ODB_ROBOTS_TAG:-noindex}
+      ODB_API_EXTERNA_HOST: ${ODB_API_EXTERNA_HOST:-api-externa.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./maintenance:/srv/maintenance:ro
       - caddy_data:/data
       # Log de acesso sem IP (ADR-0027); o metrics-aggregator lê e apaga.
       - caddy_logs:/var/log/caddy
-    networks: [edge, obs, tunnel]
+    networks: [edge, obs, tunnel, externa]
     depends_on:
       portal: { condition: service_healthy }
     healthcheck:
@@ -212,11 +269,10 @@ services:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
 
-  # --- Identidade da API externa (ADR-0066, E4b), perfil `identidade` -------------------
+  # --- Identidade da API externa (ADR-0066), perfil `identidade` ------------------------
   # Fora do `up` normal: sobe com `docker compose --profile identidade up -d keycloak`.
-  # Nada daqui passa pelo Caddy nem pelo túnel da Cloudflare. O console de administração
-  # só é alcançável em 127.0.0.1:8180, pela rede local ou por túnel SSH. A rota pública
-  # das telas de login (sem /admin) entra na E4c.
+  # O Caddy encaminha as rotas públicas do realm odb e os recursos de login pela backend.
+  # O console de administração usa 127.0.0.1:8180, acessível por túnel SSH.
   keycloak:
     # Keycloak 26.8.4 (21/12/2026). Exceção à regra dos 14 dias (ADR-0066, andamento): a
     # 26.8.2, última com mais de 14 dias, tem falhas corrigidas na 26.8.3 e na 26.8.4 que
@@ -235,7 +291,11 @@ services:
       KC_DB_POOL_MAX_SIZE: "5"
       KC_HTTP_ENABLED: "true"
       KC_HTTP_RELATIVE_PATH: /auth
+      # Antes de usar o hostname público, ajuste o Frontend URL do realm master para o loopback.
       KC_HOSTNAME: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      KC_HOSTNAME_ADMIN: http://127.0.0.1:8180/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.30.40.0/24
       KC_HEALTH_ENABLED: "true"
       # Administrador temporário do realm master: crie o definitivo com TOTP e apague
       # este (docs/runbooks/api-externa-identidade.md).
@@ -249,7 +309,7 @@ services:
       - ./keycloak/realm-odb.json:/opt/keycloak/data/import/realm-odb.json:ro
     ports:
       - "127.0.0.1:8180:8080"
-    networks: [backend, admin]
+    networks: [backend, admin, externa]
     depends_on:
       postgres: { condition: service_healthy }
     cap_drop: [ALL]
@@ -466,6 +526,14 @@ networks:
   obs: {}
   # Só para publicar o console do Keycloak em 127.0.0.1 (a backend é interna).
   admin: {}
+  # Caddy, api-externa e Keycloak (ADR-0066). Interna e separada da backend: o Caddy não
+  # alcança o PostgreSQL nem o Valkey. A api-externa e o Keycloak confiam no
+  # X-Forwarded-For só desta faixa.
+  externa:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.40.0/24
   # Só o Caddy e o cloudflared: o Caddy confia nesta faixa para ler o CF-Connecting-IP.
   tunnel:
     ipam:
@@ -475,6 +543,7 @@ networks:
 volumes:
   pg_data: {}
   api_duckdb_tmp: {}
+  api_externa_duckdb_tmp: {}
   caddy_data: {}
   caddy_logs: {}
   prom_data: {}

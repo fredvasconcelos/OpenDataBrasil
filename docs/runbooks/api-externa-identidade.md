@@ -1,11 +1,13 @@
 # Runbook: identidade da API externa (Keycloak e odb_access)
 
-Escopo: ADR-0066, passo E4b. Cobre o Keycloak, o banco `odb_access` e a CLI
-`odb api-clients` na Vitrine. A rota pública das telas de login e o serviço `api-externa`
-entram na E4c. A página de administração entra na E4d.
+Escopo: ADR-0066, passos E4b e E4c. Cobre o Keycloak, o banco `odb_access`, a CLI
+`odb api-clients`, o serviço `api-externa` e a página "Minhas chaves" do portal. A página
+de administração entra na E4d.
 
-**Regra:** nada desta pilha passa pelo Caddy nem pelo túnel da Cloudflare. O console do
-Keycloak escuta só em `127.0.0.1:8180` no servidor e é usado por túnel SSH.
+**Regra:** pelo túnel da Cloudflare passam só a API externa (`/api/v1/*`, `/health`) e as
+telas de login do realm `odb` (`/auth/realms/odb/*`, `/auth/resources/*`), no host
+`api.opendatabrasil.org`. O console do Keycloak, o realm `master` e a CLI nunca passam: o
+Caddy responde 404 a eles, e o console escuta só em `127.0.0.1:8180`, usado por túnel SSH.
 
 ## O que existe
 
@@ -17,6 +19,9 @@ Keycloak escuta só em `127.0.0.1:8180` no servidor e é usado por túnel SSH.
 | Keycloak 26.8.4 | serviço `keycloak`, perfil `identidade` | realm versionado em `infrastructure/vitrine/keycloak/realm-odb.json` |
 | CLI | serviço `access-admin`, perfil `identidade` | `odb api-clients ...` com o papel `odb_access_admin` |
 | Planos (quotas) | `configs/api_externa/planos.toml` | números do piloto **pendentes** de aprovação |
+| API externa | serviço `api-externa`, perfil `identidade` | `ODB_API_MODE=externa`, 1 processo, 3 GiB; Valkey na base 1 |
+| Borda | bloco `http://{$ODB_API_EXTERNA_HOST}` do `Caddyfile`, rede `externa` | log sem IP, sem query de `/conta/retorno` e sem `request>uri` na API |
+| Minhas chaves | portal, rotas `/conta/*` | desligada até `ODB_IDENTITY_ENABLED=true`; sem isso, tudo em `/conta` dá 404 |
 
 ## Primeira subida do Keycloak
 
@@ -50,6 +55,52 @@ Keycloak escuta só em `127.0.0.1:8180` no servidor e é usado por túnel SSH.
 O realm só é importado se ainda não existir. Mudança feita depois no
 `realm-odb.json` não chega ao banco sozinha: aplique pelo console e atualize o arquivo
 no mesmo commit.
+
+## Abertura externa (E4c)
+
+Faça na homologação antes da VPS, e só depois da data da exceção do Keycloak (ADR-0066).
+
+1. **Frontend URL do realm master.** Pelo túnel SSH, no console, em *Realm settings* do
+   realm **master**, defina *Frontend URL* como `http://127.0.0.1:8180/auth`. Sem isso, o
+   console anuncia o host público ao trocar `ODB_KEYCLOAK_URL`. Confira depois que o
+   emissor do master é o loopback e o do `odb` é o público.
+2. **`.env` da Vitrine.** Preencha:
+   - `ODB_API_EXTERNA_HOST=api.opendatabrasil.org`;
+   - `ODB_KEYCLOAK_URL=https://api.opendatabrasil.org/auth`;
+   - `ODB_KEYCLOAK_PORTAL_URL` e `ODB_PORTAL_PUBLIC_URL` com a URL pública do portal (as
+     URIs de retorno do realm saem daí; reimporte ou ajuste pelo console);
+   - `ODB_API_EXTERNA_TERMS_VERSION` só quando houver texto de termos aprovado (vazio,
+     a página não pede aceite).
+   O `deploy.sh` gera `ODB_PORTAL_SESSION_SECRET` (32 bytes). Trocar o segredo encerra
+   todas as sessões do portal.
+3. **Subida:**
+
+   ```bash
+   docker compose --env-file .env --profile identidade up -d --wait keycloak api-externa
+   ```
+
+4. **Túnel da Cloudflare.** No túnel fixo, adicione a rota pública
+   `api.opendatabrasil.org` → serviço `http://caddy:80`, com **HTTP Host Header** igual a
+   `api.opendatabrasil.org`. Não crie rota para `127.0.0.1:8180` nem para outro caminho.
+5. **Conferência de fora** (de outra rede):
+   - `curl -s https://api.opendatabrasil.org/health` responde 200;
+   - `/auth/admin/` e `/auth/realms/master/` respondem 404;
+   - `/api/v1/catalog` sem chave responde 401; com chave, 200 e os cabeçalhos
+     `RateLimit-*` e `X-ODB-*`.
+6. **Página Minhas chaves.** Com o resto conferido, `ODB_IDENTITY_ENABLED=true` no `.env`
+   e recrie o portal. O ícone da chave aparece no cabeçalho (o navegador consulta
+   `/conta/situacao`, que responde 204 com `X-ODB-Identidade: on|off`). Para desligar,
+   volte a `false` e recrie o portal: as chaves já emitidas continuam valendo na API.
+
+Limites da API externa (variáveis `ODB_API_EXTERNA_*` da API):
+
+- antes da autenticação, 120 pedidos por minuto por IP e 20 respostas 401 por IP em 10
+  minutos; acima disso, 429 com `Retry-After`;
+- depois, as quotas do plano da chave e, só para os pedidos que passam nelas, o teto global
+  do serviço (`[global]` do `planos.toml`);
+- sem Valkey, os contadores valem por processo por 30 s, com aviso no log;
+- uma revogação ou suspensão feita pela CLI pode levar até 30 s para valer (cache da
+  verificação de chaves); a revogação pela página vale na hora para a própria chave.
 
 ## Contas e chaves (CLI)
 
@@ -99,6 +150,12 @@ No servidor, em `/srv/odb/app`, prefixe cada comando com
 ## Testes
 
 - Unitários: `tests/unit/catalog/test_api_access.py` (formato das chaves, planos, realm).
+- API externa: `tests/unit/api/test_external.py` e o contrato
+  `tests/contracts/openapi-externa.json` (o do portal não muda).
+- Borda: `tests/vitrine/check_api_externa.py` (Caddy fixado, serviços falsos) e
+  `infrastructure/scripts/caddy_log_check.sh` (log sem IP nem código OIDC).
+- Portal: `design-system/portal/src/app/conta/*.test.ts*` e
+  `src/lib/identity/identity.test.ts`.
 - Integração: `tests/integration/test_access_db.py`, no banco `odb_access_test` do
   Compose local. Exige `ODB_KEYCLOAK_DB_PASSWORD`, `ODB_ACCESS_ADMIN_PASSWORD` e
   `ODB_ACCESS_API_PASSWORD` no `.env`. Num volume do PostgreSQL já existente, rode uma vez:

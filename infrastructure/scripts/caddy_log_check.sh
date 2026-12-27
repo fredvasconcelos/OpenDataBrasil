@@ -79,6 +79,10 @@ done
 BODY=$(client "http://$NAME-proxy/dashboard?kpi=populacao_teste")
 client --post-data '{"kpi_id":"populacao_teste","format":"csv"}' \
   "http://$NAME-proxy/odb-api/exports" >/dev/null
+# Retorno do login (ADR-0066): o código OIDC e o state não podem ir para o log.
+# POST: o portal falso responde 200 a tudo, e um GET entraria na contagem de visitas.
+client --post-data "" "http://$NAME-proxy/conta/retorno?state=estado-secreto&code=codigo-secreto-oidc&iss=x" \
+  >/dev/null || true
 # O IP real do cliente na rede de teste (o que o Caddy veria como remote_ip).
 CLIENT_NET=$(docker network inspect "$NAME" -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}')
 CLIENT_PREFIX=${CLIENT_NET%.*}
@@ -105,6 +109,8 @@ check_absent "47.0698" "a longitude"
 check_absent "99999" "o metro code"
 check_absent '"headers"' "cabeçalhos da requisição"
 check_absent "resp_headers" "cabeçalhos da resposta"
+check_absent "codigo-secreto-oidc" "o código do login"
+check_absent "estado-secreto" "o state do login"
 
 check_present() {
   if ! grep -qF -- "$1" <<<"$LOG"; then

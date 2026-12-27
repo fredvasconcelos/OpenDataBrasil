@@ -86,6 +86,7 @@ grep -q "^ODB_METRICS_READER_PASSWORD=" .env || echo "ODB_METRICS_READER_PASSWOR
 for v in ODB_KEYCLOAK_DB_PASSWORD ODB_ACCESS_ADMIN_PASSWORD ODB_ACCESS_API_PASSWORD ODB_KEYCLOAK_BOOTSTRAP_PASSWORD; do
   grep -q "^\$v=" .env || echo "\$v=\$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)" >> .env
 done
+grep -q "^ODB_PORTAL_SESSION_SECRET=" .env || echo "ODB_PORTAL_SESSION_SECRET=\$(openssl rand -hex 32)" >> .env
 EOF
 compose_remoto "up -d --wait postgres" >/dev/null
 # Banco de métricas (ADR-0027): idempotente; cria na 1ª vez e reaplica senhas e permissões.

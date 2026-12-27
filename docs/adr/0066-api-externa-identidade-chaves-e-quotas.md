@@ -136,3 +136,40 @@ Nada é aberto ao público antes da homologação doméstica (§26.2).
 - O TOTP obrigatório para o papel `odb-admin` do realm `odb` entra com a página de
   administração (E4d). Até lá, o administrador do realm master cadastra o TOTP na
   primeira entrada (runbook).
+- 27/12/2026: E4c feita, sem implantação. Componentes:
+  - modo `externa` da API (`ODB_API_MODE=externa`), no serviço `api-externa` do perfil
+    `identidade`:
+    - chave pessoal no `Authorization: Bearer`; chave na URL dá 400 e some do log;
+    - antes da autenticação, teto por IP (120 por minuto e 20 respostas 401 em 10
+      minutos); depois, as quotas do plano da chave; o teto global só conta os pedidos que
+      passam nas quotas da chave;
+    - cabeçalhos `RateLimit-*`, `X-ODB-Quota-Day-Remaining` e `X-ODB-Rows-Day-Remaining`;
+      linhas contadas por pedido e consumo diário no `usage_daily`;
+    - resposta acima do teto de bytes dá 413, salvo a exportação;
+    - OpenAPI próprio (`tests/contracts/openapi-externa.json`); o do portal não mudou;
+    - só catálogo, território, KPI e consulta; ficam fora as rotas de contas públicas,
+      de métricas e de navegação do portal, e o catálogo mostra só datasets
+      `public_authorized`;
+    - sem cache de respostas nem OpenTelemetry nesse modo;
+    - autosserviço (`/conta/*` da API) com o token do Keycloak, validado pelo `userinfo`
+      e pelo `azp`, sem biblioteca JWT nova;
+  - migração `0002` do `odb_access`: ações `conta_vinculada` e `termos_aceitos` na
+    auditoria e as permissões do autosserviço;
+  - borda: rede `externa` só entre Caddy, `api-externa` e Keycloak; bloco do host
+    `api.opendatabrasil.org` com API, `/health` e as telas do realm `odb`; console e realm
+    `master` com 404; log sem IP e sem a query do retorno OIDC;
+  - portal: página "Minhas chaves" (`/conta`, DS 2.28.0), com código + PKCE S256 no
+    servidor, sessão em cookie cifrado (AES-GCM, chave por HKDF, `__Host-` em HTTPS) e
+    desligada até `ODB_IDENTITY_ENABLED=true`.
+- Fora da v1 da E4c:
+  - **contas públicas** (dados de pessoas físicas, como o Portal da Transparência) ficam
+    fora do modo `externa` até a decisão sobre esses dados no BI;
+  - **paginação por cursor**: segue o `offset` com teto de 100.000;
+  - **termos de uso**: `ODB_API_EXTERNA_TERMS_VERSION` vazio; sem texto aprovado, a página
+    não pede aceite.
+- Limites conhecidos: a revogação ou suspensão pela CLI leva até 30 s para valer (cache da
+  verificação de chaves); pedidos simultâneos já admitidos podem terminar a autenticação
+  depois de o IP atingir o teto de 401.
+- Testes da E4c: 1.380 unitários e de contrato; 26 de integração no Postgres 17; Valkey
+  real; 352 do portal; borda com o Caddy fixado (`check_api_externa.py`, log sem código
+  OIDC); fluxo de login no navegador contra o Keycloak real.

@@ -23,9 +23,10 @@ import json
 import re
 import secrets
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -237,6 +238,85 @@ def normalize_email(email: str) -> str:
     return value
 
 
+def _audit(
+    actor: str,
+    conn: Connection,
+    action: str,
+    account_id: UUID | None,
+    key_id: UUID | None = None,
+    *,
+    detail: str = "{}",
+) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO audit_event (actor, action, account_id, key_id, detail) "
+            "VALUES (:actor, :action, :account_id, :key_id, CAST(:detail AS jsonb))"
+        ),
+        {
+            "actor": actor,
+            "action": action,
+            "account_id": account_id,
+            "key_id": key_id,
+            "detail": detail,
+        },
+    )
+
+
+def _issue_key(conn: Connection, actor: str, account_id: UUID, label: str, days: int) -> IssuedKey:
+    expires_at = datetime.now(UTC) + timedelta(days=days)
+    for _ in range(5):
+        prefix, secret, token = generate_key()
+        try:
+            with conn.begin_nested():
+                key_id: UUID = conn.execute(
+                    text(
+                        "INSERT INTO api_key "
+                        "(account_id, prefix, secret_sha256, label, expires_at) "
+                        "VALUES (:account, :prefix, :digest, :label, :expires) "
+                        "RETURNING key_id"
+                    ),
+                    {
+                        "account": account_id,
+                        "prefix": prefix,
+                        "digest": secret_digest(secret),
+                        "label": label,
+                        "expires": expires_at,
+                    },
+                ).scalar_one()
+            break
+        except IntegrityError:  # prefixo repetido (40 bits): sorteia de novo
+            continue
+    else:  # pragma: no cover - cinco colisões seguidas de 40 bits
+        msg = "não foi possível sortear um prefixo livre"
+        raise AccessError(msg)
+    _audit(
+        actor,
+        conn,
+        "chave_emitida",
+        account_id,
+        key_id,
+        detail=_json({"prefixo": prefix, "rotulo": label, "dias": days}),
+    )
+    return IssuedKey(key_id=key_id, prefix=prefix, token=token, expires_at=expires_at)
+
+
+def _revoke_key(
+    conn: Connection, actor: str, account_id: UUID, key_id: UUID, prefix: str, *, reason: str
+) -> None:
+    conn.execute(
+        text("UPDATE api_key SET revoked_at = now(), revoked_reason = :reason WHERE key_id = :id"),
+        {"reason": reason, "id": key_id},
+    )
+    _audit(
+        actor,
+        conn,
+        "chave_revogada",
+        account_id,
+        key_id,
+        detail=_json({"prefixo": prefix.strip().lower(), "motivo": reason}),
+    )
+
+
 class AccessAdmin:
     """Ações de administração; cada uma grava a auditoria na mesma transação."""
 
@@ -247,28 +327,6 @@ class AccessAdmin:
         self._engine = engine
         self._actor = actor
         self._plans = plans
-
-    def _audit(
-        self,
-        conn: Connection,
-        action: str,
-        account_id: UUID | None,
-        key_id: UUID | None = None,
-        detail: str = "{}",
-    ) -> None:
-        conn.execute(
-            text(
-                "INSERT INTO audit_event (actor, action, account_id, key_id, detail) "
-                "VALUES (:actor, :action, :account_id, :key_id, CAST(:detail AS jsonb))"
-            ),
-            {
-                "actor": self._actor,
-                "action": action,
-                "account_id": account_id,
-                "key_id": key_id,
-                "detail": detail,
-            },
-        )
 
     def _check_plan(self, plan: str) -> None:
         if plan not in self._plans:
@@ -308,7 +366,7 @@ class AccessAdmin:
             except IntegrityError as exc:
                 msg = f"já existe conta com o e-mail {address}"
                 raise AccessError(msg) from exc
-            self._audit(conn, "conta_criada", account_id, detail=_json({"plano": plan}))
+            _audit(self._actor, conn, "conta_criada", account_id, detail=_json({"plano": plan}))
         return account_id
 
     def set_status(self, email: str, status: Status, reason: str) -> None:
@@ -326,7 +384,7 @@ class AccessAdmin:
                 {"status": status, "id": row.account_id},
             )
             action = "conta_suspensa" if status == "suspensa" else "conta_reativada"
-            self._audit(conn, action, row.account_id, detail=_json({"motivo": reason}))
+            _audit(self._actor, conn, action, row.account_id, detail=_json({"motivo": reason}))
 
     def set_plan(self, email: str, plan: str) -> None:
         """Troca o plano (as quotas) da conta."""
@@ -340,8 +398,12 @@ class AccessAdmin:
                 text("UPDATE account SET plan = :plan, updated_at = now() WHERE account_id = :id"),
                 {"plan": plan, "id": row.account_id},
             )
-            self._audit(
-                conn, "plano_alterado", row.account_id, detail=_json({"de": row.plan, "para": plan})
+            _audit(
+                self._actor,
+                conn,
+                "plano_alterado",
+                row.account_id,
+                detail=_json({"de": row.plan, "para": plan}),
             )
 
     def issue_key(self, email: str, label: str, days: int = DEFAULT_KEY_DAYS) -> IssuedKey:
@@ -353,45 +415,12 @@ class AccessAdmin:
         if not 1 <= days <= MAX_KEY_DAYS:
             msg = f"validade precisa ser de 1 a {MAX_KEY_DAYS} dias"
             raise AccessError(msg)
-        expires_at = datetime.now(UTC) + timedelta(days=days)
         with self._engine.begin() as conn:
             row = self._account_row(conn, email)
             if row.status != "ativa":
                 msg = "conta suspensa não recebe chave nova"
                 raise AccessError(msg)
-            for _ in range(5):
-                prefix, secret, token = generate_key()
-                try:
-                    with conn.begin_nested():
-                        key_id: UUID = conn.execute(
-                            text(
-                                "INSERT INTO api_key "
-                                "(account_id, prefix, secret_sha256, label, expires_at) "
-                                "VALUES (:account, :prefix, :digest, :label, :expires) "
-                                "RETURNING key_id"
-                            ),
-                            {
-                                "account": row.account_id,
-                                "prefix": prefix,
-                                "digest": secret_digest(secret),
-                                "label": label,
-                                "expires": expires_at,
-                            },
-                        ).scalar_one()
-                    break
-                except IntegrityError:  # prefixo repetido (40 bits): sorteia de novo
-                    continue
-            else:  # pragma: no cover - cinco colisões seguidas de 40 bits
-                msg = "não foi possível sortear um prefixo livre"
-                raise AccessError(msg)
-            self._audit(
-                conn,
-                "chave_emitida",
-                row.account_id,
-                key_id,
-                _json({"prefixo": prefix, "rotulo": label, "dias": days}),
-            )
-        return IssuedKey(key_id=key_id, prefix=prefix, token=token, expires_at=expires_at)
+            return _issue_key(conn, self._actor, row.account_id, label, days)
 
     def revoke_key(self, prefix: str, reason: str) -> None:
         """Revoga a chave pelo prefixo. Não há como desfazer: emita outra."""
@@ -410,20 +439,7 @@ class AccessAdmin:
             if row.revoked_at is not None:
                 msg = "a chave já está revogada"
                 raise AccessError(msg)
-            conn.execute(
-                text(
-                    "UPDATE api_key SET revoked_at = now(), revoked_reason = :reason "
-                    "WHERE key_id = :id"
-                ),
-                {"reason": reason, "id": row.key_id},
-            )
-            self._audit(
-                conn,
-                "chave_revogada",
-                row.account_id,
-                row.key_id,
-                _json({"prefixo": prefix.strip().lower(), "motivo": reason}),
-            )
+            _revoke_key(conn, self._actor, row.account_id, row.key_id, prefix, reason=reason)
 
     def accounts(self) -> list[Account]:
         """Contas, com o número de chaves válidas de cada uma."""
@@ -482,6 +498,7 @@ class KeyIdentity:
     account_id: UUID
     prefix: str
     plan: str
+    expires_at: datetime | None = None
 
 
 class KeyVerifier:
@@ -519,7 +536,11 @@ class KeyVerifier:
         if row.expires_at <= datetime.now(UTC):
             return None
         return KeyIdentity(
-            key_id=row.key_id, account_id=row.account_id, prefix=prefix, plan=row.plan
+            key_id=row.key_id,
+            account_id=row.account_id,
+            prefix=prefix,
+            plan=row.plan,
+            expires_at=row.expires_at,
         )
 
 
@@ -533,3 +554,164 @@ def _reason(reason: str) -> str:
 
 def _json(data: Mapping[str, object]) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True)
+
+
+class SelfServiceError(AccessError):
+    """Recusa do autosserviço com código estável para a API."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class PersonalAccount:
+    """Conta autenticada e bloqueada até o fim da transação do autosserviço."""
+
+    conn: Connection
+    account_id: UUID
+    email: str
+    display_name: str
+    plan: str
+    status: str
+    terms_version: str | None
+
+    @property
+    def actor(self) -> str:
+        return f"conta:{self.email}"
+
+    def usage(self, day: date) -> dict[str, int]:
+        """Consumo agregado da conta, inclusive de chaves já revogadas."""
+        row = self.conn.execute(
+            text(
+                "SELECT coalesce(sum(requests), 0), coalesce(sum(rows), 0) "
+                "FROM usage_daily JOIN api_key USING (key_id) "
+                "WHERE account_id = :id AND day = :day"
+            ),
+            {"id": self.account_id, "day": day},
+        ).one()
+        return {"requests": int(row[0]), "rows": int(row[1])}
+
+    def list_keys(self) -> list[dict[str, Any]]:
+        """Chaves da conta sem o segredo nem o seu resumo."""
+        result = self.conn.execute(
+            text(
+                "SELECT prefix, label, created_at, expires_at, revoked_at, last_used_at, "
+                "CASE WHEN revoked_at IS NOT NULL THEN 'revoked' "
+                "WHEN expires_at <= now() THEN 'expired' ELSE 'active' END AS state "
+                "FROM api_key WHERE account_id = :id ORDER BY created_at"
+            ),
+            {"id": self.account_id},
+        )
+        return [dict(row) for row in result.mappings()]
+
+    def accept_terms(self, version: str, required: str) -> None:
+        if not required or version != required:
+            raise SelfServiceError("termos_divergentes", "Versão dos termos divergente.")
+        self.conn.execute(
+            text(
+                "UPDATE account SET terms_version = :version, terms_accepted_at = now(), "
+                "updated_at = now() WHERE account_id = :id"
+            ),
+            {"id": self.account_id, "version": version},
+        )
+        _audit(
+            self.actor,
+            self.conn,
+            "termos_aceitos",
+            self.account_id,
+            detail=_json({"versao": version}),
+        )
+
+    def issue_key(self, label: str, days: int, required: str, maximum: int) -> IssuedKey:
+        if required and self.terms_version != required:
+            raise SelfServiceError("termos_pendentes", "Aceite os termos antes de criar uma chave.")
+        active = self.conn.execute(
+            text(
+                "SELECT count(*) FROM api_key WHERE account_id = :id "
+                "AND revoked_at IS NULL AND expires_at > now()"
+            ),
+            {"id": self.account_id},
+        ).scalar_one()
+        if active >= maximum:
+            raise SelfServiceError("limite_de_chaves", "Limite de chaves ativas atingido.")
+        return _issue_key(self.conn, self.actor, self.account_id, label, days)
+
+    def revoke_key(self, prefix: str, reason: str | None) -> None:
+        row = self.conn.execute(
+            text(
+                "SELECT key_id, revoked_at FROM api_key "
+                "WHERE account_id = :id AND prefix = :prefix FOR UPDATE"
+            ),
+            {"id": self.account_id, "prefix": prefix},
+        ).one_or_none()
+        if row is None:
+            raise SelfServiceError("chave_nao_encontrada", "Chave não encontrada.")
+        if row.revoked_at is None:
+            _revoke_key(
+                self.conn,
+                self.actor,
+                self.account_id,
+                row.key_id,
+                prefix,
+                reason=(reason or "").strip() or "revogada pela pessoa",
+            )
+
+
+@contextmanager
+def personal_account(engine: Engine, sub: UUID, email: str) -> Iterator[PersonalAccount]:
+    """Resolve o vínculo e serializa as ações da pessoa, inclusive a contagem de chaves."""
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "SELECT account_id, email, display_name, plan, status, terms_version, keycloak_sub "
+                "FROM account WHERE keycloak_sub = :sub OR email = :email "
+                "ORDER BY (keycloak_sub = :sub) DESC NULLS LAST LIMIT 1 FOR UPDATE"
+            ),
+            {"sub": sub, "email": email.strip().lower()},
+        ).one_or_none()
+        if row is None:
+            raise SelfServiceError("sem_conta", "Não há conta cadastrada para este acesso.")
+        if row.keycloak_sub is not None and row.keycloak_sub != sub:
+            raise SelfServiceError("conta_vinculada_a_outro", "Conta vinculada a outro usuário.")
+        if row.status != "ativa":
+            raise SelfServiceError("conta_suspensa", "Conta suspensa.")
+        account = PersonalAccount(
+            conn,
+            row.account_id,
+            row.email,
+            row.display_name,
+            row.plan,
+            row.status,
+            row.terms_version,
+        )
+        if row.keycloak_sub is None:
+            conn.execute(
+                text(
+                    "UPDATE account SET keycloak_sub = :sub, updated_at = now() "
+                    "WHERE account_id = :id"
+                ),
+                {"sub": sub, "id": account.account_id},
+            )
+            _audit(account.actor, conn, "conta_vinculada", account.account_id)
+        yield account
+
+
+def record_usage(
+    engine: Engine, key_id: UUID, day: date, rows: int, size: int, *, touch: bool
+) -> None:
+    """Acumula o consumo da resposta e, quando devido, marca o último uso."""
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO usage_daily (day, key_id, requests, rows, bytes) "
+                "VALUES (:day, :key, 1, :rows, :size) ON CONFLICT (day, key_id) DO UPDATE SET "
+                "requests = usage_daily.requests + 1, rows = usage_daily.rows + excluded.rows, "
+                "bytes = usage_daily.bytes + excluded.bytes, updated_at = now()"
+            ),
+            {"key": key_id, "day": day, "rows": rows, "size": size},
+        )
+        if touch:
+            conn.execute(
+                text("UPDATE api_key SET last_used_at = now() WHERE key_id = :key"), {"key": key_id}
+            )

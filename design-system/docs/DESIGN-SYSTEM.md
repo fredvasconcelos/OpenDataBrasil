@@ -3,6 +3,30 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.28.0 — Minhas chaves (27/12/2026)
+
+Página nova `/conta` (ADR-0066, E4c), em que a pessoa logada cria e revoga as próprias
+chaves da API externa. Só existe com `ODB_IDENTITY_ENABLED=true`; desligada, todas as rotas
+`/conta` dão 404 e o cabeçalho não muda.
+
+- **Estrutura:** página de conteúdo (`.page.page-wide`) em seções: conta, plano e uso de
+  hoje, termos (quando houver versão vigente), criação e tabela de chaves.
+- **Chave criada:** aparece uma única vez, num cartão que recebe o foco, com botão de
+  copiar e aviso de que não será mostrada de novo.
+- **Revogação:** confirmação na própria linha da tabela, sem modal.
+- **Cabeçalho:** botão redondo com a chave (FA `key`, rótulo e dica "Minhas chaves") antes
+  das redes; na gaveta, em texto. O link é decidido no navegador, porque há páginas geradas
+  no build: `/conta/situacao` responde 204 com `X-ODB-Identidade: on|off`.
+- **Reaproveita** `.card`, `.btn-primary`, `.btn-outline`, `button.primary`, `.data-table`,
+  `.table-wrap`, `.table-alert`, `.status`, `.support-pix-key` e `.support-copy-status`.
+- **Classes novas**, só com tokens: `.conta-page`, `.conta-user`, `.conta-facts`,
+  `.conta-fields`, `.conta-field`, `.conta-check`, `.conta-actions`, `.conta-secret`,
+  `.conta-keys`, `.conta-confirm` e `.header-account`. Entre 992 e 1279 px, com o botão
+  presente, os espaços do cabeçalho encolhem para não antecipar a quebra do menu.
+- **Textos** no grupo `conta` de `messages/pt-BR.json`.
+- **Acessibilidade:** conferida com axe-core nos estados vazio, com chave nova e em
+  confirmação; falta a revisão manual completa (`design:accessibility-review`).
+
 ## DS 2.27.1 — critério das cores, ordem e respiro dos temas (13/12/2026)
 
 - Documenta o critério das famílias de cor e a tabela por macrotema (seção 8, "Cores dos temas").

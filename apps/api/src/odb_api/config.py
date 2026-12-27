@@ -7,6 +7,8 @@ HTTP, com o prefixo ``ODB_API_``.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,6 +17,20 @@ class ApiSettings(BaseSettings):
     """Parâmetros do serviço HTTP."""
 
     model_config = SettingsConfigDict(env_prefix="ODB_API_", extra="ignore", frozen=True)
+
+    mode: Literal["portal", "externa"] = "portal"
+    externa_ip_per_minute: int = Field(default=120, ge=1)
+    externa_auth_failures_per_10min: int = Field(default=20, ge=1)
+    externa_page_max: int = Field(default=10_000, ge=1, le=10_000)
+    externa_max_response_bytes: int = Field(default=5 * 1024 * 1024, ge=1)
+    externa_terms_version: str = ""
+    keycloak_userinfo_url: str = ""
+    keycloak_client_id: str = "odb-portal"
+    externa_max_active_keys: int = Field(default=5, ge=1)
+
+    @property
+    def page_limit(self) -> int:
+        return self.externa_page_max if self.mode == "externa" else self.page_max
 
     scope: str = "demografia"
     portal_config_dir: str = "configs/portal"

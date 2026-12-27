@@ -36,6 +36,8 @@ jobs:
         run: uv run python -I tests/vitrine/check_maintenance.py
       - name: Log de acesso da Vitrine sem IP (ADR-0027)
         run: PYTHON="uv run python" bash infrastructure/scripts/caddy_log_check.sh
+      - name: Rotas públicas da API externa
+        run: uv run python -I tests/vitrine/check_api_externa.py
 
   portal:
     name: Portal (tipos, lint, testes, build e contrato)

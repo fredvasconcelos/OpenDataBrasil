@@ -64,17 +64,21 @@ def _dataset(row: dict[str, object]) -> DatasetOut:
     )
 
 
+def _visible(d: Deps, row: dict[str, object]) -> bool:
+    return d.settings.mode == "portal" or row.get("access_classification") == "public_authorized"
+
+
 @router.get("/datasets", response_model=list[DatasetOut], summary="Datasets")
 def datasets(d: Deps) -> list[DatasetOut]:
     """Datasets habilitados, com licença."""
-    return [_dataset(r) for r in d.catalog.datasets()]
+    return [_dataset(r) for r in d.catalog.datasets() if _visible(d, r)]
 
 
 @router.get("/datasets/{dataset_id}", response_model=DatasetOut, summary="Dataset")
 def dataset(d: Deps, dataset_id: Annotated[str, Path(pattern=r"^[a-z0-9\-]{1,80}$")]) -> DatasetOut:
     """Um dataset."""
     found = d.catalog.datasets(dataset_id)
-    if not found:
+    if not found or not _visible(d, found[0]):
         msg = f"dataset inexistente: {dataset_id}"
         raise NotFoundError(msg)
     return _dataset(found[0])

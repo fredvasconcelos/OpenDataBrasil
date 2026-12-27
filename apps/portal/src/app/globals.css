@@ -2503,3 +2503,40 @@ a.kpi-link:hover { text-decoration: underline; }
 .tt-sex-grid { table-layout: fixed; }
 .tt-sex-grid th, .tt-sex-grid td { white-space: normal; overflow-wrap: anywhere; }
 .tt-sex-grid th:first-child { width: 11rem; }
+
+/* ---------- Minhas chaves (/conta, DS 2.28.0) ---------- */
+.conta-page h2 { margin: 0 0 var(--odbr-space-3); }
+.conta-user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--odbr-space-3); }
+.conta-user p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.conta-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--odbr-space-3) var(--odbr-space-6); margin: 0; }
+.conta-facts dt { font-size: var(--odbr-fs-small); font-weight: 800; color: var(--odbr-text-muted); }
+.conta-facts dd { margin: 0; font-weight: 700; color: var(--odbr-text); font-variant-numeric: tabular-nums; }
+.conta-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--odbr-space-3); }
+.conta-field { display: flex; flex-direction: column; gap: var(--odbr-space-1); font-size: var(--odbr-fs-ui); font-weight: 800; }
+.conta-field input { width: min(20rem, calc(100vw - 2rem - 2 * var(--odbr-page-pad))); }
+.conta-fields button.primary { min-height: 2.75rem; }
+/* button.primary venceria button:disabled: sem isto o botão bloqueado parece ativo. */
+.conta-fields button.primary:disabled { background: var(--odbr-bg-subtle); color: var(--odbr-text-disabled); border-color: var(--odbr-border-control); }
+.header-account[aria-current="page"] { background: var(--odbr-bg-selected); border-color: var(--odbr-primary); color: var(--odbr-text-active); }
+/* O botão da chave não pode antecipar a quebra do menu: com ele, os espaços do cabeçalho encolhem. */
+@media (min-width: 992px) and (max-width: 1279px) {
+  .header:has(.header-account) { gap: var(--odbr-space-4); }
+  .header:has(.header-account) .header-nav a { padding-inline: var(--odbr-space-2); }
+  .header:has(.header-account) .header-nav + .header-support { margin-left: calc(var(--odbr-space-2) - var(--odbr-space-4)); }
+  .header:has(.header-account) .header-end { gap: var(--odbr-space-2); }
+}
+.conta-check { display: inline-flex; align-items: center; gap: var(--odbr-space-2); min-height: 2.75rem; font-weight: 700; }
+.conta-check input { flex: none; }
+.conta-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2) var(--odbr-space-3); }
+.conta-secret { display: flex; flex-direction: column; gap: var(--odbr-space-3); border-color: var(--odbr-primary); scroll-margin-top: 5rem; }
+.conta-secret > * { margin: 0; }
+.conta-secret h3 { overflow-wrap: anywhere; }
+.conta-page .table-wrap { background: var(--odbr-bg-surface); }
+.conta-keys th, .conta-keys td { text-align: left; }
+/* A tabela de chaves não seleciona linhas: sem cursor nem realce de linha clicável. */
+.conta-keys tbody tr, .conta-keys tbody tr:hover, .conta-keys tbody tr:active { cursor: default; background: transparent; }
+.conta-confirm { min-width: 14rem; white-space: normal; }
+.conta-confirm p { margin: 0 0 var(--odbr-space-2); font-size: var(--odbr-fs-small); }
+/* Foco levado por script depois de uma ação: o cabeçalho fixo do celular não o encobre. */
+.conta-page :is(h2, .table-alert)[tabindex] { scroll-margin-top: 5rem; }
+.conta-page h2[tabindex] { width: fit-content; }
