@@ -1,0 +1,22 @@
+# Planos de uso da API externa (ADR-0066, item 5).
+#
+# Valores do piloto no servidor doméstico, do relatório de 13/12/2026 (seção 4). São tetos
+# candidatos, não capacidade medida.
+# PENDENTE: aprovação dos números pelo mantenedor, antes de abrir para convidados (E4c).
+#
+# O nome de cada plano é o que fica em account.plan no banco odb_access. Para renomear ou
+# remover um plano, mude antes as contas que o usam (`odb api-clients contas plano`).
+
+# Teto do serviço api-externa inteiro, somando todas as chaves.
+[global]
+requisicoes_por_minuto = 60
+requisicoes_por_dia = 5000
+# Consultas caras ao mesmo tempo; acima disso, fila curta e depois 503 com Retry-After.
+consultas_caras_simultaneas = 1
+
+[planos.piloto]
+descricao = "Piloto doméstico: convidados aprovados pelo mantenedor"
+requisicoes_por_minuto = 30
+rajada = 5
+requisicoes_por_dia = 2000
+linhas_por_dia = 500000

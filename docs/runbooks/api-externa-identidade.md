@@ -1,0 +1,108 @@
+# Runbook: identidade da API externa (Keycloak e odb_access)
+
+Escopo: ADR-0066, passo E4b. Cobre o Keycloak, o banco `odb_access` e a CLI
+`odb api-clients` na Vitrine. A rota pública das telas de login e o serviço `api-externa`
+entram na E4c. A página de administração entra na E4d.
+
+**Regra:** nada desta pilha passa pelo Caddy nem pelo túnel da Cloudflare. O console do
+Keycloak escuta só em `127.0.0.1:8180` no servidor e é usado por túnel SSH.
+
+## O que existe
+
+| Peça | Onde | Observação |
+|---|---|---|
+| Bancos `keycloak` e `odb_access` | PostgreSQL da Vitrine | criados por `infrastructure/postgres/init/03-access-database.sh` |
+| Papéis | `odb_keycloak`, `odb_access_admin`, `odb_access_api` | senhas no `.env` da Vitrine, geradas pelo `deploy.sh` |
+| Tabelas do `odb_access` | migrações em `packages/catalog/src/odb_catalog/access_migrations` | aplicadas pelo serviço `access-migrate` a cada deploy |
+| Keycloak 26.8.4 | serviço `keycloak`, perfil `identidade` | realm versionado em `infrastructure/vitrine/keycloak/realm-odb.json` |
+| CLI | serviço `access-admin`, perfil `identidade` | `odb api-clients ...` com o papel `odb_access_admin` |
+| Planos (quotas) | `configs/api_externa/planos.toml` | números do piloto **pendentes** de aprovação |
+
+## Primeira subida do Keycloak
+
+1. Faça o deploy normal. Ele cria as senhas, os bancos, o backup e as migrações.
+2. No servidor, em `/srv/odb/app`:
+
+   ```bash
+   docker compose --env-file .env --profile identidade up -d --wait keycloak
+   ```
+
+   A primeira partida importa o realm `odb` e leva cerca de 35 s. O contêiner usa cerca
+   de 700 MiB, num teto de 1 GiB.
+3. Na Fábrica, abra o túnel e acesse o console:
+
+   ```bash
+   ssh -N -L 8180:127.0.0.1:8180 <servidor>
+   # navegador: http://127.0.0.1:8180/auth/admin/
+   ```
+
+4. Entre com o administrador temporário. O usuário é `odb-inicial`, e a senha é
+   `ODB_KEYCLOAK_BOOTSTRAP_PASSWORD`, no `.env` do servidor. Leia a senha com `grep`, sem
+   imprimir o resto do arquivo.
+5. No realm **master**:
+   - crie o administrador definitivo, com o papel `admin`;
+   - defina a senha dele, com 12 caracteres ou mais;
+   - marque a ação obrigatória **Configure OTP**.
+6. Saia, entre com o administrador definitivo e cadastre o TOTP.
+7. Apague o usuário `odb-inicial`. Remova `ODB_KEYCLOAK_BOOTSTRAP_PASSWORD` do `.env` só
+   depois de confirmar que o login definitivo funciona.
+
+O realm só é importado se ainda não existir. Mudança feita depois no
+`realm-odb.json` não chega ao banco sozinha: aplique pelo console e atualize o arquivo
+no mesmo commit.
+
+## Contas e chaves (CLI)
+
+No servidor, em `/srv/odb/app`, prefixe cada comando com
+`docker compose --env-file .env --profile identidade run --rm access-admin`:
+
+```bash
+... contas criar --email pessoa@exemplo.org --nome "Nome ou organização" --plano piloto
+... contas listar
+... chaves emitir pessoa@exemplo.org --rotulo "Power BI" --dias 365
+... chaves listar pessoa@exemplo.org
+... chaves revogar <prefixo> --motivo "vazou num arquivo compartilhado"
+... contas suspender pessoa@exemplo.org --motivo "uso acima do combinado"
+... contas reativar pessoa@exemplo.org --motivo "conversado por e-mail"
+... contas plano pessoa@exemplo.org <plano>
+... auditoria --limite 50
+... planos
+```
+
+- Passe `-e ODB_ACCESS_ACTOR=<seu nome>` para que a auditoria registre quem agiu. Sem ele,
+  fica `cli:<usuário do sistema>`.
+- A chave emitida aparece **uma única vez**, na saída padrão. Entregue à pessoa por
+  canal seguro e não a guarde. Se ela perder a chave, revogue e emita outra.
+- Nenhum comando apaga contas, chaves ou auditoria: o papel admin nem tem permissão
+  para isso. Uma conta encerrada fica suspensa.
+
+## Backup e restauração
+
+- `infrastructure/vitrine/backup-access.sh` roda da Fábrica e o `deploy.sh` o chama antes
+  das migrações.
+- Ele guarda os dumps de `odb_access` e `keycloak`: 30 no servidor, em
+  `/srv/odb/backups/access`, e 90 na Fábrica, em `backups/vitrine-access`, com modo 0600.
+  O dump do Keycloak tem hashes de senha e segredos TOTP: trate-o como credencial.
+- Restauração, com o Keycloak parado:
+
+  ```bash
+  docker compose --env-file .env --profile identidade stop keycloak
+  docker compose --env-file .env exec -T postgres sh -c \
+    'pg_restore -U "$POSTGRES_USER" -d odb_access --clean --if-exists --single-transaction' \
+    < odb_access-<instante>.dump
+  docker compose --env-file .env exec -T postgres sh -c \
+    'pg_restore -U "$POSTGRES_USER" -d keycloak --clean --if-exists --single-transaction' \
+    < keycloak-<instante>.dump
+  docker compose --env-file .env --profile identidade up -d --wait keycloak
+  ```
+
+## Testes
+
+- Unitários: `tests/unit/catalog/test_api_access.py` (formato das chaves, planos, realm).
+- Integração: `tests/integration/test_access_db.py`, no banco `odb_access_test` do
+  Compose local. Exige `ODB_KEYCLOAK_DB_PASSWORD`, `ODB_ACCESS_ADMIN_PASSWORD` e
+  `ODB_ACCESS_API_PASSWORD` no `.env`. Num volume do PostgreSQL já existente, rode uma vez:
+
+  ```bash
+  docker compose exec -T postgres bash /docker-entrypoint-initdb.d/03-access-database.sh
+  ```

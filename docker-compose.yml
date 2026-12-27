@@ -45,6 +45,12 @@ services:
       ODB_READER_PASSWORD: ${ODB_READER_PASSWORD:?defina no .env}
       ODB_METRICS_WRITER_PASSWORD: ${ODB_METRICS_WRITER_PASSWORD:?defina no .env}
       ODB_METRICS_READER_PASSWORD: ${ODB_METRICS_READER_PASSWORD:?defina no .env}
+      # API externa (ADR-0066): na Fábrica, só o banco dos testes (odb_access_test).
+      # Sem as senhas, o 03-access-database.sh não cria nada.
+      ODB_KEYCLOAK_DB_PASSWORD: ${ODB_KEYCLOAK_DB_PASSWORD:-}
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_ACCESS_API_PASSWORD: ${ODB_ACCESS_API_PASSWORD:-}
+      ODB_ACCESS_DATABASE: odb_access_test
       TZ: UTC
     command:
       - postgres
@@ -211,6 +217,8 @@ services:
       ODB_PG_PASSWORD: ${ODB_OWNER_PASSWORD:?defina no .env}
       ODB_TEST_PIPELINE_PASSWORD: ${ODB_PIPELINE_PASSWORD:?defina no .env}
       ODB_TEST_READER_PASSWORD: ${ODB_READER_PASSWORD:?defina no .env}
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_ACCESS_API_PASSWORD: ${ODB_ACCESS_API_PASSWORD:-}
       ODB_REQUIRE_INTEGRATION: "1"
     tmpfs:
       - /lakehouse/tmp:size=2g,uid=1000,gid=1000

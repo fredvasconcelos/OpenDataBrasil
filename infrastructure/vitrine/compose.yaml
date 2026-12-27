@@ -22,6 +22,11 @@ services:
       # Banco de métricas de acesso (ADR-0027), criado pelo 02-metrics-database.sh.
       ODB_METRICS_WRITER_PASSWORD: ${ODB_METRICS_WRITER_PASSWORD:?defina no .env}
       ODB_METRICS_READER_PASSWORD: ${ODB_METRICS_READER_PASSWORD:?defina no .env}
+      # Bancos da API externa (ADR-0066), criados pelo 03-access-database.sh. Sem as três
+      # senhas, o script não cria nada.
+      ODB_KEYCLOAK_DB_PASSWORD: ${ODB_KEYCLOAK_DB_PASSWORD:-}
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_ACCESS_API_PASSWORD: ${ODB_ACCESS_API_PASSWORD:-}
       TZ: UTC
     command: [postgres, -c, shared_buffers=256MB, -c, max_connections=40, -c, timezone=UTC, -c, log_timezone=UTC]
     volumes:
@@ -207,6 +212,107 @@ services:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
 
+  # --- Identidade da API externa (ADR-0066, E4b), perfil `identidade` -------------------
+  # Fora do `up` normal: sobe com `docker compose --profile identidade up -d keycloak`.
+  # Nada daqui passa pelo Caddy nem pelo túnel da Cloudflare. O console de administração
+  # só é alcançável em 127.0.0.1:8180, pela rede local ou por túnel SSH. A rota pública
+  # das telas de login (sem /admin) entra na E4c.
+  keycloak:
+    # Keycloak 26.8.4 (21/12/2026). Exceção à regra dos 14 dias (ADR-0066, andamento): a
+    # 26.8.2, última com mais de 14 dias, tem falhas corrigidas na 26.8.3 e na 26.8.4 que
+    # atingem justamente o que usamos (PKCE obrigatório por cliente, TOTP obrigatório,
+    # lista de URIs de retorno). Não vai a servidor antes de 04/01/2027.
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    profiles: [identidade]
+    # O realm `odb` é importado só se ainda não existir: mudanças posteriores no arquivo
+    # não sobrescrevem o banco (aplique pelo console e atualize o arquivo junto).
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: odb_keycloak
+      KC_DB_PASSWORD: ${ODB_KEYCLOAK_DB_PASSWORD:-}
+      KC_DB_POOL_MAX_SIZE: "5"
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      KC_HEALTH_ENABLED: "true"
+      # Administrador temporário do realm master: crie o definitivo com TOTP e apague
+      # este (docs/runbooks/api-externa-identidade.md).
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${ODB_KEYCLOAK_BOOTSTRAP_USER:-odb-inicial}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${ODB_KEYCLOAK_BOOTSTRAP_PASSWORD:-}
+      # Endereço do portal para o retorno do login (E4c); usado no realm-odb.json.
+      ODB_KC_PORTAL_URL: ${ODB_KEYCLOAK_PORTAL_URL:-http://127.0.0.1}
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=60
+      TZ: UTC
+    volumes:
+      - ./keycloak/realm-odb.json:/opt/keycloak/data/import/realm-odb.json:ro
+    ports:
+      - "127.0.0.1:8180:8080"
+    networks: [backend, admin]
+    depends_on:
+      postgres: { condition: service_healthy }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # A imagem não tem curl: pedido HTTP pela /dev/tcp do bash à porta de gestão.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "1" }
+
+  # Migrações do odb_access, com o dono do banco. O deploy.sh roda a cada implantação.
+  access-migrate:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    command: [odb, api-clients, migrar]
+    environment:
+      ODB_ENV: prod
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_PG_HOST: postgres
+      ODB_PG_USER: odb_owner
+      ODB_PG_PASSWORD: ${ODB_OWNER_PASSWORD}
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: { memory: 256m, cpus: "0.5" }
+
+  # CLI de administração: docker compose run --rm access-admin contas listar
+  access-admin:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    entrypoint: [odb, api-clients]
+    command: [--help]
+    environment:
+      ODB_ENV: prod
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_PG_HOST: postgres
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_LOG_LEVEL: ${ODB_LOG_LEVEL:-INFO}
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    deploy:
+      resources:
+        limits: { memory: 256m, cpus: "0.5" }
+
   cloudflared:
     # Túnel rápido da Cloudflare (2026.10.7, de 2026-10-30) para testes controlados, antes da
     # V3: sem conta nem domínio, endereço temporário que muda a cada
@@ -358,6 +464,8 @@ networks:
       config:
         - subnet: 172.30.10.0/24
   obs: {}
+  # Só para publicar o console do Keycloak em 127.0.0.1 (a backend é interna).
+  admin: {}
   # Só o Caddy e o cloudflared: o Caddy confia nesta faixa para ler o CF-Connecting-IP.
   tunnel:
     ipam:

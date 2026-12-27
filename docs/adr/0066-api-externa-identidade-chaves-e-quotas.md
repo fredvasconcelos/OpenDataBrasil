@@ -95,3 +95,44 @@ Nada é aberto ao público antes da homologação doméstica (§26.2).
   - V9: o portal ganhou o `/healthz` leve, usado pelos healthchecks.
   - Testes: 657 de API, contrato e CLI; 300 do portal; teste real com Valkey. Medidas no
     Caddy: 413 para corpo grande, com ou sem `chunked`.
+- 27/12/2026: E4b feita, sem implantação. Componentes:
+  - bancos `keycloak` e `odb_access` (script `03-access-database.sh`, idempotente), com
+    os papéis `odb_keycloak`, `odb_access_admin` e `odb_access_api`;
+  - migração `0001` do `odb_access`, com histórico Alembic próprio:
+    - `account`, `api_key` (prefixo + SHA-256 do segredo), `usage_daily` e
+      `audit_event`;
+    - a auditoria só aceita acréscimo, garantido por gatilho;
+    - permissões por coluna: o admin não reescreve segredo, prefixo nem e-mail e não apaga
+      nada; o api só lê chaves, marca o último uso e soma o consumo;
+  - módulo `odb_catalog.api_access`: chaves, planos, `AccessAdmin` e `KeyVerifier` (este
+    último para a E4c);
+  - CLI `odb api-clients` (`migrar`, `contas`, `chaves`, `auditoria`, `planos`);
+  - planos em `configs/api_externa/planos.toml`, com os números do piloto
+    (**pendente**: aprovação);
+  - Keycloak 26.8.4 no perfil `identidade` da Vitrine, só em `127.0.0.1:8180` e com o
+    realm `odb` versionado:
+    - sem cadastro aberto, com bloqueio por força bruta e senha de 12 ou mais caracteres;
+    - cliente público `odb-portal` só com código + PKCE S256 e URI de retorno exata;
+  - backup `backup-access.sh`, deploy e runbook `docs/runbooks/api-externa-identidade.md`.
+- **Exceção à regra dos 14 dias (ADR-0002):** Keycloak 26.8.4, de 21/12/2026.
+  - A 26.8.2, última com mais de 14 dias, tem falhas corrigidas na 26.8.3 e na 26.8.4 que
+    atingem o que este realm usa:
+    - PKCE obrigatório por cliente contornável (CVE-2026-125652);
+    - TOTP obrigatório contornável (CVE-2026-133221 e CVE-2026-114438);
+    - lista de URIs de retorno contornável (CVE-2026-118425).
+  - É uma correção dentro da série estável. Não vai a servidor antes de 04/01/2027,
+    quando completa 14 dias.
+- Testes da E4b:
+  - 16 testes unitários e 18 de integração no Postgres da imagem do projeto (fluxo
+    completo, recusas, permissões, auditoria só de acréscimo);
+  - CLI de ponta a ponta;
+  - Keycloak real:
+    - realm importado com as opções acima;
+    - pedido sem PKCE recusado e URI de retorno alheia com 400;
+    - porta só em 127.0.0.1;
+    - healthcheck do Compose;
+    - reinício sem reimportar;
+    - cerca de 680 MiB de memória.
+- O TOTP obrigatório para o papel `odb-admin` do realm `odb` entra com a página de
+  administração (E4d). Até lá, o administrador do realm master cadastra o TOTP na
+  primeira entrada (runbook).

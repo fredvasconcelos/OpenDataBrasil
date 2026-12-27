@@ -88,6 +88,9 @@ jobs:
               -e "s/^ODB_READER_PASSWORD=.*/ODB_READER_PASSWORD=$(gen)/" \
               -e "s/^ODB_METRICS_WRITER_PASSWORD=.*/ODB_METRICS_WRITER_PASSWORD=$(gen)/" \
               -e "s/^ODB_METRICS_READER_PASSWORD=.*/ODB_METRICS_READER_PASSWORD=$(gen)/" \
+              -e "s/^ODB_KEYCLOAK_DB_PASSWORD=.*/ODB_KEYCLOAK_DB_PASSWORD=$(gen)/" \
+              -e "s/^ODB_ACCESS_ADMIN_PASSWORD=.*/ODB_ACCESS_ADMIN_PASSWORD=$(gen)/" \
+              -e "s/^ODB_ACCESS_API_PASSWORD=.*/ODB_ACCESS_API_PASSWORD=$(gen)/" \
               .env.example > .env
           # Runner do GitHub: 4 vCPUs e 16 GB.
           cat >> .env <<'ENV'

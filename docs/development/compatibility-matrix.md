@@ -14,6 +14,7 @@ seleção. Todas as dependências transitivas estão fixadas em `uv.lock`.
 | Python | 3.12.16 (container) / 3.12.3 (host) | `python:3.12-slim-bookworm@sha256:e697c818…` | |
 | uv | 0.13.2 | `ghcr.io/astral-sh/uv:0.13.2@sha256:b9fddcde…` | fixado em `tool.uv.required-version` |
 | PostgreSQL | 17.11 | `postgres:17-bookworm@sha256:839fbb5a…` | |
+| Keycloak | 26.8.4 | `quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cd…` | só na Vitrine, perfil `identidade` (ADR-0066). Lançada em 21/12/2026: exceção à regra dos 14 dias por correções de segurança no PKCE, no TOTP e nas URIs de retorno; não vai a servidor antes de 04/01/2027 |
 | Valkey | 9.2.2 | `valkey/valkey:9.2.2-alpine@sha256:63acba13…` | só na Vitrine: contadores do limitador, sem persistência (ADR-0066). Lançada em 09/12/2026 |
 | Arquitetura | linux/amd64 | | arm64 não testado |
 
