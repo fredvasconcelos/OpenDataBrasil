@@ -773,6 +773,36 @@ class GoldGateway:
         )
         return rows(result)
 
+    def geography_hierarchy(self, ctx: ReleaseContext, keys: Sequence[str]) -> list[dict[str, Any]]:
+        """Territórios com todos os ancestrais (inclusive o próprio), para o pacote BI.
+
+        Uma linha por par (território, ancestral), com nível, posição e nome do ancestral.
+        Só os territórios pedidos: a dimensão do pacote nunca leva a ``dim_geography``
+        inteira.
+        """
+        if not keys:
+            return []
+        result = self.execute(
+            ctx,
+            "SELECT g.geography_key, g.level_id, g.level_name, g.level_rank, "
+            "g.territory_code, g.name, g.parent_key, g.uf_abbreviation, "
+            "a.ancestor_key, a.ancestor_level, a.distance, ga.level_rank AS ancestor_rank, "
+            "ga.level_name AS ancestor_level_name, ga.name AS ancestor_name, "
+            "ga.territory_code AS ancestor_code "
+            "FROM {{geo}} AS g "
+            "LEFT JOIN {{anc}} AS a ON a.geography_key = g.geography_key "
+            "LEFT JOIN {{geo}} AS ga ON ga.geography_key = a.ancestor_key "
+            "WHERE g.geography_key = ANY(CAST($keys AS VARCHAR[])) "
+            "ORDER BY g.level_rank, g.geography_key, a.distance",
+            {"geo": DIM_GEOGRAPHY, "anc": BRIDGE},
+            {"keys": sorted(set(keys))},
+            max_rows=50 * len(set(keys)) + 100,
+        )
+        if result.truncated:
+            msg = "Hierarquia territorial do pacote BI excedeu o limite de leitura"
+            raise RuntimeError(msg)
+        return rows(result)
+
     def geometry_levels(self, ctx: ReleaseContext) -> list[str]:
         """Níveis com geometria no release."""
         if not ctx.has(DIM_GEOMETRY):

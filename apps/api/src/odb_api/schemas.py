@@ -751,7 +751,7 @@ class QueryOut(_Out):
     provenance: Provenance
 
 
-ExportFormat = Literal["csv", "xlsx", "parquet", "json"]
+ExportFormat = Literal["csv", "xlsx", "parquet", "json", "bi"]
 
 
 class ExportIn(BaseModel):

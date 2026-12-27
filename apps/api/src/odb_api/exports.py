@@ -38,8 +38,10 @@ MEDIA_TYPES: dict[str, str] = {
     "parquet": "application/vnd.apache.parquet",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "json": "application/json",
+    # Pacote BI (ADR-0065): fato e dimensões em ZIP.
+    "bi": "application/zip",
 }
-EXTENSIONS = {"csv": "zip", "parquet": "parquet", "xlsx": "xlsx", "json": "json"}
+EXTENSIONS = {"csv": "zip", "parquet": "parquet", "xlsx": "xlsx", "json": "json", "bi": "zip"}
 
 
 class ExportTooLargeError(ValueError):

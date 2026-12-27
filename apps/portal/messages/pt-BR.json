@@ -304,6 +304,8 @@
     "dimensions": "Detalhar por",
     "marginal": "A fonte publica estes detalhes um por vez: cada um sai em linhas próprias, com os demais no Total.",
     "format": "Formato",
+    "formatBi": "BI (fatos e dimensões)",
+    "biNote": "Para Power BI e outras ferramentas de BI: um ZIP com a tabela fato e as dimensões (indicador, território, período, detalhes e situação do valor) em CSV e Parquet, com os relacionamentos e as regras de soma no LEIAME. Mesmas linhas e limite dos outros formatos.",
     "selectAll": "Selecionar tudo",
     "selectCurrent": "Voltar ao painel",
     "estimate": "Cerca de {rows} linhas (limite: {max}).",

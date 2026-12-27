@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Annotated, Any, Literal, cast
 
 import polars as pl
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import Response
 
-from odb_api import exports
+from odb_api import export_bi, exports
 from odb_api.dictionaries import DictionaryEntryOut, DictionaryIndexOut, load_dictionaries
 from odb_api.routes.common import ERRORS, GEOGRAPHY_KEY, ID, PERIOD, Cats, Ctx, Deps, Dims, Periods
 from odb_api.schemas import (
@@ -393,6 +394,25 @@ def export_options(d: Deps, ctx: Ctx, kpi_id: KpiId, within: Within = None) -> E
     )
 
 
+def _bi_package(
+    d: Deps,
+    ctx: Ctx,
+    data: pl.DataFrame,
+    meta: dict[str, Any],
+    base: export_bi.BiContext,
+    where: str,
+) -> tuple[bytes, str]:
+    """Pacote BI (ADR-0065) sobre as mesmas linhas da exportação plana."""
+    bi_ctx = dataclasses.replace(
+        base,
+        categories=d.gold.categories(ctx),
+        geographies=d.gold.geography_hierarchy(
+            ctx, data.get_column("geography_key").unique().to_list()
+        ),
+    )
+    return export_bi.render_bi(data, meta, bi_ctx), f"{base.kpi_id}_{where}_bi.zip"
+
+
 @router.post(
     "/exports",
     summary="Exportação de um KPI",
@@ -412,6 +432,8 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     blocks: list[dict[str, Any]] = []
     provenances = []
     all_dims: list[str] = []
+    all_labels: dict[str, str] = {}
+    unit_text = ""
     total = 0
     published = d.kpis.published_grain(ctx, body.kpi_id)
     cfg = d.kpis.kpi(ctx, body.kpi_id)
@@ -480,6 +502,7 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                 raise exports.ExportTooLargeError(msg)
             categories = d.gold.categories(ctx)
             labels = {dim.classification: dim.label for dim in kpi_cfg.dimensions}
+            all_labels.update(labels)
             ufs = {
                 g["geography_key"]: g["uf_abbreviation"]
                 for g in d.gold.search_geographies(
@@ -487,6 +510,11 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                 )
             }
             series = d.gold.series(ctx).get(kpi_cfg.indicator)
+            unit_text = (
+                f"{indicator['unit']} a preços de {prov.price_base} ({prov.correction_label})"
+                if prov.correction
+                else indicator["unit"]
+            )
             part = exports.frame(
                 obs,
                 series=series,
@@ -494,11 +522,7 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                 labels=labels,
                 category_names={k: c["name"] for k, c in categories.items()},
                 ufs=ufs,
-                unit=(
-                    f"{indicator['unit']} a preços de {prov.price_base} ({prov.correction_label})"
-                    if prov.correction
-                    else indicator["unit"]
-                ),
+                unit=unit_text,
             )
             part = part.with_columns(
                 pl.lit(block_id).alias("block_id"),
@@ -547,9 +571,33 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
         columns=data.schema,
         series=d.gold.series(ctx).get(kpi_cfg.indicator),
     )
-    content = exports.render(data, meta, body.format)
     where = "niveis" if len(levels) > 1 else levels[0]
-    name = f"{kpi_cfg.id}_{where}.{exports.EXTENSIONS[body.format]}"
+    content, name = (
+        _bi_package(
+            d,
+            ctx,
+            data,
+            meta,
+            export_bi.BiContext(
+                kpi_id=kpi_cfg.id,
+                kpi_label=kpi_cfg.label,
+                indicator=indicator,
+                unit=unit_text,
+                correction=body.correction,
+                release_id=ctx.release_id,
+                dims=all_dims,
+                labels=all_labels,
+                categories={},
+                geographies=[],
+            ),
+            where,
+        )
+        if body.format == "bi"
+        else (
+            exports.render(data, meta, body.format),
+            f"{kpi_cfg.id}_{where}.{exports.EXTENSIONS[body.format]}",
+        )
+    )
     return Response(
         content,
         media_type=exports.MEDIA_TYPES[body.format],

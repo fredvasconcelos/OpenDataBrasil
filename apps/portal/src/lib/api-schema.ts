@@ -1525,7 +1525,7 @@ export interface components {
              * @default csv
              * @enum {string}
              */
-            format: "csv" | "xlsx" | "parquet" | "json";
+            format: "csv" | "xlsx" | "parquet" | "json" | "bi";
         };
         /**
          * ExportOptionsOut

@@ -15,11 +15,14 @@ import type { ExportFormat, Kpi } from "@/lib/types";
 //   DataExport     → no cabeçalho de "Gráfico e tabela": abre a janela de exportação (B5).
 // Durante a exportação: botões desabilitados, aria-busy e "Gerando arquivo…".
 
-const FORMATS: { id: ExportFormat; label: string }[] = [
+// "bi" (ADR-0065): ZIP com fato e dimensões, em estrela ou floco de neve; o rótulo
+// tem texto e vem das mensagens.
+const FORMATS: { id: ExportFormat; label?: string }[] = [
   { id: "csv", label: "CSV" },
   { id: "xlsx", label: "XLSX" },
   { id: "parquet", label: "Parquet" },
   { id: "json", label: "JSON" },
+  { id: "bi" },
 ];
 
 function useExportRun() {
@@ -274,9 +277,10 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
                 {FORMATS.map((f) => (
                   <label key={f.id} className="check small">
                     <input type="radio" name="formato" checked={format === f.id} onChange={() => setFormat(f.id)} />
-                    {f.label}
+                    {f.label ?? t("formatBi")}
                   </label>
                 ))}
+                {format === "bi" ? <p className="muted small">{t("biNote")}</p> : null}
               </fieldset>
             </div>
             <p className={tooMany ? "error" : "muted small"} role="status">

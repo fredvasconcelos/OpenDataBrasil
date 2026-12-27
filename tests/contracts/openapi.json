@@ -6953,7 +6953,8 @@
               "csv",
               "xlsx",
               "parquet",
-              "json"
+              "json",
+              "bi"
             ],
             "title": "Format",
             "default": "csv"
