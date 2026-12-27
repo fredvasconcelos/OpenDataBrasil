@@ -2038,7 +2038,6 @@ a.kpi-link:hover { text-decoration: underline; }
 .contas-flow .contas-share-bar span { display: block; height: 100%; border-radius: 0.25rem; background: var(--odbr-series-1); }
 .contas-flow .contas-table tfoot th { white-space: nowrap; }
 .contas-flow .contas-ranking { display: flex; flex-direction: column; gap: var(--odbr-space-2); min-height: 0; }
-.contas-flow .contas-ranking > .contas-pager { align-self: flex-end; font-weight: 700; color: var(--odbr-text-muted); }
 /* Quanto chegou por mês */
 .contas-flow .contas-when { display: flex; flex-direction: column; align-items: stretch; }
 .contas-flow .contas-when .contas-series-wrap { height: 15rem; }
@@ -2058,7 +2057,7 @@ a.kpi-link:hover { text-decoration: underline; }
   .contas-flow .contas-area-scroll { flex: 1; max-height: none; }
   .contas-flow .contas-who .contas-ranking { flex: 1; }
   .contas-flow .contas-who .contas-table-wrap { flex: 0 1 auto; max-height: none; }
-  .contas-flow .contas-who .contas-pager { margin-top: auto; }
+  .contas-flow .contas-who .contas-ranking-foot { margin-top: auto; }
   .contas-flow .contas-when .contas-series-wrap { flex: 1; height: auto; min-height: 0; }
 }
 @media (max-width: 767px) {
@@ -2540,3 +2539,42 @@ a.kpi-link:hover { text-decoration: underline; }
 /* Foco levado por script depois de uma ação: o cabeçalho fixo do celular não o encobre. */
 .conta-page :is(h2, .table-alert)[tabindex] { scroll-margin-top: 5rem; }
 .conta-page h2[tabindex] { width: fit-content; }
+
+/* ---------- Administração local, termos e exportação das contas (DS 2.29) ---------- */
+.table-alert.is-success { background: var(--odbr-success-bg); color: var(--odbr-text); border-color: var(--odbr-success-border); }
+.admin-nav { display: flex; flex-wrap: wrap; gap: var(--odbr-space-2); }
+.admin-nav a {
+  display: inline-flex; align-items: center; min-height: var(--odbr-control-h); padding: 0 var(--odbr-space-4);
+  border: 1px solid var(--odbr-border-control); border-radius: var(--odbr-radius-pill); background: var(--odbr-bg-surface);
+  font-size: var(--odbr-fs-small); font-weight: 800; text-decoration: none;
+}
+.admin-nav a:hover { background: var(--odbr-bg-hover); border-color: var(--odbr-primary); }
+.admin-nav a:is([aria-current="page"], [aria-current="true"]) { background: var(--odbr-bg-selected); border-color: var(--odbr-primary); color: var(--odbr-text-active); }
+.admin-page input[type="email"] {
+  min-height: 2.75rem; padding: 0 var(--odbr-space-3); border: 1px solid var(--odbr-border-strong); border-radius: var(--odbr-radius-md);
+  background: var(--odbr-bg-surface); color: var(--odbr-text); font-size: var(--odbr-fs-ui); font-weight: 700;
+}
+.admin-page input[type="email"]:hover { border-color: var(--odbr-primary); }
+.admin-page section > * + * { margin-top: var(--odbr-space-3); }
+.admin-page section > h2 + * { margin-top: 0; }
+/* relative: os .sr-only das linhas ficam presos na rolagem interna, sem alargar a página. */
+.admin-page .table-wrap { position: relative; max-height: none; background: var(--odbr-bg-surface); }
+.admin-table th, .admin-table td { text-align: left; vertical-align: top; }
+.admin-table tbody tr, .admin-table tbody tr:hover, .admin-table tbody tr:active { cursor: default; background: transparent; }
+.admin-numbers :is(th, td) + :is(th, td) { text-align: right; }
+.admin-table td.admin-wrap { min-width: 16rem; white-space: normal; overflow-wrap: anywhere; }
+.admin-note { display: block; white-space: normal; max-width: 16rem; color: var(--odbr-text-muted); font-size: var(--odbr-fs-caption); }
+/* Confirmação na linha: o resumo tem a aparência de botão e, aberto, cancela. */
+.admin-confirm > summary { width: fit-content; cursor: pointer; list-style: none; }
+.admin-confirm > summary::-webkit-details-marker { display: none; }
+.admin-confirm:not([open]) .admin-confirm-close, .admin-confirm[open] .admin-confirm-open { display: none; }
+.admin-confirm-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--odbr-space-2); margin-top: var(--odbr-space-2); }
+.admin-confirm-body p { margin: 0; max-width: 20rem; }
+.admin-confirm-body .conta-field input { width: min(16rem, 100%); }
+.terms-text { max-width: var(--odbr-content-reading); line-height: 1.55; overflow-wrap: anywhere; }
+.terms-text h2 { margin: var(--odbr-space-6) 0 var(--odbr-space-2); }
+.terms-text h3 { margin: var(--odbr-space-4) 0 var(--odbr-space-2); }
+.contas-ranking-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--odbr-space-2); }
+.contas-ranking-foot > .contas-pager { margin-left: auto; font-weight: 700; color: var(--odbr-text-muted); }
+.contas-export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2); min-width: 0; }
+.contas-export p { margin: 0; }

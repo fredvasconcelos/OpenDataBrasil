@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
-from odb_api.contas import ContasService
+from odb_api import exports
+from odb_api.contas import PERSON_WARNING_HEADER, ContasService
 from odb_api.contas_schemas import (
     ContasCompositionOut,
     ContasExecutionOut,
@@ -24,6 +25,7 @@ from odb_api.contas_schemas import (
 )
 from odb_api.release import ReleaseContext, ReleaseUnavailableError
 from odb_api.routes.common import ERRORS, GEOGRAPHY_KEY, ID, Deps, Periods
+from odb_api.schemas import ErrorOut
 
 router = APIRouter(prefix="/api/v1/contas", tags=["contas públicas"], responses=ERRORS)
 
@@ -31,6 +33,10 @@ LensQ = Annotated[Literal["A", "B"], Query(description="A: transferências; B: f
 GeoQ = Annotated[str, Query(pattern=GEOGRAPHY_KEY, description="Território, ex.: uf:25.")]
 DimQ = Annotated[str | None, Query(pattern=ID, description="Dimensão do detalhar por.")]
 PageQ = Annotated[int, Query(ge=1, le=100, description="Página de 10 linhas (até 100).")]
+FiltersQ = Annotated[
+    list[str] | None,
+    Query(alias="filter", description="dimensão:código (repetível), ex.: function:10. Até 10."),
+]
 
 
 def _split(values: list[str] | None, limit: int) -> list[str]:
@@ -62,13 +68,16 @@ CCtx = Annotated[ReleaseContext, Depends(contas_context)]
 
 
 @router.get("/meta", response_model=ContasMetaOut, summary="Lentes, dimensões e meses")
-def meta(svc: Svc, ctx: CCtx) -> ContasMetaOut:
+def meta(request: Request, svc: Svc, ctx: CCtx) -> ContasMetaOut:
     """O que o release oferece e a situação de cada mês (aberto, incompleto, fechado)."""
-    return svc.meta(ctx)
+    result = svc.meta(ctx)
+    request.state.rows = len(result.lenses)
+    return result
 
 
 @router.get("/map", response_model=ContasMapOut, summary="Mapa: total por território")
 def contas_map(
+    request: Request,
     svc: Svc,
     ctx: CCtx,
     periods: Periods,
@@ -82,7 +91,7 @@ def contas_map(
 ) -> ContasMapOut:
     """Só o montante por território (ADR-0034, decisão 1); com ``dimension`` e
     ``categories``, a soma das categorias escolhidas."""
-    return svc.map(
+    result = svc.map(
         ctx,
         lens=lens,
         level=level,
@@ -91,10 +100,13 @@ def contas_map(
         dimension=dimension,
         categories=_split(categories, 50),
     )
+    request.state.rows = len(result.rows)
+    return result
 
 
 @router.get("/composition", response_model=ContasCompositionOut, summary="Composição do território")
 def composition(
+    request: Request,
     svc: Svc,
     ctx: CCtx,
     periods: Periods,
@@ -104,14 +116,17 @@ def composition(
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
 ) -> ContasCompositionOut:
     """As maiores categorias do território e "demais" (tooltip e gráfico de barras)."""
-    return svc.composition(
+    result = svc.composition(
         ctx, lens=lens, geography_key=geography_key, periods=periods, dimension=dimension,
         limit=limit,
     )  # fmt: skip
+    request.state.rows = len(result.rows)
+    return result
 
 
 @router.get("/series", response_model=ContasSeriesOut, summary="Série mensal ou anual")
 def series(
+    request: Request,
     svc: Svc,
     ctx: CCtx,
     periods: Periods,
@@ -122,7 +137,7 @@ def series(
     categories: Annotated[list[str] | None, Query()] = None,
 ) -> ContasSeriesOut:
     """Total, ou até 10 categorias + "demais", no território (ADR-0034, decisão 2)."""
-    return svc.series(
+    result = svc.series(
         ctx,
         lens=lens,
         geography_key=geography_key,
@@ -131,10 +146,14 @@ def series(
         dimension=dimension,
         categories=_split(categories, 10),
     )
+    request.state.rows = sum(len(line.points) for line in result.lines)
+    return result
 
 
 @router.get("/ranking", response_model=ContasRankingOut, summary="Maiores destinatários")
 def ranking(
+    request: Request,
+    response: Response,
     svc: Svc,
     ctx: CCtx,
     geography_key: GeoQ = "brasil:1",
@@ -143,11 +162,17 @@ def ranking(
     page: PageQ = 1,
 ) -> ContasRankingOut:
     """Os maiores do território no ano, todos os municípios dele incluídos (ADR-0034, 4)."""
-    return svc.ranking(ctx, lens=lens, geography_key=geography_key, year=year, page=page)
+    result = svc.ranking(ctx, lens=lens, geography_key=geography_key, year=year, page=page)
+    request.state.rows = len(result.rows)
+    if any(row.recipient.is_natural_person for row in result.rows):
+        response.headers["X-ODB-Aviso"] = PERSON_WARNING_HEADER
+    return result
 
 
 @router.get("/table", response_model=ContasTableOut, summary="Tabela paginada")
 def table(
+    request: Request,
+    response: Response,
     svc: Svc,
     ctx: CCtx,
     periods: Periods,
@@ -156,19 +181,13 @@ def table(
     group_by: Annotated[str, Query(pattern=ID, description="territory, recipient ou dimensão.")] = (
         "territory"
     ),
-    filters: Annotated[
-        list[str] | None,
-        Query(
-            alias="filter",
-            description="dimensão:código (repetível), ex.: function:10. Até 10.",
-        ),
-    ] = None,
+    filters: FiltersQ = None,
     sort: Annotated[Literal["value", "name"], Query()] = "value",
     page: PageQ = 1,
     include_intermediaries: bool = False,
 ) -> ContasTableOut:
     """Desdobra em todos os níveis, 10 linhas por página (ADR-0034, decisão 3)."""
-    return svc.table(
+    result = svc.table(
         ctx,
         lens=lens,
         geography_key=geography_key,
@@ -179,6 +198,60 @@ def table(
         page=page,
         include_intermediaries=include_intermediaries,
     )
+    request.state.rows = len(result.rows)
+    if any(row.recipient and row.recipient.is_natural_person for row in result.rows):
+        response.headers["X-ODB-Aviso"] = PERSON_WARNING_HEADER
+    return result
+
+
+@router.get(
+    "/export",
+    summary="Exportação das contas para BI",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}},
+        413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
+    },
+)
+def export(
+    request: Request,
+    d: Deps,
+    svc: Svc,
+    ctx: CCtx,
+    periods: Periods,
+    fmt: Annotated[Literal["bi"], Query(alias="format")] = "bi",
+    geography_key: GeoQ = "brasil:1",
+    lens: LensQ = "A",
+    group_by: Annotated[str, Query(pattern=ID)] = "territory",
+    filters: FiltersQ = None,
+    include_intermediaries: bool = False,
+) -> Response:
+    """ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.
+
+    Use o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários
+    por padrão. O agrupamento da tela não altera o grão do arquivo. O código do
+    favorecido segue a Gold, com CPF mascarado na fonte.
+    """
+    content, count, has_person = svc.export_bi(
+        ctx,
+        lens=lens,
+        geography_key=geography_key,
+        periods=periods,
+        group_by=group_by,
+        filters=_split(filters, 11),
+        include_intermediaries=include_intermediaries,
+        limit=d.settings.export_max_rows,
+    )
+    request.state.rows = count
+    headers = {
+        "Content-Disposition": f'attachment; filename="contas_{lens}_bi.zip"',
+        "X-ODB-Release": ctx.release_id,
+        "X-ODB-Format": fmt,
+    }
+    if has_person:
+        headers["X-ODB-Aviso"] = PERSON_WARNING_HEADER
+        headers["X-Robots-Tag"] = "noindex, nofollow"
+    return Response(content, media_type=exports.MEDIA_TYPES[fmt], headers=headers)
 
 
 @router.get(
@@ -187,6 +260,7 @@ def table(
     summary="Ficha do favorecido",
 )
 def recipient(
+    request: Request,
     svc: Svc,
     ctx: CCtx,
     response: Response,
@@ -198,24 +272,30 @@ def recipient(
     Fichas de pessoa física não são indexadas por buscadores (ADR-0031, 5.6).
     """
     profile = svc.recipient(ctx, recipient_id, periods)
+    request.state.rows = len(profile.totals) + len(profile.organs) + len(profile.series)
     if profile.recipient.is_natural_person:
+        response.headers["X-ODB-Aviso"] = PERSON_WARNING_HEADER
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return profile
 
 
 @router.get("/busca", response_model=ContasSearchOut, summary="Busca")
 def search(
+    request: Request,
     svc: Svc,
     ctx: CCtx,
     q: Annotated[str, Query(min_length=3, max_length=80)],
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
 ) -> ContasSearchOut:
     """Favorecidos PJ, órgãos, programas e ações (pessoas físicas ficam fora)."""
-    return svc.search(ctx, q, limit)
+    result = svc.search(ctx, q, limit)
+    request.state.rows = len(result.hits)
+    return result
 
 
 @router.get("/execucao", response_model=ContasExecutionOut, summary="Execução da despesa")
 def execution(
+    request: Request,
     svc: Svc,
     ctx: CCtx,
     periods: Periods,
@@ -224,6 +304,8 @@ def execution(
     page: PageQ = 1,
 ) -> ContasExecutionOut:
     """Empenhado, liquidado, pago e restos a pagar por categoria (lente C)."""
-    return svc.execution(
+    result = svc.execution(
         ctx, periods=periods, dimension=dimension, filters=_split(filters, 11), page=page
     )
+    request.state.rows = len(result.rows)
+    return result

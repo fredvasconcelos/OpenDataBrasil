@@ -14,16 +14,26 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from functools import partial
+from threading import Barrier
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
+from odb_api.app import create_app
+from odb_api.config import ApiSettings
 from odb_catalog.api_access import (
     AccessAdmin,
     AccessError,
+    DailyUsage,
     KeyVerifier,
     Plan,
     SelfServiceError,
@@ -223,7 +233,8 @@ def test_papel_admin_nao_reescreve_segredo_nem_consumo(
 @pytest.mark.parametrize(
     "statement",
     [
-        "INSERT INTO account (email, display_name, plan) VALUES ('z@y.org', 'z', 'piloto')",
+        "INSERT INTO account (email, display_name, plan, status) "
+        "VALUES ('z@y.org', 'z', 'piloto', 'ativa')",
         "UPDATE account SET status = 'ativa'",
         "UPDATE account SET plan = 'pesquisa'",
         "UPDATE account SET email = 'x@y.org'",
@@ -369,3 +380,245 @@ def test_personal_account_rollback(admin: AccessAdmin, api_engine: Engine) -> No
     with personal_account(api_engine, uuid4(), email) as account:
         assert account.email == email
     assert admin.audit()[0].actor == f"conta:{email}"
+
+
+def test_uso_por_dia_e_conta_inclui_chaves_revogadas(
+    admin: AccessAdmin, api_engine: Engine
+) -> None:
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    yesterday = today - timedelta(days=1)
+    first, second = "a@exemplo.org", "b@exemplo.org"
+    for email in (first, second):
+        admin.create_account(email, "Pessoa", "piloto")
+    old = admin.issue_key(first, "BI")
+    new = admin.issue_key(first, "Planilha")
+    other = admin.issue_key(second, "BI")
+    record_usage(api_engine, old.key_id, yesterday, 7, 10, touch=False)
+    record_usage(api_engine, old.key_id, today, 5, 10, touch=False)
+    record_usage(api_engine, new.key_id, today, 11, 10, touch=False)
+    record_usage(api_engine, other.key_id, today, 3, 10, touch=False)
+    admin.revoke_key(old.prefix, "fim do uso")
+    recent = [DailyUsage(today, first, 2, 16), DailyUsage(today, second, 1, 3)]
+    assert admin.usage(1) == recent
+    assert admin.usage(2) == [*recent, DailyUsage(yesterday, first, 1, 7)]
+
+
+def test_cadastro_simultaneo_audita_uma_vez(admin: AccessAdmin, api_engine: Engine) -> None:
+    sub = uuid4()
+    email = "pessoa@exemplo.org"
+    ready = Barrier(2)
+
+    def signup() -> UUID:
+        ready.wait(timeout=5)
+        with personal_account(api_engine, sub, email.upper(), signup_plan="piloto") as account:
+            assert account.email == email
+            assert account.status == "ativa"
+            assert account.terms_version is None
+            return account.account_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(signup) for _ in range(2)]
+        ids = {future.result(timeout=10) for future in futures}
+    (created,) = admin.accounts()
+    assert ids == {created.account_id}
+    (event,) = admin.audit()
+    assert event.action == "conta_criada_autosservico"
+    assert event.actor == f"conta:{sub}"
+    assert event.detail == {"plano": "piloto"}
+    with personal_account(api_engine, sub, "mudou@exemplo.org", signup_plan="pesquisa") as current:
+        assert current.account_id == created.account_id
+        assert current.plan == "piloto"
+    with (
+        pytest.raises(SelfServiceError) as error,
+        personal_account(api_engine, uuid4(), email, signup_plan="piloto"),
+    ):
+        pytest.fail("conta vinculada a outro usuário")
+    assert error.value.code == "conta_vinculada_a_outro"
+    admin.set_status(email, "suspensa", "teste")
+    with (
+        pytest.raises(SelfServiceError) as error,
+        personal_account(api_engine, sub, email, signup_plan="piloto"),
+    ):
+        pytest.fail("conta suspensa")
+    assert error.value.code == "conta_suspensa"
+    assert [a.status for a in admin.accounts()] == ["suspensa"]
+
+
+def test_cadastro_preserva_convite_e_plano(admin: AccessAdmin, api_engine: Engine) -> None:
+    email = "convite@exemplo.org"
+    invited = admin.create_account(email, "Convidada", "pesquisa")
+    with personal_account(api_engine, uuid4(), email, signup_plan="piloto") as current:
+        assert current.account_id == invited
+        assert current.display_name == "Convidada"
+        assert current.plan == "pesquisa"
+    assert [event.action for event in admin.audit()] == ["conta_vinculada", "conta_criada"]
+
+
+def test_email_em_uso_por_outro_sub_recusa_mesmo_com_vinculo_proprio(
+    admin: AccessAdmin, api_engine: Engine
+) -> None:
+    first, second = uuid4(), uuid4()
+    for sub, email in ((first, "a@exemplo.org"), (second, "b@exemplo.org")):
+        with personal_account(api_engine, sub, email, signup_plan="piloto"):
+            pass
+    with (
+        pytest.raises(SelfServiceError) as error,
+        personal_account(api_engine, first, "b@exemplo.org", signup_plan="piloto"),
+    ):
+        pytest.fail("e-mail de outro vínculo")
+    assert error.value.code == "conta_vinculada_a_outro"
+    assert len(admin.audit()) == 2
+
+
+def test_migracao_0003_reversivel_com_historico(
+    admin: AccessAdmin, api_engine: Engine, owner: Engine, settings: Settings
+) -> None:
+    url = owner_url(settings)
+
+    def insert_columns() -> set[str]:
+        with api_engine.connect() as conn:
+            return set(
+                conn.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.column_privileges "
+                        "WHERE grantee = current_user AND table_schema = 'public' "
+                        "AND table_name = 'account' AND privilege_type = 'INSERT'"
+                    )
+                ).scalars()
+            )
+
+    columns = {"email", "display_name", "keycloak_sub", "plan"}
+    assert insert_columns() == columns
+    with personal_account(api_engine, uuid4(), "a@exemplo.org", signup_plan="piloto"):
+        pass
+    events = admin.audit()
+    assert events[0].action == "conta_criada_autosservico"
+    downgrade(url, "0002", ACCESS)
+    try:
+        assert current_revision(owner) == "0002"
+        assert not insert_columns()
+        assert admin.audit() == events
+        with pytest.raises(DBAPIError, match="audit_event_action"), api_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO audit_event (actor, action) "
+                    "VALUES ('teste', 'conta_criada_autosservico')"
+                )
+            )
+    finally:
+        upgrade(url, "0003", ACCESS)
+    assert current_revision(owner) == "0003"
+    assert insert_columns() == columns
+    assert admin.audit() == events
+
+
+@pytest.fixture
+def admin_client(
+    settings: Settings, admin: AccessAdmin, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    def introspect(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "active": True,
+                "azp": "odb-admin",
+                "acr": "otp",
+                "realm_access": {"roles": ["odb-admin"]},
+                "preferred_username": "ana" if request.content == b"token=ana" else "bia",
+                "email": "admin@exemplo.org",
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(introspect))
+    )
+    api = ApiSettings(
+        mode="admin",
+        keycloak_introspection_url="http://keycloak/token/introspect",
+        keycloak_admin_api_secret=SecretStr("troque"),
+    )
+    with TestClient(
+        create_app(None, api, common=settings), headers={"Authorization": "Bearer ana"}
+    ) as client:
+        yield client
+
+
+BASE = "/api/v1/admin"
+
+
+def test_api_admin_contas_e_auditoria(admin_client: TestClient, admin: AccessAdmin) -> None:
+    client = admin_client
+    plans = client.get(BASE + "/planos").json()
+    assert plans["global"]["expensive_concurrent"] > 0
+    assert "piloto" in [p["name"] for p in plans["plans"]]
+    data = {"email": "a@exemplo.org", "display_name": "A", "plan": "piloto"}
+    created = client.post(BASE + "/contas", json=data)
+    assert created.status_code == 201
+    assert created.json() == {"account_id": str(admin.accounts()[0].account_id)}
+    duplicate = client.post(BASE + "/contas", json=data)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "conta_existente"
+    status = {"email": data["email"], "status": "suspensa", "reason": "teste"}
+    suspended = client.post(
+        BASE + "/contas/situacao", json=status, headers={"Authorization": "Bearer bia"}
+    )
+    assert suspended.status_code == 204
+    assert not suspended.content
+    (account,) = client.get(BASE + "/contas").json()
+    assert account["status"] == "suspensa"
+    assert datetime.fromisoformat(account["created_at"]).tzinfo
+    audit = client.get(BASE + "/auditoria").json()
+    assert [event["actor"] for event in audit] == ["admin:bia", "admin:ana"]
+    assert client.get(BASE + "/auditoria?limite=1").json() == audit[:1]
+    change = {"email": "b@exemplo.org", "plan": "piloto"}
+    missing = client.post(BASE + "/contas/plano", json=change)
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "conta_inexistente"
+    admin.create_account(change["email"], "B", "pesquisa")
+    invalid = client.post(BASE + "/contas/plano", json={**change, "plan": "inexistente"})
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "plano_invalido"
+    assert client.post(BASE + "/contas/plano", json=change).status_code == 204
+    assert admin.accounts()[1].plan == "piloto"
+
+
+def test_api_admin_chaves_e_uso(
+    admin_client: TestClient, admin: AccessAdmin, api_engine: Engine
+) -> None:
+    email = "a@exemplo.org"
+    admin.create_account(email, "Pessoa", "piloto")
+    client = admin_client
+    data = {"email": email, "label": "BI", "days": 366}
+    issued = client.post(BASE + "/chaves", json=data)
+    assert issued.status_code == 201
+    assert issued.headers["cache-control"] == "no-store"
+    key = issued.json()
+    assert set(key) == {"prefix", "key", "expires_at"}
+    assert datetime.fromisoformat(key["expires_at"]).tzinfo
+    identity = KeyVerifier(api_engine).verify(key["key"])
+    assert identity is not None
+    day = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    record_usage(api_engine, identity.key_id, day, 3, 10, touch=True)
+    assert client.get(BASE + "/uso").json() == [
+        {"day": day.isoformat(), "email": email, "requests": 1, "rows": 3}
+    ]
+    reason = {"reason": "teste"}
+    revoked = client.post(BASE + f"/chaves/{identity.prefix}/revogar", json=reason)
+    assert revoked.status_code == 204
+    assert KeyVerifier(api_engine).verify(key["key"]) is None
+    (listed,) = client.get(BASE + "/chaves", params={"email": email}).json()
+    assert set(listed) == {
+        "prefix",
+        "email",
+        "label",
+        "created_at",
+        "expires_at",
+        "revoked_at",
+        "revoked_reason",
+        "last_used_at",
+    }
+    assert listed["revoked_reason"] == "teste"
+    assert key["key"] not in client.get(BASE + "/auditoria").text
+    missing = client.post(BASE + "/chaves/ausente/revogar", json=reason)
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "chave_nao_encontrada"

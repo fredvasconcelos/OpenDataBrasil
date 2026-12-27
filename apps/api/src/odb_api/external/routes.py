@@ -6,8 +6,8 @@ from starlette.exceptions import HTTPException
 
 from odb_api.errors import error_response
 from odb_api.external import account
-from odb_api.external.service import ExternalError, authorize, handle_error, measure
-from odb_api.routes import catalog, kpi, query, territory
+from odb_api.external.service import EXPENSIVE, ExternalError, authorize, handle_error, measure
+from odb_api.routes import catalog, contas, kpi, query, territory
 from odb_api.schemas import ErrorOut
 from odb_catalog.api_access import SelfServiceError
 
@@ -47,13 +47,19 @@ def install(app: FastAPI, page_max: int) -> None:
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(ExternalError, handle_error)
     app.add_exception_handler(SelfServiceError, account.handle_refusal)
-    for router in (
+    routers = [
         catalog.router,
         territory.search_router(page_max),
         territory.router,
         kpi.router,
         query.router,
-    ):
+    ]
+    # Sem dependências, a aplicação gera o OpenAPI completo. Em execução,
+    # ApiDeps.contas=None desliga o bloco. Sem release, o serviço responde 503.
+    if app.state.deps is None or app.state.deps.contas is not None:
+        routers.append(contas.router)
+        EXPENSIVE.update((contas.table, contas.export, contas.execution, contas.recipient))
+    for router in routers:
         app.include_router(
             router,
             dependencies=[Depends(authorize, scope="function")],

@@ -54,8 +54,10 @@ não serve a uma ferramenta de BI.
 
 ## Consequências e limites
 
-- Contas públicas (exportadores próprios, ADR-0037) e pessoas físicas (ADR-0031) ficam
-  fora até nova decisão.
+- Contas públicas e pessoas físicas (ADR-0031): incluídas em 27/12/2026 por decisão do
+  mantenedor (ADR-0066), num pacote próprio: `GET /api/v1/contas/export?format=bi`,
+  contrato `odb-export-bi-contas/1.0.0`, com `fato_pagamento` e as dimensões de período,
+  território, órgão, favorecido e lente, e o mesmo teto de linhas.
 - Um pedido gera um KPI. Vários KPIs num pedido dependem do pedido estruturado (E4a).
 - Medidas DAX prontas e `.pbit` ficam para uma subetapa (1c); o LEIAME, o
   `power_query.m` e o `relacionamentos.json` cobrem o uso inicial.

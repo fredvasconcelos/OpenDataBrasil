@@ -1,7 +1,7 @@
 # Vitrine do Open Data Brasil (ADR-0025): só serve o release aprovado, nunca transforma dados.
 #
 # Roda no servidor em /srv/odb/app (copiado por deploy.sh), com o .env ao lado.
-#   caddy  -> única porta publicada (rede local); repassa ao portal
+#   caddy  -> porta publicada na rede local; repassa ao portal público
 #   portal -> Next.js; fala com a API só pela rede interna (proxy /odb-api)
 #   api    -> FastAPI + DuckDB somente leitura sobre /srv/odb/gold
 #   postgres -> catálogo e release ativo
@@ -32,7 +32,7 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
       - /srv/odb/backups:/backups
-    networks: [backend]
+    networks: [backend, admin]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -151,6 +151,7 @@ services:
       ODB_API_TRUSTED_PROXIES: '["172.30.40.0/24"]'
       ODB_API_KEYCLOAK_USERINFO_URL: http://keycloak:8080/auth/realms/odb/protocol/openid-connect/userinfo
       ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_API_EXTERNA_SIGNUP_PLAN: ${ODB_API_EXTERNA_SIGNUP_PLAN-}
       ODB_API_EXTERNA_TERMS_VERSION: ${ODB_API_EXTERNA_TERMS_VERSION:-}
       ODB_API_WARM_ON_START: ${ODB_API_WARM_ON_START:-true}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
@@ -173,6 +174,61 @@ services:
     deploy:
       resources:
         limits: { memory: 3g, cpus: "2" }
+
+  access-admin-api:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    command: [uvicorn, --factory, odb_api.app:create_default_app, --host, 0.0.0.0, --port, "8000", --no-access-log, --workers, "1"]
+    environment:
+      ODB_ENV: prod
+      ODB_API_MODE: admin
+      ODB_API_WORKERS: "1"
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_PG_HOST: postgres
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_LOG_LEVEL: ${ODB_LOG_LEVEL:-INFO}
+      ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_API_KEYCLOAK_INTROSPECTION_URL: http://keycloak:8080/auth/realms/odb/protocol/openid-connect/token/introspect
+      ODB_API_KEYCLOAK_ADMIN_API_SECRET: ${ODB_KEYCLOAK_ADMIN_API_SECRET:-}
+    networks: [admin]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 512m, cpus: "1" }
+
+  portal-admin:
+    image: opendatabrasil/portal:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    environment:
+      ODB_PORTAL_ADMIN_ENABLED: "true"
+      ODB_ADMIN_PUBLIC_URL: http://127.0.0.1:3002
+      ODB_ADMIN_API_INTERNAL_URL: http://access-admin-api:8000
+      ODB_ADMIN_SESSION_SECRET: ${ODB_ADMIN_SESSION_SECRET:-}
+      ODB_KEYCLOAK_PUBLIC_URL: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      ODB_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+    ports:
+      - "127.0.0.1:3002:3000"
+    networks: [admin]
+    depends_on:
+      access-admin-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 512m, cpus: "1" }
 
   portal:
     image: opendatabrasil/portal:${ODB_IMAGE_TAG}
@@ -271,7 +327,7 @@ services:
 
   # --- Identidade da API externa (ADR-0066), perfil `identidade` ------------------------
   # Fora do `up` normal: sobe com `docker compose --profile identidade up -d keycloak`.
-  # O Caddy encaminha as rotas públicas do realm odb e os recursos de login pela backend.
+  # O Caddy encaminha as rotas públicas do realm odb e os recursos de login pela externa.
   # O console de administração usa 127.0.0.1:8180, acessível por túnel SSH.
   keycloak:
     # Keycloak 26.8.4 (21/12/2026). Exceção à regra dos 14 dias (ADR-0066, andamento): a
@@ -303,6 +359,16 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${ODB_KEYCLOAK_BOOTSTRAP_PASSWORD:-}
       # Endereço do portal para o retorno do login (E4c); usado no realm-odb.json.
       ODB_KC_PORTAL_URL: ${ODB_KEYCLOAK_PORTAL_URL:-http://127.0.0.1}
+      ODB_KEYCLOAK_ADMIN_API_SECRET: ${ODB_KEYCLOAK_ADMIN_API_SECRET:-}
+      ODB_KC_SMTP_HOST: ${ODB_KC_SMTP_HOST:-}
+      ODB_KC_SMTP_PORT: ${ODB_KC_SMTP_PORT:-587}
+      ODB_KC_SMTP_FROM: ${ODB_KC_SMTP_FROM:-portal@opendatabrasil.org}
+      ODB_KC_SMTP_FROM_DISPLAY_NAME: "${ODB_KC_SMTP_FROM_DISPLAY_NAME:-Open Data Brasil}"
+      ODB_KC_SMTP_AUTH: "${ODB_KC_SMTP_AUTH:-true}"
+      ODB_KC_SMTP_USER: ${ODB_KC_SMTP_USER:-}
+      ODB_KC_SMTP_PASSWORD: ${ODB_KC_SMTP_PASSWORD:-}
+      ODB_KC_SMTP_STARTTLS: "${ODB_KC_SMTP_STARTTLS:-true}"
+      ODB_KC_SMTP_SSL: "${ODB_KC_SMTP_SSL:-false}"
       JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=60
       TZ: UTC
     volumes:
@@ -524,7 +590,8 @@ networks:
       config:
         - subnet: 172.30.10.0/24
   obs: {}
-  # Só para publicar o console do Keycloak em 127.0.0.1 (a backend é interna).
+  # Portal e API administrativos, com os acessos a Keycloak e PostgreSQL.
+  # A rede permite as portas do portal administrativo e do console em loopback.
   admin: {}
   # Caddy, api-externa e Keycloak (ADR-0066). Interna e separada da backend: o Caddy não
   # alcança o PostgreSQL nem o Valkey. A api-externa e o Keycloak confiam no

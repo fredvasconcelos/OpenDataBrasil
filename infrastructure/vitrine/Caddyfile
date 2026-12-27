@@ -119,6 +119,12 @@
 		respond 204
 	}
 
+	# A administração da API externa só atende no portal do loopback.
+	@administracao path /admin /admin/*
+	handle @administracao {
+		respond 404
+	}
+
 	encode zstd gzip
 
 	header {

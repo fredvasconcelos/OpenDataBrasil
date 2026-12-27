@@ -12,7 +12,14 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StringConstraints,
+)
 
 from odb_api.errors import error_response
 from odb_api.external.quotas import SAO_PAULO
@@ -23,6 +30,7 @@ from odb_catalog.api_access import (
     KEY_PREFIX,
     MAX_KEY_DAYS,
     SelfServiceError,
+    normalize_email,
     personal_account,
 )
 
@@ -41,7 +49,8 @@ TOKEN_AUTH = HTTPBearer(scheme_name="Keycloak", bearerFormat="JWT", auto_error=F
 
 class UserInfo(BaseModel):
     sub: UUID
-    email: str = Field(min_length=1)
+    email: Annotated[str, AfterValidator(normalize_email)]
+    email_verified: Annotated[bool, BeforeValidator(lambda value: value is True)] = False
 
 
 class Terms(BaseModel):
@@ -134,9 +143,14 @@ async def identify(
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         if not isinstance(claims, dict) or claims.get("azp") != api.keycloak_client_id:
             raise invalid
-        return UserInfo.model_validate(response.json())
+        user = UserInfo.model_validate(response.json())
     except (ValueError, httpx.HTTPError) as exc:
         raise invalid from exc
+    # Com cadastro aberto, nem um POST direto pode vincular um convite por e-mail
+    # sem a confirmação do Keycloak. Só o booleano true do userinfo é aceito.
+    if api.externa_signup_plan.strip() and not user.email_verified:
+        raise ExternalError(403, "email_nao_verificado", "Confirme seu e-mail para continuar.")
+    return user
 
 
 User = Annotated[UserInfo, Depends(identify)]
@@ -144,7 +158,10 @@ User = Annotated[UserInfo, Depends(identify)]
 
 @router.get("", summary="Minha conta, consumo e chaves")
 def account(service: Service, user: User) -> AccountOut:
-    with personal_account(service.engine, user.sub, user.email) as current:
+    signup_plan = service.api.externa_signup_plan.strip()
+    if signup_plan and signup_plan not in service.plans:
+        raise ExternalError(503, "plano_indisponivel", "Plano de cadastro indisponível.")
+    with personal_account(service.engine, user.sub, user.email, signup_plan=signup_plan) as current:
         plan = service.plans.get(current.plan)
         if plan is None:
             raise ExternalError(503, "plano_indisponivel", "Plano indisponível.")

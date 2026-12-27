@@ -2,7 +2,7 @@
 // tem a própria chave e o próprio dado autenticado: um cookie de fluxo não abre como sessão.
 // O prazo vai dentro do texto cifrado; o maxAge do navegador não é confiável.
 
-export type Purpose = "fluxo" | "sessao";
+export type Purpose = "fluxo" | "sessao" | "admin-fluxo" | "admin-sessao";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

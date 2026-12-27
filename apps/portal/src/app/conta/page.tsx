@@ -71,7 +71,13 @@ export default async function ContaPage({ searchParams }: { searchParams: Promis
                 {t("retry")}
               </a>
             )}
-            {session ? <SignOutButton /> : null}
+            {session ? (
+              <SignOutButton />
+            ) : (
+              <a className="btn-outline" href="/conta/entrar?cadastro=1">
+                {t("signUp")}
+              </a>
+            )}
             {CONTACT_URL ? (
               <a
                 className="btn-outline"

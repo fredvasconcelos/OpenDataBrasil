@@ -19,6 +19,7 @@ docs
 !ROADMAP.md
 !DEVLOG.md
 !COLABORADORES.md
+!TERMOS-DE-USO.md
 **/node_modules
 apps/portal/.next
 apps/portal/test-results

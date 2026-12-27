@@ -3,6 +3,31 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.29.0 — administração local, cadastro e termos (27/12/2026)
+
+ADR-0066, E4d. Sem token novo; reaproveita a página de conteúdo e as classes `.conta-*`.
+
+- **`/admin`** existe só com `ODB_PORTAL_ADMIN_ENABLED=true` (desligada, 404) e não é
+  indexada. Navegação em pílulas (`.admin-nav`, `aria-current`): Contas, Uso, Planos e
+  Auditoria. Nome de quem está logado e "Sair" à direita.
+- **Tabelas** (`.data-table.admin-table`): texto à esquerda, sem linha clicável; contagens de
+  uso à direita (`.admin-numbers`); descrições longas quebram (`.admin-wrap`).
+- **Ação que pede confirmação:** `.admin-confirm` (`<details>`) na própria linha, sem modal.
+  O resumo é um botão de contorno; aberto, vira "Cancelar". Mostra a consequência, o motivo
+  (obrigatório) e o botão primário. O nome acessível inclui o alvo ("Suspender a conta …").
+- **Resultado da ação:** aviso no topo com foco, `.table-alert.is-success` ou `.is-danger`.
+- **Estados:** carregando (`loading.tsx`), envio em andamento (`role="status"` e
+  `aria-busy`), vazio em texto e falha da API com "Tentar de novo".
+- **Chave emitida:** o mesmo cartão `.conta-secret` de `/conta`, com foco e uma única vez.
+- **`/termos`:** página de conteúdo com o Markdown do projeto em medida de leitura
+  (`.terms-text`, `--odbr-content-reading`); link no rodapé completo.
+- **`/conta`:** sem sessão, "Entrar" (primário) e "Criar conta" (contorno).
+- **Contas públicas:** "Exportar para BI" (`.contas-export`) divide a linha da paginação
+  (`.contas-ranking-foot`); gera com `aria-busy`, sem perder o foco, e mostra a falha abaixo.
+- **Acessibilidade:** axe-core 4.14 no Chromium, temas claro e escuro, 1280 e 390 px (o
+  painel das contas, só no claro), sem apontamento nos elementos novos. Falta a revisão
+  `design:accessibility-review`.
+
 ## DS 2.28.0 — Minhas chaves (27/12/2026)
 
 Página nova `/conta` (ADR-0066, E4c), em que a pessoa logada cria e revoga as próprias

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,14 +18,18 @@ class ApiSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="ODB_API_", extra="ignore", frozen=True)
 
-    mode: Literal["portal", "externa"] = "portal"
+    mode: Literal["portal", "externa", "admin"] = "portal"
     externa_ip_per_minute: int = Field(default=120, ge=1)
     externa_auth_failures_per_10min: int = Field(default=20, ge=1)
     externa_page_max: int = Field(default=10_000, ge=1, le=10_000)
     externa_max_response_bytes: int = Field(default=5 * 1024 * 1024, ge=1)
     externa_terms_version: str = ""
+    externa_signup_plan: str = ""
     keycloak_userinfo_url: str = ""
     keycloak_client_id: str = "odb-portal"
+    keycloak_introspection_url: str = ""
+    keycloak_admin_api_secret: SecretStr = SecretStr("")
+    keycloak_admin_client_id: str = "odb-admin"
     externa_max_active_keys: int = Field(default=5, ge=1)
 
     @property

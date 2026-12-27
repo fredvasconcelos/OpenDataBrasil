@@ -202,6 +202,7 @@ describe("painel da conta", () => {
     const fetch = answer({ account: account({ terms: { required_version: "2", accepted_version: "2" } }) });
     vi.stubGlobal("fetch", fetch);
     panel(account({ terms: { required_version: "2", accepted_version: "1" } }));
+    expect(screen.getByRole("link", { name: texts.terms.read }).getAttribute("href")).toBe("/termos");
     expect((screen.getByRole("button", { name: texts.create.submit }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Li e aceito os termos de uso, versão 2" }));
     fireEvent.click(screen.getByRole("button", { name: texts.terms.accept }));
@@ -223,6 +224,7 @@ describe("página /conta", () => {
     await page("login");
     expect(screen.getByRole("alert").textContent).toBe(texts.errors.login);
     expect(screen.getByRole("link", { name: texts.signIn }).getAttribute("href")).toBe("/conta/entrar");
+    expect(screen.getByRole("link", { name: texts.signUp }).getAttribute("href")).toBe("/conta/entrar?cadastro=1");
     expect(server.account).not.toHaveBeenCalled();
   });
 

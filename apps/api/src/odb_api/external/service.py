@@ -26,7 +26,7 @@ from odb_api.config import ApiSettings
 from odb_api.errors import error_response
 from odb_api.external.quotas import Quota, Quotas
 from odb_api.middleware import client_ip, rate_key, valkey_client
-from odb_api.routes import kpi, query
+from odb_api.routes import contas, kpi, query
 from odb_catalog.api_access import (
     KEY_PREFIX,
     KeyIdentity,
@@ -40,7 +40,9 @@ from odb_common.settings import Settings
 
 logger = logging.getLogger(__name__)
 MAX_CACHED_KEYS = 1024
-EXPENSIVE = {query.query, kpi.kpi_table, kpi.kpi_pivot, kpi.export}
+EXPENSIVE = {query.query, kpi.kpi_table, kpi.kpi_pivot, kpi.export, contas.export}
+# Exportações em arquivo (ZIP, CSV) têm teto de linhas próprio, não o de bytes da página.
+EXPORTS = {kpi.export, contas.export}
 KEY_AUTH = HTTPBearer(scheme_name="ChavePessoal", bearerFormat="odb_...", auto_error=False)
 
 
@@ -214,7 +216,7 @@ async def measure(
     if response.status_code == httpx.codes.OK:
         if (
             size > service.api.externa_max_response_bytes
-            and request.scope["endpoint"] != kpi.export
+            and request.scope["endpoint"] not in EXPORTS
         ):
             response = error_response(413, "resposta_grande", "Solicite uma página menor.")
             size = len(response.body)

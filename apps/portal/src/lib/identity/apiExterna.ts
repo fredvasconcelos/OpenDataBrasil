@@ -38,6 +38,7 @@ export interface CreatedKey {
 export const ERROR_CODES = [
   "token_invalido",
   "sem_conta",
+  "email_nao_verificado",
   "conta_suspensa",
   "conta_vinculada_a_outro",
   "termos_pendentes",

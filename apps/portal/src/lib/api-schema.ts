@@ -711,6 +711,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contas/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportação das contas para BI
+         * @description ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.
+         *
+         *     Use o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários
+         *     por padrão. O agrupamento da tela não altera o grão do arquivo. O código do
+         *     favorecido segue a Gold, com CPF mascarado na fonte.
+         */
+        get: operations["export_api_v1_contas_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contas/favorecidos/{recipient_id}": {
         parameters: {
             query?: never;
@@ -5438,6 +5462,92 @@ export interface operations {
             };
             /** @description Recurso inexistente no release */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Regra semântica ou parâmetro inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Limite de requisições */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Sem release ativo ou motor ocupado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Tempo de consulta excedido */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    export_api_v1_contas_export_get: {
+        parameters: {
+            query?: {
+                format?: "bi";
+                /** @description Território, ex.: uf:25. */
+                geography_key?: string;
+                /** @description A: transferências; B: favorecidos. */
+                lens?: "A" | "B";
+                group_by?: string;
+                /** @description dimensão:código (repetível), ex.: function:10. Até 10. */
+                filter?: string[] | null;
+                include_intermediaries?: boolean;
+                /** @description Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026). */
+                periods?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Recurso inexistente no release */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Exportação acima do limite de linhas */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

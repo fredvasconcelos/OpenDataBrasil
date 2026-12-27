@@ -62,7 +62,14 @@ def check_routes(port: int) -> None:
         assert request(port, API_HOST, path) == (200, upstream), path
         print(f"{path} → {upstream} (200)")
 
-    for path in ("/auth/admin/", "/auth/realms/master/", "/auth/outro", "/qualquer"):
+    for path in (
+        "/auth/admin/",
+        "/auth/realms/master/",
+        "/auth/outro",
+        "/admin",
+        "/admin/retorno",
+        "/qualquer",
+    ):
         status, body = request(port, API_HOST, path)
         assert status == 404, (path, status, body)
         error = json.loads(body)["error"]
@@ -78,6 +85,9 @@ def check_routes(port: int) -> None:
     print("TRACE → 405")
     assert request(port, PORTAL_HOST, "/") == (200, "portal")
     print(f"{PORTAL_HOST} → portal (200)")
+    for path in ("/admin", "/admin/retorno"):
+        assert request(port, PORTAL_HOST, path)[0] == 404, path
+        print(f"{PORTAL_HOST}{path} → 404")
 
 
 def main() -> None:

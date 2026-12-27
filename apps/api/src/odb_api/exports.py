@@ -24,6 +24,7 @@ from typing import Any
 
 import polars as pl
 
+from odb_api import export_bi
 from odb_api.dictionaries import DictionaryEntryOut
 from odb_api.display_units import EXPORT_FIELDS, RULE_TEXT, RULE_VERSION, UNCHANGED, export_block
 from odb_api.export_workbook import WorkbookLimitError, render_workbook
@@ -467,4 +468,50 @@ def render(data: pl.DataFrame, meta: Mapping[str, Any], fmt: ExportFormat) -> by
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("dados.csv", "﻿" + data.write_csv())
         archive.writestr("metadados.json", meta_json)
+    return buffer.getvalue()
+
+
+def render_contas_bi(
+    fact: pl.DataFrame,
+    dimensions: Mapping[str, pl.DataFrame],
+    meta: Mapping[str, Any],
+    readme: str,
+) -> bytes:
+    """Estrela das contas. Cada dimensão começa pela chave usada no fato."""
+    contract = "odb-export-bi-contas/1.0.0"
+    tables = {"fato_pagamento": fact, **dimensions}
+    relations = [
+        export_bi._relation("fato_pagamento", dim.columns[0], name, dim.columns[0])
+        for name, dim in dimensions.items()
+    ]
+    package = {
+        "contrato": contract,
+        "modelo": "estrela",
+        "tabelas": {
+            name: {"linhas": table.height, "colunas": table.columns}
+            for name, table in tables.items()
+        },
+        "relacionamentos": relations,
+    }
+    metadata = {
+        **meta,
+        "gerado_em": datetime.now(UTC).isoformat(),
+        "linhas": fact.height,
+        "pacote_bi": package,
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, table in tables.items():
+            archive.writestr(f"{name}.csv", table.write_csv(include_bom=True))
+            raw = io.BytesIO()
+            table.write_parquet(raw)
+            archive.writestr(f"parquet/{name}.parquet", raw.getvalue())
+        archive.writestr("power_query.m", export_bi.power_query(tables))
+        archive.writestr(
+            "relacionamentos.json", json.dumps(relations, ensure_ascii=False, indent=2)
+        )
+        archive.writestr(
+            "metadados.json", json.dumps(metadata, ensure_ascii=False, indent=2, default=str)
+        )
+        archive.writestr("LEIAME.txt", f"Open Data Brasil — {contract}\n\n{readme}\n")
     return buffer.getvalue()

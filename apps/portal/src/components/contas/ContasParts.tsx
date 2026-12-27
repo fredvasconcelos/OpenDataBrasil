@@ -127,13 +127,15 @@ export function ContasComposition({ composition, area, onArea }: {
 /** Quem recebeu: posição, favorecido (com sede e tipo), valor e % do recorte. Valores e %
  *  vêm da API (share sobre o total do recorte); a ordenação é do servidor e vale para todas
  *  as páginas. A barra do % é só desenho, relativa à maior linha da página. */
-export function ContasRankingTable({ table, scope, order, onOrder, hrefOf, onPage }: {
+export function ContasRankingTable({ table, scope, order, onOrder, hrefOf, onPage, actions }: {
   table: ContasTable;
   scope: string;
   order: "value" | "name";
   onOrder: (order: "value" | "name") => void;
   hrefOf?: (id: string) => string;
   onPage?: (page: number) => void;
+  /** Ações da tabela (exportação), na linha da paginação. */
+  actions?: ReactNode;
 }) {
   const t = useTranslations("contas.who");
   const shown = table.rows.length ? (table.page - 1) * table.page_size : 0;
@@ -187,10 +189,13 @@ export function ContasRankingTable({ table, scope, order, onOrder, hrefOf, onPag
           </tfoot>
         </table>
       </div>
-      <div className="contas-pager">
-        <button type="button" disabled={!onPage || table.page <= 1} aria-label={t("previous")} onClick={() => onPage?.(table.page - 1)}>‹</button>
-        {t("page", { page: table.page, pages: Math.max(table.pages, 1) })}
-        <button type="button" disabled={!onPage || table.page >= table.pages} aria-label={t("next")} onClick={() => onPage?.(table.page + 1)}>›</button>
+      <div className="contas-ranking-foot">
+        {actions}
+        <div className="contas-pager">
+          <button type="button" disabled={!onPage || table.page <= 1} aria-label={t("previous")} onClick={() => onPage?.(table.page - 1)}>‹</button>
+          {t("page", { page: table.page, pages: Math.max(table.pages, 1) })}
+          <button type="button" disabled={!onPage || table.page >= table.pages} aria-label={t("next")} onClick={() => onPage?.(table.page + 1)}>›</button>
+        </div>
       </div>
     </div>
   );

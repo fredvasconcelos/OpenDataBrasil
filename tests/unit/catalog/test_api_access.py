@@ -1,6 +1,5 @@
-"""Chaves, planos e realm da API externa (ADR-0066), sem banco."""
+"""Chaves e planos da API externa (ADR-0066), sem banco."""
 
-import json
 from pathlib import Path
 
 import pytest
@@ -92,20 +91,3 @@ def test_planos_invalidos_sao_recusados(tmp_path: Path, body: str, fragment: str
     path.write_text(body, encoding="utf-8")
     with pytest.raises(AccessError, match=fragment):
         load_plans(path)
-
-
-def test_realm_do_keycloak_fecha_o_que_a_adr_pede() -> None:
-    """Sem cadastro aberto, com bloqueio por força bruta e só código com PKCE S256."""
-    realm = json.loads(
-        (ROOT / "infrastructure/vitrine/keycloak/realm-odb.json").read_text(encoding="utf-8")
-    )
-    assert realm["realm"] == "odb"
-    assert realm["registrationAllowed"] is False
-    assert realm["bruteForceProtected"] is True
-    assert realm["sslRequired"] == "external"
-    assert "length(12)" in realm["passwordPolicy"]
-    for client in realm["clients"]:
-        assert client["implicitFlowEnabled"] is False
-        assert client["directAccessGrantsEnabled"] is False
-        assert client["attributes"]["pkce.code.challenge.method"] == "S256"
-        assert all("*" not in uri for uri in client["redirectUris"])

@@ -41,7 +41,7 @@ uma tabela caseira que depois teria de ser trocada.
    - uma consulta cara por vez, com fila curta e `429`/`503` com `Retry-After`;
    - página de até 10 mil linhas e 5 MB; paginação por cursor assinado com o release.
    Os valores ficam em configuração; os do piloto (relatório de 13/12, seção 4) são o
-   ponto de partida (**pendente**: aprovação dos números).
+   ponto de partida (aprovados pelo mantenedor em 27/12/2026).
 6. **Página de administração** de contas, chaves e quotas, para o mantenedor:
    - acessível só pela rede local ou por túnel SSH, **nunca pelo túnel da Cloudflare**;
      o console de administração do Keycloak segue a mesma regra;
@@ -51,10 +51,19 @@ uma tabela caseira que depois teria de ser trocada.
 7. **Fora da API externa:** rotas de pessoas físicas das contas (ADR-0031) e datasets
    em `requires_review` (§23.1). Respostas sempre com `release_id`, licença por
    dataset e cabeçalhos de quota.
-8. **E-mail do cadastro (pendente):** sem relé SMTP, o piloto funciona com contas
-   criadas pelo administrador (página ou CLI) para 20 a 30 convidados, sem cadastro
-   aberto. A escolha entre relé SMTP e login pelo GitHub fica para decisão própria
-   (§28.5: pode ter custo ou ser proprietário).
+   - **Revisto em 27/12/2026 pelo mantenedor:** as contas públicas, inclusive os
+     favorecidos pessoa física (nome e CPF mascarado como a CGU publica), entram na API
+     externa e no pacote de BI. Valem as salvaguardas da ADR-0031 §5, o cabeçalho
+     `X-ODB-Aviso` nas respostas com pessoa física e a seção 8 dos termos de uso. O
+     risco V8 do relatório de 13/12 (listas completas de PF por paginação) fica aceito,
+     mitigado pelas quotas, pela chave identificada e pelos termos.
+8. **E-mail do cadastro (decidido em 27/12/2026):** SMTP do próprio portal
+   (`portal@opendatabrasil.org`). O realm aceita cadastro com e-mail verificado e
+   recuperação de senha; a conta no `odb_access` nasce no primeiro acesso, com o plano
+   `ODB_API_EXTERNA_SIGNUP_PLAN` (vazio = só convidados, como antes).
+9. **Termos de uso:** `TERMOS-DE-USO.md`, versão 1.0 de 27/12/2026, publicado em
+   `/termos`. Criar chave exige o aceite da versão vigente
+   (`ODB_API_EXTERNA_TERMS_VERSION`).
 
 ## Ordem de implementação
 
@@ -173,3 +182,28 @@ Nada é aberto ao público antes da homologação doméstica (§26.2).
 - Testes da E4c: 1.380 unitários e de contrato; 26 de integração no Postgres 17; Valkey
   real; 352 do portal; borda com o Caddy fixado (`check_api_externa.py`, log sem código
   OIDC); fluxo de login no navegador contra o Keycloak real.
+- 27/12/2026: decisões do mantenedor: quotas do piloto aprovadas; SMTP do portal para o
+  cadastro; contas públicas com pessoas físicas na API externa e no BI; termos de uso a
+  redigir. E4d feita, sem implantação. Componentes:
+  - modo `admin` da API (`ODB_API_MODE=admin`, serviço `access-admin-api` só na rede
+    `admin`): rotas `/api/v1/admin/*` (contas, situação, plano, chaves, uso, planos,
+    auditoria), token do cliente `odb-admin` validado por introspecção com o cliente
+    confidencial `odb-admin-api`; exige `active`, `azp`, papel `odb-admin` e `acr = otp`;
+    ator da auditoria `admin:<usuário>`; contrato `tests/contracts/openapi-admin.json`;
+  - realm: SMTP por variáveis `ODB_KC_SMTP_*`, cadastro com e-mail verificado,
+    recuperação de senha, mapa LoA `{"senha":1,"otp":2}` e ACR mínimo `otp` no cliente
+    `odb-admin` (TOTP obrigatório, configurado no primeiro login);
+  - cadastro aberto: migração `0003` do `odb_access` (ação `conta_criada_autosservico` e
+    `INSERT` restrito ao `odb_access_api`); sem e-mail verificado, 403
+    `email_nao_verificado`;
+  - contas públicas na API externa, com `X-ODB-Aviso` nas respostas com pessoa física, e
+    exportação `GET /api/v1/contas/export?format=bi` (contrato
+    `odb-export-bi-contas/1.0.0`), também no portal ("Exportar para BI");
+  - portal: administração em `/admin` só no serviço `portal-admin`
+    (`127.0.0.1:3002`, fora do Caddy, `ODB_PORTAL_ADMIN_ENABLED=true`), cadastro em
+    `/conta`, termos em `/termos` (DS 2.29.0);
+  - termos de uso 1.0 em `TERMOS-DE-USO.md`.
+- Testes da E4d: 1.440 unitários e de contrato; 33 de integração no Postgres 17; 395 do
+  portal; Keycloak 26.8.4 real com SMTP falso: e-mail de verificação, TOTP obrigatório no
+  `odb-admin` (`acr = otp`), `acr = senha` no `odb-portal` e introspecção com papel e
+  `azp`. O fluxo completo (portal-admin → admin-api → Keycloak) fica para a homologação.

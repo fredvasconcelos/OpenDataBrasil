@@ -6,15 +6,19 @@ import asyncio
 import base64
 import hashlib
 import json
+from collections.abc import Iterator
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from pathlib import Path
+from typing import Any, cast
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -51,49 +55,51 @@ API = ApiSettings(
 COMMON = Settings(access_api_password=SecretStr("teste"))
 PLAN = Plan("piloto", "Teste", 30, 5, 2000, 500_000)
 GLOBAL = GlobalLimits(60, 5000, 1)
+# Cliente, userinfo falso, conta atual, sessão da conta e ``sub`` do Keycloak.
+Login = tuple[TestClient, Mock, Mock, Mock, UUID]
 
 
 class FakeValkey:
-    def __init__(self):
-        self.store = {}
+    def __init__(self) -> None:
+        self.store: dict[str, int] = {}
         self.fail = False
 
-    def pipeline(self, transaction):
+    def pipeline(self, transaction: bool) -> Pipeline:
         assert transaction
         return Pipeline(self)
 
-    async def aclose(self):
+    async def aclose(self) -> None:
         pass
 
 
 class Pipeline:
-    def __init__(self, client):
+    def __init__(self, client: FakeValkey) -> None:
         self.client = client
-        self.ops = []
+        self.ops: list[tuple[str, int | None]] = []
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> Pipeline:
         return self
 
-    async def __aexit__(self, *_):
+    async def __aexit__(self, *_: object) -> None:
         pass
 
-    def incr(self, key):
+    def incr(self, key: str) -> None:
         self.incrby(key, 1)
 
-    def incrby(self, key, amount):
+    def incrby(self, key: str, amount: int) -> None:
         self.ops.append((key, amount))
 
-    def expire(self, key, seconds):
+    def expire(self, key: str, seconds: int) -> None:
         assert seconds > 0
         self.ops.append((key, None))
 
-    def get(self, key):
+    def get(self, key: str) -> None:
         self.ops.append((key, 0))
 
-    async def execute(self):
+    async def execute(self) -> list[object]:
         if self.client.fail:
             raise ConnectionError
-        out = []
+        out: list[object] = []
         store = self.client.store
         for key, amount in self.ops:
             if amount is None:
@@ -106,7 +112,7 @@ class Pipeline:
 
 
 @pytest.fixture
-def usage(monkeypatch):
+def usage(monkeypatch: pytest.MonkeyPatch) -> Mock:
     usage = Mock()
     monkeypatch.setattr(service, "record_usage", usage)
     monkeypatch.setattr(service, "valkey_client", lambda _: FakeValkey())
@@ -114,16 +120,16 @@ def usage(monkeypatch):
 
 
 @pytest.fixture
-def client(gold_stack, usage):  # noqa: F811
-    deps = replace(gold_stack["client"].app.state.deps, settings=API, closers=[])
+def client(gold_stack: dict[str, Any], usage: Mock) -> Iterator[TestClient]:  # noqa: F811
+    deps = replace(cast(FastAPI, gold_stack["client"].app).state.deps, settings=API, closers=[])
     with TestClient(create_app(deps, common=COMMON), client=("192.0.2.1", 50000)) as client:
-        external = client.app.state.external
+        external = cast(FastAPI, client.app).state.external
         external.verifier.verify = Mock(side_effect=lambda token: KEY if token == TOKEN else None)
         external.quotas.clock = lambda: 125.0
         yield client
 
 
-def test_startup_guards(tmp_path):
+def test_startup_guards(tmp_path: Path) -> None:
     with (
         pytest.raises(ValueError, match="VALKEY_URL"),
         TestClient(
@@ -141,7 +147,7 @@ def test_startup_guards(tmp_path):
         pass
 
 
-def test_authentication_and_scope(client, usage):
+def test_authentication_and_scope(client: TestClient, usage: Mock) -> None:
     assert client.get("/health").status_code == 200
     for path in ("portal/index", "portal/navigation", "metrics/summary", "contas/meta"):
         assert client.get("/api/v1/" + path).status_code == 404
@@ -169,7 +175,7 @@ def test_authentication_and_scope(client, usage):
     assert usage.call_args.args[3:] == (0, len(response.content))
     assert usage.call_args.kwargs["touch"]
     assert client.get(PATH, headers=AUTH).status_code == 200
-    external = client.app.state.external
+    external = cast(FastAPI, client.app).state.external
     assert external.verifier.verify.call_count == 2
     assert list(external._keys) == [hashlib.sha256(TOKEN.encode()).digest()]
     assert not usage.call_args.kwargs["touch"]
@@ -178,10 +184,12 @@ def test_authentication_and_scope(client, usage):
     assert client.get(PATH, headers=AUTH).status_code == 200
 
 
-def test_cache_lifetime_and_usage(client, monkeypatch, usage):
+def test_cache_lifetime_and_usage(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, usage: Mock
+) -> None:
     now = 100.0
     monkeypatch.setattr(service, "time", Mock(monotonic=lambda: now))
-    verifier = client.app.state.external.verifier.verify
+    verifier = cast(FastAPI, client.app).state.external.verifier.verify
     assert client.get(PATH, headers=AUTH).status_code == 200
     now += 29
     assert client.get(PATH, headers=AUTH).status_code == 200
@@ -195,15 +203,17 @@ def test_cache_lifetime_and_usage(client, monkeypatch, usage):
     assert usage.call_args.kwargs["touch"]
 
 
-def test_expired_key(client):
-    external = client.app.state.external
+def test_expired_key(client: TestClient) -> None:
+    external = cast(FastAPI, client.app).state.external
     external.verifier.verify = Mock(return_value=replace(KEY, expires_at=datetime.now(UTC)))
     assert client.get(PATH, headers=AUTH).status_code == 401
 
 
 @pytest.mark.parametrize("fail", [False, True])
-def test_ip_failures_block_before_verification_and_reset(client, usage, fail):
-    external = client.app.state.external
+def test_ip_failures_block_before_verification_and_reset(
+    client: TestClient, usage: Mock, fail: bool
+) -> None:
+    external = cast(FastAPI, client.app).state.external
     external.api = API.model_copy(update={"externa_auth_failures_per_10min": 2})
     external.quotas.client.fail = fail
     verifier = external.verifier.verify
@@ -230,8 +240,10 @@ def test_ip_failures_block_before_verification_and_reset(client, usage, fail):
 
 
 @pytest.mark.parametrize("fail", [False, True])
-def test_ip_minute_covers_authenticated_and_anonymous_requests(client, fail):
-    external = client.app.state.external
+def test_ip_minute_covers_authenticated_and_anonymous_requests(
+    client: TestClient, fail: bool
+) -> None:
+    external = cast(FastAPI, client.app).state.external
     external.api = API.model_copy(update={"externa_ip_per_minute": 2})
     external.quotas.client.fail = fail
     assert client.get(PATH, headers=AUTH).status_code == 200
@@ -244,7 +256,7 @@ def test_ip_minute_covers_authenticated_and_anonymous_requests(client, fail):
     assert client.get(PATH, headers=AUTH).status_code == 200
 
 
-def test_ip_windows_shared_by_instances():
+def test_ip_windows_shared_by_instances() -> None:
     store = FakeValkey()
     a = Quotas(store, GLOBAL, lambda: 125)
     b = Quotas(store, GLOBAL, lambda: 125)
@@ -255,8 +267,8 @@ def test_ip_windows_shared_by_instances():
     assert asyncio.run(b.check_ip(ip, 1, 1)) == 475
 
 
-def test_datasets(client, monkeypatch):
-    catalog = client.app.state.deps.catalog
+def test_datasets(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    catalog = cast(FastAPI, client.app).state.deps.catalog
     row = catalog.datasets()[0]
     rows = [row, {**row, "dataset_id": "aberto", "access_classification": "public_authorized"}]
     monkeypatch.setattr(
@@ -272,8 +284,8 @@ def test_datasets(client, monkeypatch):
     assert hidden.headers["ratelimit-remaining"] == "27"
 
 
-def test_rows_and_limits(client, usage):
-    external = client.app.state.external
+def test_rows_and_limits(client: TestClient, usage: Mock) -> None:
+    external = cast(FastAPI, client.app).state.external
     external.plans["piloto"] = replace(PLAN, burst=10)
     calls = [
         ("POST", "/api/v1/query", QUERY, "rows"),
@@ -304,8 +316,8 @@ def test_rows_and_limits(client, usage):
     assert client.post("/api/v1/exports", json=EXPORT, headers=AUTH).status_code == 200
 
 
-def test_busy_and_quota(client, usage):
-    external = client.app.state.external
+def test_busy_and_quota(client: TestClient, usage: Mock) -> None:
+    external = cast(FastAPI, client.app).state.external
     external.slots = asyncio.Semaphore(0)
     external.plans["piloto"] = replace(PLAN, requests_per_minute=1)
     busy = client.post("/api/v1/query", json=QUERY, headers=AUTH)
@@ -331,7 +343,7 @@ def test_busy_and_quota(client, usage):
         (PLAN, replace(GLOBAL, requests_per_day=1), True, 115),
     ],
 )
-def test_shared_windows(plan, limits, other_key, retry):
+def test_shared_windows(plan: Plan, limits: GlobalLimits, other_key: bool, retry: int) -> None:
     now = datetime(2026, 12, 27, 23, 58, 5, tzinfo=SAO_PAULO).timestamp()
     store = FakeValkey()
     a = Quotas(store, limits, lambda: now)
@@ -353,7 +365,7 @@ def test_shared_windows(plan, limits, other_key, retry):
         replace(PLAN, rows_per_day=1),
     ],
 )
-def test_key_refusals_preserve_global_capacity(fail, plan):
+def test_key_refusals_preserve_global_capacity(fail: bool, plan: Plan) -> None:
     store = FakeValkey()
     store.fail = fail
     quotas = Quotas(store, GlobalLimits(2, 2, 1), lambda: 125)
@@ -370,7 +382,7 @@ def test_key_refusals_preserve_global_capacity(fail, plan):
 
 
 @pytest.mark.parametrize("fail", [False, True])
-def test_row_window_and_fallback(fail, caplog):
+def test_row_window_and_fallback(fail: bool, caplog: pytest.LogCaptureFixture) -> None:
     now = datetime(2026, 12, 27, 23, 59, 20, tzinfo=SAO_PAULO).timestamp()
     store = FakeValkey()
     quotas = Quotas(store, GLOBAL, lambda: now)
@@ -391,22 +403,22 @@ def test_row_window_and_fallback(fail, caplog):
     assert not asyncio.run(quotas.check(KEY.key_id, plan)).retry_after
 
 
-def jwt(client_id="odb-portal"):
+def jwt(client_id: str = "odb-portal") -> dict[str, str]:
     payload = json.dumps({"azp": client_id, "email": "ignorar@exemplo.org"}).encode()
     encoded = base64.urlsafe_b64encode(payload).decode().rstrip("=")
     return {"Authorization": f"Bearer cabecalho.{encoded}.assinatura"}
 
 
 @pytest.fixture
-def login(monkeypatch, usage):
+def login(monkeypatch: pytest.MonkeyPatch, usage: Mock) -> Iterator[Login]:
     sub = uuid4()
     email = "pessoa@exemplo.org"
     info = Mock(return_value=httpx.Response(200, json={"sub": str(sub), "email": email}))
 
-    def userinfo(request):
+    def userinfo(request: httpx.Request) -> httpx.Response:
         assert request.url == API.keycloak_userinfo_url
         assert request.extensions["timeout"]["read"] == 3.0
-        return info(request.headers["Authorization"])
+        return cast(httpx.Response, info(request.headers["Authorization"]))
 
     monkeypatch.setattr(
         httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(userinfo))
@@ -432,13 +444,13 @@ def login(monkeypatch, usage):
     session = Mock(return_value=nullcontext(current))
     monkeypatch.setattr(account, "personal_account", session)
     with TestClient(create_app(None, API, common=COMMON), client=("198.51.100.1", 50000)) as client:
-        client.app.state.external.quotas.clock = lambda: 125.0
+        cast(FastAPI, client.app).state.external.quotas.clock = lambda: 125.0
         yield client, info, current, session, sub
 
 
-def test_untrusted_forwarded_for_cannot_bypass_shared_auth_failures(login):
+def test_untrusted_forwarded_for_cannot_bypass_shared_auth_failures(login: Login) -> None:
     client, info, _, session, _ = login
-    external = client.app.state.external
+    external = cast(FastAPI, client.app).state.external
     external.api = API.model_copy(update={"externa_auth_failures_per_10min": 2})
     external.verifier.verify = Mock(return_value=None)
     assert client.get(PATH, headers={**AUTH, "X-Forwarded-For": "203.0.113.1"}).status_code == 401
@@ -455,9 +467,9 @@ def test_untrusted_forwarded_for_cannot_bypass_shared_auth_failures(login):
     session.assert_not_called()
 
 
-def test_self_service_shares_ip_minute_with_data(login):
+def test_self_service_shares_ip_minute_with_data(login: Login) -> None:
     client, info, _, session, _ = login
-    external = client.app.state.external
+    external = cast(FastAPI, client.app).state.external
     external.api = API.model_copy(update={"externa_ip_per_minute": 1})
     assert client.get(PATH).status_code == 401
     response = client.post("/api/v1/conta/chaves", json={"label": "BI"}, headers=jwt())
@@ -467,7 +479,7 @@ def test_self_service_shares_ip_minute_with_data(login):
     session.assert_not_called()
 
 
-def test_keycloak_refusals(login):
+def test_keycloak_refusals(login: Login) -> None:
     client, info, _, session, _ = login
     for headers in ({}, AUTH, jwt("outro"), {"Authorization": "Bearer incompleto"}):
         response = client.get("/api/v1/conta", headers=headers)
@@ -481,7 +493,7 @@ def test_keycloak_refusals(login):
     session.assert_not_called()
 
 
-def test_self_service_contract(login, usage):
+def test_self_service_contract(login: Login, usage: Mock) -> None:
     client, info, current, session, sub = login
     base = "/api/v1/conta"
     response = client.get(base, headers=jwt())
@@ -520,7 +532,7 @@ def test_self_service_contract(login, usage):
     }
     assert datetime.fromisoformat(key["expires_at"]).tzinfo
     assert key["state"] == "active"
-    external = client.app.state.external
+    external = cast(FastAPI, client.app).state.external
     external.api = API.model_copy(update={"externa_terms_version": "v1"})
     accepted = client.post(base + "/termos", json={"version": "v1"}, headers=jwt())
     assert accepted.status_code == 204
@@ -561,9 +573,45 @@ def test_self_service_contract(login, usage):
         ("chave_nao_encontrada", 404),
     ],
 )
-def test_account_errors(login, code, status):
+def test_account_errors(login: Login, code: str, status: int) -> None:
     client, _, _, session, _ = login
     session.side_effect = SelfServiceError(code, "Recusa.")
     response = client.get("/api/v1/conta", headers=jwt())
     assert response.status_code == status
     assert response.json() == {"error": {"code": code, "message": "Recusa."}}
+
+
+def test_cadastro_so_no_get_com_verificacao_do_userinfo(
+    login: tuple[TestClient, Mock, Mock, Mock, UUID],
+) -> None:
+    client, info, _, session, sub = login
+    assert isinstance(client.app, FastAPI)
+    external = client.app.state.external
+    external.api = API.model_copy(update={"externa_signup_plan": "piloto"})
+    path = "/api/v1/conta"
+    claims = {"sub": str(sub), "email": "pessoa@exemplo.org"}
+    for fields in ({}, {"email_verified": False}, {"email_verified": "true"}):
+        info.return_value = httpx.Response(200, json={**claims, **fields})
+        denied = client.get(path, headers=jwt())
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "email_nao_verificado"
+    direct = client.post(path + "/chaves", json={"label": "BI"}, headers=jwt())
+    assert direct.status_code == 403
+    info.return_value = httpx.Response(
+        200, json={**claims, "email": "invalido", "email_verified": True}
+    )
+    assert client.get(path, headers=jwt()).status_code == 401
+    session.assert_not_called()
+    info.return_value = httpx.Response(200, json={**claims, "email_verified": True})
+    assert client.get(path, headers=jwt()).status_code == 200
+    session.assert_called_once_with(external.engine, sub, claims["email"], signup_plan="piloto")
+    session.reset_mock()
+    session.side_effect = SelfServiceError("sem_conta", "Sem conta.")
+    direct = client.post(path + "/chaves", json={"label": "BI"}, headers=jwt())
+    assert direct.status_code == 403
+    session.assert_called_once_with(external.engine, sub, claims["email"])
+    external.api = API.model_copy(update={"externa_signup_plan": ""})
+    assert client.get(path, headers=jwt()).json()["error"]["code"] == "sem_conta"
+    assert session.call_args.kwargs == {"signup_plan": ""}
+    external.api = API.model_copy(update={"externa_signup_plan": "inexistente"})
+    assert client.get(path, headers=jwt()).status_code == 503

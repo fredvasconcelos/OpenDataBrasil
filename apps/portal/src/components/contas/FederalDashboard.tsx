@@ -15,6 +15,7 @@ import { ContasReferences } from "@/components/contas/ContasReferences";
 import { contasTooltipPosition, ContasTooltip, ContasUnavailable, PeriodStatusList } from "@/components/contas/ContasParts";
 import { api } from "@/lib/api";
 import { contasApi } from "@/lib/api/contas";
+import { ContasExport } from "@/components/contas/ContasExport";
 import { toMapValues, toSeries } from "@/lib/contas/adapt";
 import { brl, brlShort, periodLabel } from "@/lib/contas/format";
 import { formatBound } from "@/lib/format";
@@ -109,7 +110,10 @@ export function FederalDashboard({ meta, lens, onRetry }: { meta: ContasMeta; le
           {!result.rows.length ? <p>{t(result.rows_total ? "emptyPage" : "empty")}</p> : null}
           <p>{t("count", { count: result.rows_total })}</p>
           {result.rows_total > result.pages * result.page_size ? <p>{t("limit")}</p> : null}
-          <div className="contas-pager"><button type="button" aria-label={t("previous")} disabled={result.page <= 1} onClick={() => change({ page: Math.max(1, Math.min(page - 1, result.pages)) })}>‹</button><span>{t("page", { page: result.page, pages: Math.max(1, result.pages) })}</span><button type="button" aria-label={t("next")} disabled={result.pages === 0 || result.page >= result.pages} onClick={() => change({ page: page + 1 })}>›</button></div>
+          <div className="contas-ranking-foot">
+            {data.receipts ? <ContasExport filters={{ lens: "B", geography_key: data.scope.geography, periods: [data.scope.period], group_by: data.scope.group, filter: data.scope.filters }} /> : <span />}
+            <div className="contas-pager"><button type="button" aria-label={t("previous")} disabled={result.page <= 1} onClick={() => change({ page: Math.max(1, Math.min(page - 1, result.pages)) })}>‹</button><span>{t("page", { page: result.page, pages: Math.max(1, result.pages) })}</span><button type="button" aria-label={t("next")} disabled={result.pages === 0 || result.page >= result.pages} onClick={() => change({ page: page + 1 })}>›</button></div>
+          </div>
         </section>
         {data.territory ? <section className="card contas-section" aria-labelledby="federal-map"><FederalHeading id="federal-map" label={t("seatMap")} icon={FA.municipio}><p>{t("territoryScope")}</p><p>{c("mapTotalNote")}</p><p>{t("receiptsNote")}</p></FederalHeading><div className="contas-map-wrap"><MapView groupedControls context={null} onHover={(key, name, event) => setHover(key ? { key, name, x: event.clientX, y: event.clientY } : null)} collection={data.territory.collection} values={toMapValues(data.territory.map)} selected={geography} focus={data.territory.within} fitRequest={{ key: data.territory.within, n: 0 }} canUp={geography !== "brasil:1"} onSelect={(key) => change({ geography: key, page: 1 })} onDrill={(key) => { change({ geography: key, page: 1 }); return true; }} onUp={() => change({ geography: data.territory?.parent?.geography_key ?? "brasil:1", page: 1 })} onReset={() => change({ geography: "brasil:1", page: 1 })} label={t("seatMap")} legendTitle={t("amount")} boundFormat={formatBound} /></div></section> : null}
         {hover && hovered ? <div className="contas-tooltip-position" style={contasTooltipPosition(hover)}><ContasTooltip lensLabel={t("B")} name={hover.name} value={hovered.value} period={periodLabel(period)} inline /></div> : null}

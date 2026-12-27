@@ -36,7 +36,7 @@ ENV NEXT_PUBLIC_BANK_NAME=${NEXT_PUBLIC_BANK_NAME} NEXT_PUBLIC_BANK_RECIPIENT=${
     NEXT_PUBLIC_BANK_ACCOUNT=${NEXT_PUBLIC_BANK_ACCOUNT}
 COPY apps/portal/ ./
 # Documentos públicos lidos no build pelas páginas do projeto (ADR-0049), fonte única no GitHub.
-COPY ROADMAP.md DEVLOG.md COLABORADORES.md ./content/
+COPY ROADMAP.md DEVLOG.md COLABORADORES.md TERMOS-DE-USO.md ./content/
 RUN npm run build
 
 # Testes do portal (tipos, lint e componentes), sem servidor.

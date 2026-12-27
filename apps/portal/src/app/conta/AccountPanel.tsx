@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -203,6 +204,9 @@ export function AccountPanel({ initialAccount, contactUrl }: { initialAccount: A
           <h2 id="conta-termos">{t("terms.title")}</h2>
           <p>
             {t("terms.text", { version: termsVersion })} {contact}
+          </p>
+          <p>
+            <Link href="/termos">{t("terms.read")}</Link>
           </p>
           {alert("terms")}
           <form onSubmit={accept} className="conta-actions">

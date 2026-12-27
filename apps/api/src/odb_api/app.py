@@ -18,6 +18,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from starlette.types import Receive, Scope, Send
 
 from odb_api import errors, telemetry, warmup
+from odb_api.admin.routes import create_admin_app
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps, build_deps
 from odb_api.external import routes as external_routes
@@ -64,6 +65,8 @@ def create_app(
     ``deps=None`` monta só as rotas, para gerar o contrato OpenAPI.
     """
     settings = settings or (deps.settings if deps else ApiSettings())
+    if settings.mode == "admin":
+        return create_admin_app(settings, common)
 
     is_external = settings.mode == "externa"
     if is_external and deps is not None and settings is not deps.settings:
@@ -170,7 +173,10 @@ def create_default_app() -> FastAPI:
     """Aplicação com a configuração do ambiente (``ODB_*`` e ``ODB_API_*``)."""
     settings = Settings()
     configure_logging(settings.log_level)
-    deps = build_deps(settings)
+    api = ApiSettings()
+    if api.mode == "admin":
+        return create_app(None, api, common=settings)
+    deps = build_deps(settings, api)
     app = create_app(deps, common=settings)
     # A instrumentação HTTP captura a URL antes da remoção de chaves indevidas.
     if deps.settings.mode == "portal":

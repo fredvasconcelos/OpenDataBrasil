@@ -52,6 +52,10 @@ _PLAN_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 class AccessError(ValueError):
     """Pedido recusado (conta inexistente, plano desconhecido, chave já revogada...)."""
 
+    def __init__(self, message: str, *, code: str = "requisicao_invalida") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 # --- Chaves ------------------------------------------------------------------------------
 
@@ -229,10 +233,20 @@ class AuditEvent:
     detail: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class DailyUsage:
+    """Consumo de todas as chaves de uma conta em um dia de São Paulo."""
+
+    day: date
+    email: str
+    requests: int
+    rows: int
+
+
 def normalize_email(email: str) -> str:
     """E-mail em minúsculas, sem espaços nas pontas; recusa formato inválido."""
     value = email.strip().lower()
-    if len(value) > 254 or not _EMAIL_RE.fullmatch(value):  # noqa: PLR2004
+    if len(value) > 254 or "\x00" in value or not _EMAIL_RE.fullmatch(value):  # noqa: PLR2004
         msg = f"e-mail inválido: {email!r}"
         raise AccessError(msg)
     return value
@@ -332,7 +346,7 @@ class AccessAdmin:
         if plan not in self._plans:
             known = ", ".join(sorted(self._plans)) or "nenhum"
             msg = f"plano desconhecido: {plan!r} (disponíveis: {known})"
-            raise AccessError(msg)
+            raise AccessError(msg, code="plano_invalido")
 
     @staticmethod
     def _account_row(conn: Connection, email: str) -> Any:
@@ -342,11 +356,11 @@ class AccessAdmin:
         ).one_or_none()
         if row is None:
             msg = f"conta não encontrada: {email}"
-            raise AccessError(msg)
+            raise AccessError(msg, code="conta_inexistente")
         return row
 
     def create_account(self, email: str, display_name: str, plan: str) -> UUID:
-        """Cria a conta (piloto: só o administrador cria contas, ADR-0066 item 8)."""
+        """Cria a conta para vínculo posterior pelo e-mail."""
         address = normalize_email(email)
         name = display_name.strip()
         if not 1 <= len(name) <= 120:  # noqa: PLR2004
@@ -365,7 +379,7 @@ class AccessAdmin:
                     ).scalar_one()
             except IntegrityError as exc:
                 msg = f"já existe conta com o e-mail {address}"
-                raise AccessError(msg) from exc
+                raise AccessError(msg, code="conta_existente") from exc
             _audit(self._actor, conn, "conta_criada", account_id, detail=_json({"plano": plan}))
         return account_id
 
@@ -435,7 +449,7 @@ class AccessAdmin:
             ).one_or_none()
             if row is None:
                 msg = f"chave não encontrada: {prefix}"
-                raise AccessError(msg)
+                raise AccessError(msg, code="chave_nao_encontrada")
             if row.revoked_at is not None:
                 msg = "a chave já está revogada"
                 raise AccessError(msg)
@@ -485,6 +499,23 @@ class AccessAdmin:
                 {"limit": max(1, min(limit, 1000))},
             ).all()
         return [AuditEvent(**row._mapping) for row in rows]
+
+    def usage(self, days: int = 30) -> list[DailyUsage]:
+        """Soma inclusive chaves revogadas, do dia atual até o início do intervalo."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT u.day, a.email, sum(u.requests)::bigint AS requests, "
+                    "sum(u.rows)::bigint AS rows "
+                    "FROM usage_daily u JOIN api_key k USING (key_id) "
+                    "JOIN account a USING (account_id) "
+                    "WHERE u.day BETWEEN (now() AT TIME ZONE 'America/Sao_Paulo')::date "
+                    "- (:days - 1) AND (now() AT TIME ZONE 'America/Sao_Paulo')::date "
+                    "GROUP BY u.day, a.email ORDER BY u.day DESC, a.email"
+                ),
+                {"days": days},
+            ).all()
+        return [DailyUsage(**row._mapping) for row in rows]
 
 
 # --- Verificação (serviço api-externa) ---------------------------------------------------
@@ -560,8 +591,7 @@ class SelfServiceError(AccessError):
     """Recusa do autosserviço com código estável para a API."""
 
     def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+        super().__init__(message, code=code)
 
 
 @dataclass(frozen=True)
@@ -658,18 +688,46 @@ class PersonalAccount:
             )
 
 
+def _personal_row(conn: Connection, sub: UUID, email: str) -> Any:
+    # Um e-mail já ligado a outro sub impede o acesso. Entre o vínculo da própria
+    # pessoa e um convite ainda sem sub, prevalece o vínculo.
+    return conn.execute(
+        text(
+            "SELECT account_id, email, display_name, plan, status, terms_version, keycloak_sub "
+            "FROM account WHERE keycloak_sub = :sub OR email = :email "
+            "ORDER BY (keycloak_sub <> :sub) DESC NULLS LAST LIMIT 1 FOR UPDATE"
+        ),
+        {"sub": sub, "email": email.strip().lower()},
+    ).one_or_none()
+
+
 @contextmanager
-def personal_account(engine: Engine, sub: UUID, email: str) -> Iterator[PersonalAccount]:
-    """Resolve o vínculo e serializa as ações da pessoa, inclusive a contagem de chaves."""
+def personal_account(
+    engine: Engine, sub: UUID, email: str, *, signup_plan: str = ""
+) -> Iterator[PersonalAccount]:
+    """Serializa as ações da pessoa. Só o GET com e-mail verificado informa signup_plan."""
     with engine.begin() as conn:
-        row = conn.execute(
-            text(
-                "SELECT account_id, email, display_name, plan, status, terms_version, keycloak_sub "
-                "FROM account WHERE keycloak_sub = :sub OR email = :email "
-                "ORDER BY (keycloak_sub = :sub) DESC NULLS LAST LIMIT 1 FOR UPDATE"
-            ),
-            {"sub": sub, "email": email.strip().lower()},
-        ).one_or_none()
+        row = _personal_row(conn, sub, email)
+        if row is None and signup_plan:
+            address = normalize_email(email)
+            account_id = conn.execute(
+                text(
+                    "INSERT INTO account (email, display_name, keycloak_sub, plan) "
+                    "VALUES (:email, :name, :sub, :plan) ON CONFLICT DO NOTHING "
+                    "RETURNING account_id"
+                ),
+                {"email": address, "name": address[:120], "sub": sub, "plan": signup_plan},
+            ).scalar_one_or_none()
+            if account_id is not None:
+                _audit(
+                    f"conta:{sub}",
+                    conn,
+                    "conta_criada_autosservico",
+                    account_id,
+                    detail=_json({"plano": signup_plan}),
+                )
+            # Outro pedido pode ter criado o vínculo ou reservado o e-mail nesse intervalo.
+            row = _personal_row(conn, sub, address)
         if row is None:
             raise SelfServiceError("sem_conta", "Não há conta cadastrada para este acesso.")
         if row.keycloak_sub is not None and row.keycloak_sub != sub:

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { FederalDashboard } from "@/components/contas/FederalDashboard";
 import { MapView } from "@/components/MapView";
 import { SeriesChart } from "@/components/SeriesChart";
+import { ContasExport } from "@/components/contas/ContasExport";
 import { ContasPanel, ContasSidebar } from "@/components/contas/ContasPanel";
 import { ContasSourceDetails } from "@/components/contas/ContasSourceDetails";
 import { ContasReferences } from "@/components/contas/ContasReferences";
@@ -152,7 +153,8 @@ function TransfersDashboard({ meta, onRetry }: { meta: ContasMeta; onRetry: () =
           </>}
           how={<ContasComposition composition={data.composition} area={displayed.area} onArea={(code) => change({ area: code === area ? null : code, page: 1 })} />}
           when={<div className="contas-series-wrap"><SeriesChart data={toSeries(data.series, name, displayed.area)} yearDividers /></div>}
-          who={<ContasRankingTable table={data.ranking} scope={rankingScope} order={displayed.order} onOrder={(o) => change({ order: o === "value" ? null : o, page: 1 })} onPage={(n) => change({ page: n })} hrefOf={profileHref} />}
+          who={<ContasRankingTable table={data.ranking} scope={rankingScope} order={displayed.order} onOrder={(o) => change({ order: o === "value" ? null : o, page: 1 })} onPage={(n) => change({ page: n })} hrefOf={profileHref}
+            actions={<ContasExport filters={{ lens: "A", geography_key: displayed.geography, periods: [displayed.period], group_by: "recipient", filter: displayed.area ? [`function:${displayed.area}`] : [], sort: displayed.order }} />} />}
           scope={{ territory: name, area: displayed.area ? selectedArea : null }}
           info={{
             map: <>

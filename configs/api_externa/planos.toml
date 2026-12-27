@@ -2,7 +2,7 @@
 #
 # Valores do piloto no servidor doméstico, do relatório de 13/12/2026 (seção 4). São tetos
 # candidatos, não capacidade medida.
-# PENDENTE: aprovação dos números pelo mantenedor, antes de abrir para convidados (E4c).
+# Aprovados pelo mantenedor em 27/12/2026. Rever depois do ensaio de carga (E2).
 #
 # O nome de cada plano é o que fica em account.plan no banco odb_access. Para renomear ou
 # remover um plano, mude antes as contas que o usam (`odb api-clients contas plano`).

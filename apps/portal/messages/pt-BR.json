@@ -327,7 +327,8 @@
     "contact": "Solicitar extrato completo",
     "neverAccumulated": "Sai só o que a fonte publicou e o que o portal deriva pela regra do indicador (marcado na coluna tipo); valores acumulados nunca são exportados.",
     "cancel": "Cancelar",
-    "legendLine": "Legenda"
+    "legendLine": "Legenda",
+    "toBi": "Exportar para BI"
   },
   "meta": {
     "title": "Sobre este indicador",
@@ -1284,7 +1285,7 @@
     "metaTitle": "Minhas chaves · Open Data Brasil",
     "title": "Minhas chaves",
     "lead": "Crie e revogue as chaves que dão acesso à API do Open Data Brasil em scripts e ferramentas de BI.",
-    "invite": "O acesso à API é por convite: entre com a conta criada para você.",
+    "invite": "Entre com a sua conta ou crie uma. O acesso à API exige um e-mail confirmado.",
     "signIn": "Entrar",
     "signOut": "Sair",
     "retry": "Tentar de novo",
@@ -1301,7 +1302,8 @@
       "termos_pendentes": "Aceite os termos de uso antes de criar uma chave. Se não houver o aceite nesta página, atualize-a.",
       "limite_de_chaves": "Você chegou ao limite de chaves. Revogue uma que não usa mais antes de criar outra.",
       "chave_nao_encontrada": "Chave não encontrada. Atualize a página para ver a lista atual.",
-      "generico": "Não foi possível concluir. Atualize a página e confira a lista de chaves antes de tentar de novo."
+      "generico": "Não foi possível concluir. Atualize a página e confira a lista de chaves antes de tentar de novo.",
+      "email_nao_verificado": "Seu e-mail ainda não foi confirmado. Abra o link que enviamos para ele (confira também o spam) e depois tente de novo."
     },
     "usage": {
       "title": "Plano e uso de hoje",
@@ -1314,10 +1316,11 @@
     },
     "terms": {
       "title": "Termos de uso",
-      "text": "Para criar chaves, aceite a versão {version} dos termos de uso. Se você ainda não recebeu o texto, peça ao mantenedor antes de aceitar.",
+      "text": "Para criar chaves, aceite a versão {version} dos termos de uso. Leia o texto antes de aceitar.",
       "check": "Li e aceito os termos de uso, versão {version}",
       "accept": "Aceitar os termos",
-      "accepted": "Termos aceitos."
+      "accepted": "Termos aceitos.",
+      "read": "Ler os termos de uso"
     },
     "create": {
       "title": "Criar chave",
@@ -1366,6 +1369,185 @@
       "cancel": "Cancelar",
       "revoked": "Chave {label} revogada.",
       "revokedOn": "Revogada em {date}"
+    },
+    "signUp": "Criar conta"
+  },
+  "termos": {
+    "navLink": "Termos de uso",
+    "metaTitle": "Termos de uso · Open Data Brasil",
+    "description": "Condições de uso da API do Open Data Brasil.",
+    "title": "Termos de uso",
+    "unavailable": "O texto dos termos de uso não está disponível neste momento.",
+    "source": "Ver o arquivo no GitHub"
+  },
+  "admin": {
+    "metaTitle": "Administração da API · Open Data Brasil",
+    "eyebrow": "Administração local",
+    "title": "Administração da API",
+    "invite": "Entre com uma conta de administração. A entrada pede o segundo fator (código do aplicativo autenticador).",
+    "signIn": "Entrar",
+    "signOut": "Sair",
+    "signedInAs": "Conectado como {username}",
+    "retry": "Tentar de novo",
+    "cancel": "Cancelar",
+    "reason": "Motivo",
+    "sending": "Enviando…",
+    "loading": "Carregando…",
+    "navigation": "Seções da administração",
+    "sections": {
+      "accounts": "Contas",
+      "usage": "Uso",
+      "plans": "Planos",
+      "audit": "Auditoria"
+    },
+    "errors": {
+      "login": "Não foi possível concluir a entrada. Tente entrar de novo.",
+      "expirada": "Sua sessão terminou. Entre de novo para continuar.",
+      "token_invalido": "Sua sessão não é mais válida. Entre de novo para continuar.",
+      "sem_permissao": "Esta conta não tem o papel de administração.",
+      "segundo_fator": "A entrada não passou pelo segundo fator. Entre de novo e informe o código do aplicativo autenticador.",
+      "conta_inexistente": "Conta não encontrada.",
+      "chave_nao_encontrada": "Chave não encontrada. Atualize a página para ver a lista atual.",
+      "conta_existente": "Já existe uma conta com este e-mail.",
+      "plano_invalido": "Plano inválido.",
+      "requisicao_invalida": "Pedido inválido. Confira os campos.",
+      "indisponivel": "A API de administração não respondeu. Confira se o serviço está no ar.",
+      "generico": "Não foi possível concluir. Atualize a página e confira o resultado antes de tentar de novo."
+    },
+    "notices": {
+      "conta_criada": "Conta criada.",
+      "situacao_alterada": "Situação da conta alterada.",
+      "plano_alterado": "Plano alterado.",
+      "chave_revogada": "Chave revogada."
+    },
+    "accounts": {
+      "title": "Contas",
+      "empty": "Não há contas.",
+      "tableRegion": "Tabela de contas, com rolagem lateral",
+      "columns": {
+        "name": "Nome",
+        "email": "E-mail",
+        "plan": "Plano",
+        "status": "Situação",
+        "created": "Criada em",
+        "keys": "Chaves ativas",
+        "action": "Ação"
+      },
+      "states": {
+        "ativa": "Ativa",
+        "suspensa": "Suspensa"
+      }
+    },
+    "create": {
+      "title": "Criar conta",
+      "email": "E-mail",
+      "name": "Nome",
+      "plan": "Plano",
+      "submit": "Criar conta"
+    },
+    "account": {
+      "title": "Conta",
+      "back": "Voltar à lista de contas",
+      "manage": "Plano e situação",
+      "plan": "Novo plano",
+      "changePlan": "Mudar plano"
+    },
+    "suspend": {
+      "open": "Suspender",
+      "context": "a conta {email}",
+      "warning": "As chaves desta conta deixam de funcionar enquanto ela estiver suspensa.",
+      "submit": "Confirmar suspensão"
+    },
+    "reactivate": {
+      "open": "Reativar",
+      "context": "a conta {email}",
+      "warning": "A conta volta a poder usar a API.",
+      "submit": "Confirmar reativação"
+    },
+    "keys": {
+      "title": "Chaves da conta",
+      "empty": "Esta conta não tem chaves.",
+      "tableRegion": "Tabela de chaves, com rolagem lateral",
+      "columns": {
+        "label": "Nome",
+        "prefix": "Prefixo",
+        "state": "Situação",
+        "created": "Criada em",
+        "expires": "Vence em",
+        "lastUsed": "Último uso",
+        "action": "Ação"
+      },
+      "states": {
+        "active": "Ativa",
+        "revoked": "Revogada",
+        "expired": "Expirada"
+      },
+      "never": "Nunca",
+      "revokedOn": "Revogada em {date}"
+    },
+    "revoke": {
+      "open": "Revogar",
+      "context": "a chave {label} ({prefix})",
+      "warning": "Quem usa esta chave perde o acesso na hora. Não dá para desfazer.",
+      "submit": "Confirmar revogação"
+    },
+    "issue": {
+      "title": "Emitir chave",
+      "label": "Nome da chave",
+      "validity": "Validade",
+      "days": "{days} dias",
+      "submit": "Emitir chave",
+      "sending": "Enviando…",
+      "signIn": "Entrar",
+      "blocked": "Conta suspensa: reative-a para emitir uma chave.",
+      "createdTitle": "Chave “{label}” emitida",
+      "warning": "Copie a chave agora e entregue-a à pessoa por um canal seguro: ela não será mostrada de novo.",
+      "expires": "Vence em {date}.",
+      "copy": "Copiar chave",
+      "copied": "Chave copiada",
+      "copyFailed": "Não foi possível copiar. A chave está selecionada: copie com o teclado ou o menu do navegador.",
+      "done": "Já guardei a chave"
+    },
+    "usage": {
+      "title": "Uso nos últimos 30 dias",
+      "accountTitle": "Uso nos últimos 30 dias",
+      "empty": "Não houve uso nos últimos 30 dias.",
+      "tableRegion": "Tabela de uso, com rolagem lateral",
+      "account": "Conta",
+      "day": "Dia",
+      "days": "Dias com uso",
+      "requests": "Requisições",
+      "rows": "Linhas"
+    },
+    "plans": {
+      "title": "Planos e teto global",
+      "perAccount": "Planos",
+      "global": "Teto global",
+      "tableRegion": "Tabela de planos, com rolagem lateral",
+      "columns": {
+        "name": "Plano",
+        "description": "Descrição",
+        "perMinute": "Requisições por minuto",
+        "burst": "Rajada",
+        "perDay": "Requisições por dia",
+        "rowsPerDay": "Linhas por dia"
+      },
+      "expensive": "Consultas pesadas simultâneas"
+    },
+    "audit": {
+      "title": "Auditoria",
+      "limit": "Quantidade de registros",
+      "last": "Últimos {count}",
+      "empty": "Não há registros.",
+      "tableRegion": "Tabela de auditoria, com rolagem lateral",
+      "columns": {
+        "at": "Quando",
+        "actor": "Quem",
+        "action": "Ação",
+        "email": "Conta",
+        "prefix": "Chave",
+        "detail": "Detalhe"
+      }
     }
   }
 }

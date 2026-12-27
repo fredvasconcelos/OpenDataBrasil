@@ -8,20 +8,25 @@ Regras:
 * **Nada pesado na requisição** (§5.3.8): mapa, composição e série leem o agregado; o
   ranking lê o ranking pronto; a tabela lê o fato particionado por ano e devolve só a
   página pedida (10 linhas, até 100 páginas).
-* **Só o nome na tela** (ADR-0034, decisão 6): nenhuma resposta traz CNPJ, CPF mascarado
-  ou código do favorecido.
+* **Só o nome na tela** (ADR-0034, decisão 6): o código do favorecido fica restrito ao
+  pacote BI, exatamente como publicado na Gold.
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import threading
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+import polars as pl
+
+from odb_api import export_bi, exports
 from odb_api.contas_schemas import (
     CompositionRowOut,
     ContasCompositionOut,
@@ -52,11 +57,12 @@ from odb_api.contas_schemas import (
     SeriesPointOut,
 )
 from odb_api.exports import exact_text
-from odb_api.gold import GoldGateway, NotFoundError
+from odb_api.gold import GoldGateway, NotFoundError, rows
 from odb_api.release import ReleaseContext, ReleaseResolver
 from odb_api.schemas import TableVersionOut
 from odb_modeling.contas import CLASS_LABELS, MISSING_CODE, NOT_RANKED
 from odb_processing.datasus import UF_CODES
+from odb_processing.values import VALUE_DTYPE
 from odb_semantics import SemanticError
 from odb_semantics.periods import PeriodError, months_of
 
@@ -144,6 +150,17 @@ NOTES = [
 HOMONYM_NOTE = (
     "O CPF mascarado não distingue pessoas: pode haver homônimos. Confira a página oficial "
     "no Portal da Transparência."
+)
+
+CGU_PAYMENTS = "https://portaldatransparencia.gov.br/download-de-dados/despesas-favorecidos"
+PERSON_WARNING = (
+    "O CPF mascarado não distingue pessoas. Pode haver homônimos. "
+    f"Fonte oficial na CGU: {CGU_PAYMENTS}"
+)
+
+# Cabeçalho HTTP em ASCII para interoperar com clientes e proxies. O ZIP mantém UTF-8.
+PERSON_WARNING_HEADER = (
+    unicodedata.normalize("NFKD", PERSON_WARNING).encode("ascii", "ignore").decode()
 )
 
 # Dimensão → rótulo (a ordem é a da interface).
@@ -334,7 +351,7 @@ class ContasService:
         max_rows: int | None = None,
     ) -> list[dict[str, Any]]:
         result = self._gold.execute(ctx, sql, tables, params, max_rows=max_rows)
-        return [dict(zip(result.columns, r, strict=True)) for r in result.rows]
+        return rows(result)
 
     def statuses(self, ctx: ReleaseContext) -> dict[str, list[PeriodStatusOut]]:
         """Situação de cada mês por lente, guardada por release (tabela de 105 linhas)."""
@@ -761,6 +778,67 @@ class ContasService:
             return f"f.uf_code = '{code}'"
         return f"f.uf_code = '{code[:2]}' AND f.municipality_id = '{code}'"
 
+    def _selection(
+        self,
+        ctx: ReleaseContext,
+        *,
+        lens: str,
+        geography_key: str,
+        periods: Sequence[str],
+        group_by: str,
+        filters: Sequence[str],
+        include_intermediaries: bool,
+        for_export: bool = False,
+    ) -> _Selection:
+        """Mesmo recorte antes de agrupar a tabela ou exportar o fato."""
+        territory = self._territory(ctx, geography_key)
+        level = str(territory["level_id"])
+        months = self.months(ctx, lens, periods)
+        columns = _TABLE_COLUMNS[lens]
+        if group_by not in (*columns, "territory", "recipient"):
+            msg = f"agrupamento {group_by!r} indisponível na lente {lens}"
+            raise SemanticError(msg)
+        if not for_export and group_by == "territory" and level not in _CHILD_LEVEL:
+            msg = "município não tem nível abaixo; agrupe por outra dimensão"
+            raise SemanticError(msg)
+        if len(filters) > MAX_FILTERS:
+            msg = f"no máximo {MAX_FILTERS} filtros"
+            raise SemanticError(msg)
+        where = [
+            f"f.year IN ({self._years(months)})",
+            f"f.period IN ({self._in_list(months)})",
+            self._territory_filter(level, str(territory["territory_code"])),
+        ]
+        joins: set[str] = set()
+        params: dict[str, Any] = {}
+        for i, item in enumerate(filters):
+            dim, _, code = item.partition(":")
+            column = columns.get(dim)
+            if column is None or not code:
+                msg = f"filtro {item!r} inválido; use dimensão:código ({list(columns)})"
+                raise SemanticError(msg)
+            joins.update(column.joins)
+            where.append(f"coalesce({column.code}, '{MISSING_CODE}') = $f{i}")
+            params[f"f{i}"] = code
+        notes: list[str] = []
+        if group_by == "recipient" and not include_intermediaries:
+            where.append("NOT list_contains(CAST($not_ranked AS VARCHAR[]), f.recipient_class)")
+            params["not_ranked"] = list(NOT_RANKED)
+            notes.append(
+                "Sem lançamentos agregados, unidades federais, bancos pagadores, sigilosos e "
+                "sem informação (include_intermediaries=true para incluí-los)."
+            )
+        if not for_export and group_by in columns:
+            joins.update(columns[group_by].joins)
+        tables = {"f": FACTS[lens]}
+        join_sql = ""
+        for alias in sorted(joins):
+            name, table, on = _JOINS[alias]
+            tables[name] = table
+            join_sql += f" LEFT JOIN {{{{{name}}}}} {name} ON {on}"
+        source = f"FROM {{{{f}}}} f{join_sql} WHERE {' AND '.join(where)}"
+        return _Selection(level, months, source, tables, params, notes)
+
     def table(
         self,
         ctx: ReleaseContext,
@@ -775,32 +853,17 @@ class ContasService:
         include_intermediaries: bool,
     ) -> ContasTableOut:
         """Tabela paginada sobre o fato: agrupa e devolve só a página pedida."""
-        territory = self._territory(ctx, geography_key)
-        level = str(territory["level_id"])
-        months = self.months(ctx, lens, periods)
-        columns = _TABLE_COLUMNS[lens]
-        if group_by not in (*columns, "territory", "recipient"):
-            msg = f"agrupamento {group_by!r} indisponível na lente {lens}"
-            raise SemanticError(msg)
-        if group_by == "territory" and level not in _CHILD_LEVEL:
-            msg = "município não tem nível abaixo; agrupe por outra dimensão"
-            raise SemanticError(msg)
-        if len(filters) > MAX_FILTERS:
-            msg = f"no máximo {MAX_FILTERS} filtros"
-            raise SemanticError(msg)
-        q = _table_sql(
+        selection = self._selection(
+            ctx,
             lens=lens,
-            level=level,
-            where=[
-                f"f.year IN ({self._years(months)})",
-                f"f.period IN ({self._in_list(months)})",
-                self._territory_filter(level, str(territory["territory_code"])),
-            ],
+            geography_key=geography_key,
+            periods=periods,
             group_by=group_by,
             filters=filters,
-            sort=sort,
             include_intermediaries=include_intermediaries,
         )
+        level, months = selection.level, selection.months
+        q = _table_sql(selection, lens=lens, group_by=group_by, sort=sort)
         named, tables, params, notes, order = q.named, q.tables, q.params, q.notes, q.order
         rows = self._rows(
             ctx,
@@ -868,6 +931,61 @@ class ContasService:
             notes=notes,
             provenance=provenance,
         )
+
+    def export_bi(
+        self,
+        ctx: ReleaseContext,
+        *,
+        lens: Lens,
+        geography_key: str,
+        periods: Sequence[str],
+        group_by: str,
+        filters: Sequence[str],
+        include_intermediaries: bool,
+        limit: int,
+    ) -> tuple[bytes, int, bool]:
+        """Exporta o recorte inteiro no grão da Gold. Nunca entrega um fato truncado."""
+        selection = self._selection(
+            ctx,
+            lens=lens,
+            geography_key=geography_key,
+            periods=periods,
+            group_by=group_by,
+            filters=filters,
+            include_intermediaries=include_intermediaries,
+            for_export=True,
+        )
+        sql, tables = _export_sql(selection, lens)
+        result = self._gold.execute(
+            ctx,
+            sql,
+            tables,
+            {**selection.params, "cap": limit + 1},
+            max_rows=limit,
+            for_export=True,
+        )
+        if result.truncated or len(result.rows) > limit:
+            msg = f"A exportação excede o limite de {limit} linhas. Reduza o período ou território."
+            raise exports.ExportTooLargeError(msg)
+        provenance = self._provenance(
+            ctx, lens, selection.months, [*tables.values(), "agg_contas_period_status"]
+        )
+        applied = {
+            "lens": lens,
+            "geography_key": geography_key,
+            "periods": list(periods),
+            "group_by": group_by,
+            "filter": list(filters),
+            "include_intermediaries": include_intermediaries,
+        }
+        # Esquema explícito também para o recorte vazio ou colunas só com nulos.
+        schema: dict[str, Any] = dict.fromkeys(result.columns, pl.String)
+        schema.update(valor=VALUE_DTYPE, pessoa_fisica=pl.Boolean, linhas_fonte=pl.Int32)
+        data = pl.DataFrame(result.rows, schema=schema, orient="row")
+        fact, dimensions = _bi_tables(data, lens, ctx.release_id)
+        meta, readme = _bi_metadata(lens, applied, provenance, selection.notes, fact)
+        content = exports.render_contas_bi(fact, dimensions, meta, readme)
+        return content, fact.height, data["pessoa_fisica"].any()
 
     def _table_rows(
         self,
@@ -1201,6 +1319,16 @@ _GROUP_LABELS = {"territory": "Território", "recipient": "Favorecido"}
 
 
 @dataclass(frozen=True, slots=True)
+class _Selection:
+    level: str
+    months: list[str]
+    source: str
+    tables: dict[str, str]
+    params: dict[str, Any]
+    notes: list[str]
+
+
+@dataclass(frozen=True, slots=True)
 class _TableSql:
     """Consulta da tabela: SQL agrupado (com rótulo, se a ordem pede), tabelas e parâmetros."""
 
@@ -1211,38 +1339,10 @@ class _TableSql:
     order: str
 
 
-def _table_sql(
-    *,
-    lens: str,
-    level: str,
-    where: list[str],
-    group_by: str,
-    filters: Sequence[str],
-    sort: str,
-    include_intermediaries: bool,
-) -> _TableSql:
-    """Monta a consulta da tabela só com fragmentos fixos; os valores vão como parâmetros."""
-    columns = _TABLE_COLUMNS[lens]
-    joins: set[str] = set()
-    params: dict[str, Any] = {}
-    for i, item in enumerate(filters):
-        dim, _, code = item.partition(":")
-        column = columns.get(dim)
-        if column is None or not code:
-            msg = f"filtro {item!r} inválido; use dimensão:código ({list(columns)})"
-            raise SemanticError(msg)
-        joins.update(column.joins)
-        where.append(f"coalesce({column.code}, '{MISSING_CODE}') = $f{i}")
-        params[f"f{i}"] = code
-    notes: list[str] = []
+def _table_sql(selection: _Selection, *, lens: str, group_by: str, sort: str) -> _TableSql:
+    """Agrupa as linhas do recorte e prepara a ordenação da página."""
+    level, tables = selection.level, selection.tables
     if group_by == "recipient":
-        if not include_intermediaries:
-            where.append("NOT list_contains(CAST($not_ranked AS VARCHAR[]), f.recipient_class)")
-            params["not_ranked"] = list(NOT_RANKED)
-            notes.append(
-                "Sem lançamentos agregados, unidades federais, bancos pagadores, sigilosos e "
-                "sem informação (include_intermediaries=true para incluí-los)."
-            )
         key_sql, label_sql = "f.recipient_key", "NULL"
     elif group_by == "territory":
         expr = {
@@ -1252,16 +1352,9 @@ def _table_sql(
         }[_CHILD_LEVEL[level]]
         key_sql, label_sql = f"coalesce({expr}, 'fora')", "NULL"
     else:
-        column = columns[group_by]
-        joins.update(column.joins)
+        column = _TABLE_COLUMNS[lens][group_by]
         key_sql = f"coalesce({column.code}, '{MISSING_CODE}')"
         label_sql = f"max({column.label})"
-    tables = {"f": FACTS[lens]}
-    join_sql = ""
-    for alias in sorted(joins):
-        name, table, on = _JOINS[alias]
-        tables[name] = table
-        join_sql += f" LEFT JOIN {{{{{name}}}}} {name} ON {on}"
     source_periods = (
         ", list_sort(list(DISTINCT f.period)) AS source_periods"
         if lens == "A" and group_by == "value_source"
@@ -1269,7 +1362,7 @@ def _table_sql(
     )
     grouped = (
         f"SELECT {key_sql} AS key, {label_sql} AS label, sum(f.value) AS value{source_periods} "
-        f"FROM {{{{f}}}} f{join_sql} WHERE {' AND '.join(where)} GROUP BY 1"
+        f"{selection.source} GROUP BY 1"
     )
     named = grouped
     if sort == "name" and group_by == "recipient":
@@ -1286,4 +1379,186 @@ def _table_sql(
             "LEFT JOIN {{geo}} t ON t.geography_key = g.key"
         )
     order = "value DESC, key" if sort == "value" else "label NULLS LAST, key"
-    return _TableSql(named, tables, params, notes, order)
+    return _TableSql(named, tables, selection.params, selection.notes, order)
+
+
+def _export_sql(selection: _Selection, lens: Lens) -> tuple[str, dict[str, str]]:
+    """Limita o fato filtrado antes de buscar os atributos das dimensões (ADR-0036)."""
+    tables = {**selection.tables, "geo": "dim_geography"}
+    joins = ["u", "r"]
+    extra = ""
+    if lens == "A":
+        joins.extend(("a", "n"))
+        extra = """
+            , f.value_source AS fonte_valor, f.transfer_type AS tipo_transferencia,
+            f.recipient_type AS tipo_favorecido, CAST(a.fiscal_year AS VARCHAR) AS exercicio,
+            a.function_code AS funcao, a.subfunction_code AS subfuncao,
+            a.program_code AS programa, a.action_code AS acao,
+            n.expense_group_code AS grupo_despesa, n.application_modality_code AS modalidade,
+            n.expense_element_code AS elemento"""
+    sql = f"""
+        WITH recorte AS (SELECT f.* {selection.source} LIMIT $cap)
+        SELECT f.period AS periodo_key, f.geography_key AS territorio_key,
+            f.territory_status AS situacao_territorial, f.recipient_class AS classe_pagamento,
+            f.value AS valor, f.source_lines AS linhas_fonte,
+            g.name AS territorio, g.level_id AS nivel, g.uf_abbreviation AS uf_sigla,
+            g.uf_code AS uf_codigo, g.region_code AS regiao_codigo,
+            u.organ_code AS orgao_codigo, u.organ_name AS orgao,
+            u.management_unit_code AS ug_codigo, u.management_unit_name AS ug,
+            u.superior_organ_code AS superior_codigo, u.superior_organ_name AS superior,
+            r.recipient_id AS favorecido_key, r.recipient_code AS codigo,
+            r.recipient_name AS nome, r.recipient_class AS classe,
+            r.is_natural_person AS pessoa_fisica
+            {extra}
+        FROM recorte f LEFT JOIN {{{{geo}}}} g ON g.geography_key = f.geography_key
+    """
+    for alias in joins:
+        name, table, on = _JOINS[alias]
+        tables[name] = table
+        sql += f" LEFT JOIN {{{{{name}}}}} {name} ON {on}"
+    return sql, tables
+
+
+def _bi_tables(
+    data: pl.DataFrame, lens: Lens, release_id: str
+) -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
+    """Órgão e UG formam a chave natural. O favorecido usa o ID da Gold (código e nome)."""
+    data = data.with_columns(
+        pl.concat_str(
+            pl.lit("orgao:"),
+            pl.col("orgao_codigo").fill_null(MISSING_CODE),
+            pl.lit("|ug:"),
+            pl.col("ug_codigo").fill_null(MISSING_CODE),
+        ).alias("orgao_key"),
+        pl.lit(lens).alias("lente_key"),
+        pl.lit(release_id).alias("release_id"),
+        pl.Series("value_exact", [exact_text(v) for v in data["valor"]], dtype=pl.String),
+        (~pl.col("classe_pagamento").is_in(NOT_RANKED)).alias("elegivel_ranking"),
+    )
+    extra = (
+        [
+            "fonte_valor",
+            "tipo_transferencia",
+            "tipo_favorecido",
+            "exercicio",
+            "funcao",
+            "subfuncao",
+            "programa",
+            "acao",
+            "grupo_despesa",
+            "modalidade",
+            "elemento",
+        ]
+        if lens == "A"
+        else []
+    )
+    fact = data.select(
+        "periodo_key",
+        "territorio_key",
+        "orgao_key",
+        "favorecido_key",
+        "lente_key",
+        "situacao_territorial",
+        "classe_pagamento",
+        "elegivel_ranking",
+        *extra,
+        "valor",
+        "value_exact",
+        "linhas_fonte",
+        "release_id",
+    ).with_row_index("row_id", offset=1)
+    dimensions = {
+        "dim_periodo": export_bi._periods(data["periodo_key"].unique().to_list()),
+        "dim_territorio": data.select(
+            "territorio_key", "territorio", "nivel", "uf_sigla", "uf_codigo", "regiao_codigo"
+        ).unique(),
+        "dim_orgao": data.select(
+            "orgao_key", "orgao_codigo", "orgao", "ug_codigo", "ug", "superior_codigo", "superior"
+        ).unique(),
+        "dim_favorecido": data.select(
+            "favorecido_key", "codigo", "nome", "classe", "pessoa_fisica"
+        ).unique(),
+        "dim_lente": data.select("lente_key")
+        .unique()
+        .with_columns(
+            pl.lit(LENS_LABELS[lens]).alias("nome"),
+            pl.lit(LENS_DESCRIPTIONS[lens]).alias("descricao"),
+        ),
+    }
+    return fact, dimensions
+
+
+def _bi_metadata(
+    lens: Lens,
+    applied: Mapping[str, Any],
+    provenance: ContasProvenance,
+    notes: Sequence[str],
+    fact: pl.DataFrame,
+) -> tuple[dict[str, Any], str]:
+    """Documenta o recorte, inclusive a presença do complemento do FPM na lente A."""
+    cgu = TRANSFER_SOURCES["cgu"]
+    sources = [
+        {
+            "fonte": "Portal da Transparência/CGU",
+            "url": cgu["download_url"] if lens == "A" else CGU_PAYMENTS,
+            "licenca": cgu["license"],
+        }
+    ]
+    if lens == "A" and "tesouro_fpm" in fact["fonte_valor"]:
+        treasury = TRANSFER_SOURCES["tesouro_fpm"]
+        sources.append(
+            {
+                "fonte": "Tesouro Nacional, Tesouro Transparente",
+                "url": treasury["reference_url"],
+                "licenca": treasury["license"],
+            }
+        )
+    rules = [
+        "As lentes não se somam entre si. Some valor em reais nominais dentro de uma lente.",
+        "Preserve valores negativos. value_exact guarda a representação decimal em texto.",
+        "Agregados, fluxos dentro da União, intermediários, sigilosos e registros sem informação "
+        "entram nos totais da lente B. Para rankings, filtre elegivel_ranking = verdadeiro.",
+        "A classe do pagamento define essa regra e pode diferir da classe na dimensão.",
+        "Só group_by=recipient exclui essas classes, salvo com include_intermediaries=true.",
+        *notes,
+        *LENS_NOTES[lens],
+        *([SOURCE_COMPARISON_NOTE] if lens == "A" else []),
+    ]
+    meta = {
+        "release": provenance.model_dump(),
+        "filtros": dict(applied),
+        "fontes": sources,
+        "regras_soma": rules,
+        "aviso": PERSON_WARNING,
+    }
+    readme = "\n".join(
+        [
+            f"Contas públicas — lente {lens} ({LENS_LABELS[lens]})",
+            f"Release {provenance.release_id}",
+            "Filtros " + json.dumps(applied, ensure_ascii=False),
+            "Meses publicados no recorte " + ", ".join(provenance.periods),
+            *[f"{p.period} ({p.status}) {p.note}" for p in provenance.period_notes],
+            "",
+            "MODELO EM ESTRELA",
+            "Cada linha de fato_pagamento corresponde a uma linha do fato da Gold por mês,",
+            "território, situação territorial, órgão com unidade gestora (UG), favorecido e lente.",
+            "A lente A também distingue tipos, ação orçamentária, natureza e fonte do valor.",
+            "Território mais específico disponível. UF e Brasil não são subtotais.",
+            "Descompacte e use power_query.m com os Parquet ou importe os CSV em UTF-8 com BOM,",
+            "ponto decimal e códigos como texto. Use apenas um formato de cada tabela.",
+            "Ligue cada dimensão ao fato pela coluna *_key indicada em relacionamentos.json.",
+            "O filtro segue da dimensão para o fato. Consulte as versões em metadados.json.",
+            "",
+            "REGRAS DE SOMA",
+            *rules,
+            "",
+            "PESSOAS FÍSICAS",
+            PERSON_WARNING,
+            "favorecido_key representa o par código e nome da Gold. Não use só o código ou o nome.",
+            "Não tente completar o CPF nem cruzar bases para identificar pessoas.",
+            "",
+            "FONTES E LICENÇAS",
+            *[f"Fonte: {s['fonte']} — {s['licenca']} — {s['url']}" for s in sources],
+        ]
+    )
+    return meta, readme

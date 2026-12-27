@@ -103,3 +103,8 @@ significado. Medido em 2025-10, na lente B (766.078 linhas):
    tenta inferir quem é.
 7. **Benefícios sociais** (Bolsa Família, BPC e outros, com NIS) ficam fora desta fase.
    Quando entrarem, terão ADR próprio.
+8. **API externa e pacote de BI (decisão do mantenedor, 27/12/2026, ADR-0066):** os
+   favorecidos pessoa física também saem pela API com chave e pelo ZIP de BI das contas,
+   com o mesmo conteúdo da Gold e as mesmas salvaguardas do item 5. As respostas com
+   pessoa física levam o cabeçalho `X-ODB-Aviso`, e quem usa a API aceita a seção 8 dos
+   termos de uso (`TERMOS-DE-USO.md`), que proíbe desmascarar, deduzir ou cruzar o CPF.

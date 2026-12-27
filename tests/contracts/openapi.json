@@ -4801,6 +4801,194 @@
         }
       }
     },
+    "/api/v1/contas/export": {
+      "get": {
+        "tags": [
+          "contas públicas"
+        ],
+        "summary": "Exportação das contas para BI",
+        "description": "ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.\n\nUse o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários\npor padrão. O agrupamento da tela não altera o grão do arquivo. O código do\nfavorecido segue a Gold, com CPF mascarado na fonte.",
+        "operationId": "export_api_v1_contas_export_get",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "bi",
+              "type": "string",
+              "default": "bi",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "geography_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$",
+              "description": "Território, ex.: uf:25.",
+              "default": "brasil:1",
+              "title": "Geography Key"
+            },
+            "description": "Território, ex.: uf:25."
+          },
+          {
+            "name": "lens",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "A",
+                "B"
+              ],
+              "type": "string",
+              "description": "A: transferências; B: favorecidos.",
+              "default": "A",
+              "title": "Lens"
+            },
+            "description": "A: transferências; B: favorecidos."
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "default": "territory",
+              "title": "Group By"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "dimensão:código (repetível), ex.: function:10. Até 10.",
+              "title": "Filter"
+            },
+            "description": "dimensão:código (repetível), ex.: function:10. Até 10."
+          },
+          {
+            "name": "include_intermediaries",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Intermediaries"
+            }
+          },
+          {
+            "name": "periods",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026).",
+              "title": "Periods"
+            },
+            "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente no release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra semântica ou parâmetro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sem release ativo ou motor ocupado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Tempo de consulta excedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Exportação acima do limite de linhas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contas/favorecidos/{recipient_id}": {
       "get": {
         "tags": [

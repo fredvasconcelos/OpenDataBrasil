@@ -141,6 +141,20 @@ describe("entrar e retorno", () => {
     expect(flow[FLOW_COOKIE]).not.toContain(url.searchParams.get("state"));
   });
 
+  it("com ?cadastro=1 abre o formulário de cadastro, com o mesmo PKCE", async () => {
+    const response = await start.GET(request("/conta/entrar?cadastro=1"));
+    const url = new URL(response.headers.get("location")!);
+    expect(url.pathname).toBe("/auth/realms/odb/protocol/openid-connect/registrations");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: "odb-portal",
+      redirect_uri: `${PORTAL}/conta/retorno`,
+      code_challenge_method: "S256",
+    });
+    expect((response as NextResponse).cookies.get(FLOW_COOKIE)?.value).toBeTruthy();
+    const login = await start.GET(request("/conta/entrar?cadastro=0"));
+    expect(new URL(login.headers.get("location")!).pathname).toBe("/auth/realms/odb/protocol/openid-connect/auth");
+  });
+
   it("troca o código com o verifier do desafio e grava a sessão cifrada", async () => {
     const { url, flow } = await startLogin();
     const fetch = stubFetch(tokenResponse({ id_token: idToken(url.searchParams.get("nonce")!) }));

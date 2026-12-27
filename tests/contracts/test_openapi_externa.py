@@ -18,12 +18,14 @@ def test_external_openapi_matches_reference() -> None:
     reference = json.loads(REFERENCE.read_text(encoding="utf-8"))
     assert set(current["paths"]) == set(reference["paths"])
     assert current == reference
+    assert {"/api/v1/contas/table", "/api/v1/contas/export"} <= current["paths"].keys()
     for path, methods in current["paths"].items():
-        assert not path.startswith(("/api/v1/portal/", "/api/v1/metrics", "/api/v1/contas"))
+        assert not path.startswith(("/api/v1/portal/", "/api/v1/metrics"))
         for operation in methods.values():
             if path == "/health":
                 assert "security" not in operation
             else:
-                scheme = "Keycloak" if path.startswith("/api/v1/conta") else "ChavePessoal"
+                account = path == "/api/v1/conta" or path.startswith("/api/v1/conta/")
+                scheme = "Keycloak" if account else "ChavePessoal"
                 assert operation["security"] == [{scheme: []}]
                 assert current["components"]["securitySchemes"][scheme]["scheme"] == "bearer"

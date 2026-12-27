@@ -1,8 +1,8 @@
 # Runbook: identidade da API externa (Keycloak e odb_access)
 
-Escopo: ADR-0066, passos E4b e E4c. Cobre o Keycloak, o banco `odb_access`, a CLI
-`odb api-clients`, o serviço `api-externa` e a página "Minhas chaves" do portal. A página
-de administração entra na E4d.
+Escopo: ADR-0066, passos E4b, E4c e E4d. Cobre o Keycloak, o banco `odb_access`, a CLI
+`odb api-clients`, o serviço `api-externa`, a página "Minhas chaves" do portal e a página
+de administração local.
 
 **Regra:** pelo túnel da Cloudflare passam só a API externa (`/api/v1/*`, `/health`) e as
 telas de login do realm `odb` (`/auth/realms/odb/*`, `/auth/resources/*`), no host
@@ -18,7 +18,7 @@ Caddy responde 404 a eles, e o console escuta só em `127.0.0.1:8180`, usado por
 | Tabelas do `odb_access` | migrações em `packages/catalog/src/odb_catalog/access_migrations` | aplicadas pelo serviço `access-migrate` a cada deploy |
 | Keycloak 26.8.4 | serviço `keycloak`, perfil `identidade` | realm versionado em `infrastructure/vitrine/keycloak/realm-odb.json` |
 | CLI | serviço `access-admin`, perfil `identidade` | `odb api-clients ...` com o papel `odb_access_admin` |
-| Planos (quotas) | `configs/api_externa/planos.toml` | números do piloto **pendentes** de aprovação |
+| Planos (quotas) | `configs/api_externa/planos.toml` | números do piloto aprovados em 27/12/2026 |
 | API externa | serviço `api-externa`, perfil `identidade` | `ODB_API_MODE=externa`, 1 processo, 3 GiB; Valkey na base 1 |
 | Borda | bloco `http://{$ODB_API_EXTERNA_HOST}` do `Caddyfile`, rede `externa` | log sem IP, sem query de `/conta/retorno` e sem `request>uri` na API |
 | Minhas chaves | portal, rotas `/conta/*` | desligada até `ODB_IDENTITY_ENABLED=true`; sem isso, tudo em `/conta` dá 404 |
@@ -101,6 +101,42 @@ Limites da API externa (variáveis `ODB_API_EXTERNA_*` da API):
 - sem Valkey, os contadores valem por processo por 30 s, com aviso no log;
 - uma revogação ou suspensão feita pela CLI pode levar até 30 s para valer (cache da
   verificação de chaves); a revogação pela página vale na hora para a própria chave.
+
+## E-mail e cadastro aberto (E4d)
+
+- O Keycloak envia verificação de e-mail e recuperação de senha pelo SMTP do portal,
+  com remetente `portal@opendatabrasil.org`. Preencha no `.env` da Vitrine
+  `ODB_KC_SMTP_HOST`, `ODB_KC_SMTP_PORT`, `ODB_KC_SMTP_USER` e `ODB_KC_SMTP_PASSWORD`
+  (STARTTLS por padrão) **antes** da primeira subida: o realm só lê essas variáveis na
+  importação. Num realm já importado, ajuste em *Realm settings → Email* pelo console e
+  use *Test connection*.
+- `ODB_API_EXTERNA_SIGNUP_PLAN=piloto` faz a conta nascer no primeiro acesso de quem
+  confirmou o e-mail. Vazio, só entram contas criadas pela administração.
+- Termos: `ODB_API_EXTERNA_TERMS_VERSION` igual à linha "Versão" de `TERMOS-DE-USO.md`.
+  Ao mudar o texto, suba a versão nos dois lugares; criar chave passa a pedir o novo
+  aceite.
+
+## Página de administração (E4d)
+
+- Serviços `access-admin-api` (só na rede `admin`, sem porta) e `portal-admin` (só em
+  `127.0.0.1:3002` no servidor). Nenhum dos dois passa pelo Caddy nem pelo túnel.
+- Subida: `docker compose --env-file .env --profile identidade up -d --wait
+  access-admin-api portal-admin`.
+- Acesso, da Fábrica: `ssh -N -L 3002:127.0.0.1:3002 <servidor>` e, no navegador,
+  `http://127.0.0.1:3002/admin`. O login abre as telas do Keycloak em `ODB_KEYCLOAK_URL`:
+  antes da abertura externa (que ainda aponta para `127.0.0.1:8180`), abra também
+  `-L 8180:127.0.0.1:8180` no mesmo túnel.
+- Para dar acesso a alguém: no console do Keycloak (realm `odb`), atribua o papel
+  `odb-admin` ao usuário. No primeiro login pela administração, ele cadastra o TOTP; sem
+  o segundo fator, a API responde 403 `segundo_fator`.
+- Toda ação da página entra na auditoria com o ator `admin:<usuário>`. A CLI continua
+  valendo quando a página estiver fora do ar.
+- O `deploy.sh` gera `ODB_KEYCLOAK_ADMIN_API_SECRET` (segredo do cliente de
+  introspecção) e `ODB_ADMIN_SESSION_SECRET`. Trocar o primeiro exige atualizar o
+  segredo do cliente `odb-admin-api` no console; trocar o segundo encerra as sessões.
+- Num realm importado antes da E4d, as mudanças desta etapa (SMTP, cadastro, clientes
+  `odb-admin` e `odb-admin-api`, mapa LoA) não chegam sozinhas: aplique pelo console,
+  conferindo com `realm-odb.json`.
 
 ## Contas e chaves (CLI)
 
