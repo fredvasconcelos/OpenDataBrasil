@@ -41,6 +41,10 @@ RUN npm run build
 
 # Testes do portal (tipos, lint e componentes), sem servidor.
 FROM build AS test
+# Fontes que os testes comparam com o portal, no caminho ../../ a partir de /app.
+COPY configs/sources /configs/sources
+COPY configs/catalog/unidades.toml /configs/catalog/unidades.toml
+COPY DEVLOG.md /DEVLOG.md
 CMD ["sh", "-c", "npx tsc --noEmit && npx eslint . && npx vitest run"]
 
 FROM ${NODE_IMAGE} AS runtime
