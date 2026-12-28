@@ -69,6 +69,8 @@ USER root
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --all-packages
 COPY tests tests
+# Realm do Keycloak conferido por tests/unit/catalog/test_realm_odb.py.
+COPY infrastructure/vitrine/keycloak/realm-odb.json infrastructure/vitrine/keycloak/realm-odb.json
 RUN chown -R odb:odb /app
 USER odb
 CMD ["pytest"]
