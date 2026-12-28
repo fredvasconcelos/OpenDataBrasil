@@ -1,22 +1,69 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../messages/pt-BR.json";
-import type { Detail, DetailNode, GeoCollection, Kpi, Navigation, Pivot, Series } from "../lib/types";
+import type { ThemeDetail } from "../lib/catalogLayers";
+import type { Detail, DetailNode, GeoCollection, Kpi, Navigation, Pivot, PortalIndex, Series } from "../lib/types";
 import { DetailTooltip, groupedLayout, groupedRows, tooltipMode } from "./DetailTooltip";
 import { navFixture } from "../lib/fixtures";
 import { allKpis } from "../lib/state";
-import { AboutCatalog } from "./AboutCatalog";
+import { unitDisplay } from "../lib/displayUnits";
+import { formatBound } from "../lib/format";
+import { AboutCatalogView } from "./AboutCatalog";
 import { HomeCatalog } from "./HomeCatalog";
 import { KpiInfo } from "./KpiInfo";
 import { MapView } from "./MapView";
 import { ProjectLinks } from "./ProjectLinks";
 import { SeriesChart } from "./SeriesChart";
+import { SeasonPlot } from "./SeasonChart";
 import { SupportOptions } from "./SupportOptions";
 import { Sidebar } from "./Sidebar";
 
 afterEach(cleanup);
+
+// Catálogo em camadas (ADR-0046, E1): os catálogos recebem o índice leve (L1) e buscam os
+// metadados do tema (L2) em /catalogo/<release>/themes/<id>.json. Aqui os dois saem da fixture.
+const RELEASE = "062868ba-5742-4dc9-b21f-0450489de24e";
+const indexFixture: PortalIndex = {
+  ...navFixture,
+  themes: navFixture.themes.map((th) => ({
+    ...th,
+    subthemes: th.subthemes.map((sub) => ({
+      ...sub,
+      kpis: sub.kpis.map((k) => ({ kpi_id: k.kpi_id, label: k.label, name: k.name, description: k.description, source_table_id: k.source.source_table_id })),
+    })),
+  })),
+};
+const themeDetail = (themeId: string): ThemeDetail => {
+  const theme = navFixture.themes.find((th) => th.theme_id === themeId);
+  const caveats = [...new Set(theme?.subthemes.flatMap((s) => s.kpis.flatMap((k) => k.caveats)) ?? [])];
+  const kpis = Object.fromEntries(
+    (theme?.subthemes.flatMap((s) => s.kpis) ?? []).map((k) => [
+      k.kpi_id,
+      {
+        unit: k.unit,
+        periods: k.periods,
+        map_levels: k.map_levels,
+        dimensions: k.dimensions.map((d) => d.label),
+        reference_url: k.source.reference_url ?? null,
+        license_id: k.source.license_id ?? null,
+        caveats: k.caveats.map((c) => caveats.indexOf(c)),
+      },
+    ]),
+  );
+  return { schema: "odb-catalogo/1", release_id: RELEASE, theme_id: themeId, caveats, kpis };
+};
+const realFetch = globalThis.fetch;
+const serveLayers = () => {
+  globalThis.fetch = ((url: string) => {
+    const m = /\/catalogo\/[^/]+\/themes\/([A-Za-z0-9_-]+)\.json$/.exec(String(url));
+    return Promise.resolve(m ? new Response(JSON.stringify(themeDetail(m[1]!))) : new Response("{}", { status: 404 }));
+  }) as typeof fetch;
+};
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
 
 const wrap = (ui: React.ReactNode) =>
   render(
@@ -103,6 +150,57 @@ describe("DetailTooltip", () => {
     expect(tip.textContent).toContain("Cada figura");
   });
 
+  it("reutiliza o modelo do Censo sem redistribuir o sexo não informado", () => {
+    const d = base(node("Total", 100, 100, [node("Masculino", 50, 50), node("Feminino", 30, 30), node("Não informado", 20, 20)]));
+    wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.querySelector(".tt-sexes")).toBeTruthy();
+    expect(tip.querySelectorAll(".tt-figures svg")).toHaveLength(10);
+    expect(tip.querySelectorAll('.tt-figures [data-fa="user"]')).toHaveLength(2);
+    expect(within(tip).getByRole("img").getAttribute("aria-label")).toBe("Masculino 50,0%, Feminino 30,0%, Não informado 20,0%");
+    expect(tip.querySelectorAll(".tt-split span")[1]?.getAttribute("style")).toContain("width: 30%");
+    expect(tip.querySelector(".tt-sub")?.textContent).toContain("Não informado");
+    expect(tip.querySelector(".tt-sub")?.textContent).toContain("20,0%");
+  });
+
+  it("mantém o sexo ausente sem inventar pictograma ou percentual", () => {
+    const d = base(node("Total", 100, 100, [node("Masculino", 60, 60), node("Feminino", 40, 40), node("Não informado", null, null, [], "not_available")]));
+    wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.querySelector(".tt-sexes")).toBeTruthy();
+    expect(tip.querySelector(".tt-figures")).toBeNull();
+    expect(tip.querySelector(".tt-split")).toBeNull();
+    expect(tip.querySelector(".tt-sub")?.textContent).toContain("Não informado");
+    expect(tip.querySelector(".tt-sub")?.textContent).not.toContain("0,0%");
+  });
+
+  it("preserva os filhos quando sexo está cruzado com outra dimensão", () => {
+    const d = base(node("Total", 100, 100, [node("Masculino", 50, 50, [node("Estadual", 50, 100)]), node("Feminino", 30, 30, [node("Estadual", 30, 100)]), node("Não informado", 20, 20, [node("Estadual", 20, 100)])]));
+    wrap(<DetailTooltip name="Paraíba" detail={d} loading={false} x={10} y={10} />);
+    expect(screen.getByRole("tooltip").querySelector(".tt-sexes")).toBeTruthy();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Estadual")).toBeTruthy();
+    expect(table.querySelectorAll("tbody td")).toHaveLength(3);
+    expect(table.textContent).toContain("50");
+  });
+
+  it.each([["Masculino"], ["Feminino"], ["Não informado"], ["Feminino", "Não informado"], ["Masculino", "Não informado"]])("mantém o modelo de sexo na seleção parcial %j", (...labels) => {
+    const nodes = labels.map((label) => ({ ...node(label, 10, 10), classification_id: "sexosinesp" }));
+    wrap(<DetailTooltip name="Paraíba" detail={base(node("Total", 100, 100, nodes))} loading={false} x={10} y={10} />);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.querySelectorAll(".tt-sexes > div")).toHaveLength(labels.length);
+    expect(tip.querySelector(".tt-figures")).toBeNull();
+    for (const label of labels) expect(within(tip).getByText(label)).toBeTruthy();
+  });
+
+  it("preserva totais e folhas de três eixos sem completar células ausentes", () => {
+    const nodes = [node("Masculino", 60, 60, [node("Polícia Civil", 50, null, [node("Estadual", 40, null), node("Polícia Federal", 10, null)])]), node("Feminino", 40, 40, [node("Polícia Civil", 40, null, [node("Estadual", 40, null)])])];
+    wrap(<DetailTooltip name="Paraíba" detail={base(node("Total", 100, 100, nodes))} loading={false} x={10} y={10} />);
+    const cells = screen.getByRole("table").querySelectorAll("tbody td");
+    expect(Array.from(cells).map((cell) => cell.textContent)).toEqual(["50", "40", "10", "40", "40", "sem dado"]);
+    expect(screen.getByRole("tooltip").querySelector(".tt-sexes")).toBeTruthy();
+  });
+
   it("abre a forma matriz (larga e baixa) quando as categorias têm os mesmos filhos", () => {
     const groups = ["2.1.1 Alimentação", "2.1.2 Habitação", "2.1.3 Vestuário", "2.1.4 Transporte"];
     const cls = (label: string, value: number) =>
@@ -155,6 +253,22 @@ describe("SeriesChart", () => {
     const { container } = wrap(<SeriesChart data={series([2001, 2002, 2003, 2005, 2006])} />);
     expect(container.querySelectorAll(".series-gap")).toHaveLength(1);
     expect(container.textContent).toContain("Períodos sem publicação");
+  });
+
+  it("mantém Gigagramas literais no eixo e no tooltip da série", () => {
+    const data = {
+      ...series([1990, 2005]), unit: "Gigagramas",
+      series: [{ key: "gas", label: "CO2", categories: {}, points: [
+        { period: "1990", value: 931746, status: "valid" },
+        { period: "2005", value: 1574562, status: "valid" },
+      ] }],
+    } as Series;
+    const { container } = wrap(<SeriesChart data={data} />);
+    const labels = Array.from(container.querySelectorAll("svg text"), (node) => node.textContent);
+    expect(labels).toContain("1.000.000");
+    expect(labels.join(" ")).not.toMatch(/\b(?:mil|mi|milhões)\b/);
+    fireEvent.keyDown(container.querySelector("svg") as SVGSVGElement, { key: "End" });
+    expect(screen.getByRole("tooltip").textContent).toContain("1.574.562");
   });
 
   it("mostra o tooltip do período sob o ponteiro e navega pelo teclado", () => {
@@ -225,7 +339,9 @@ describe("SeriesChart", () => {
     fireEvent.keyDown(container.querySelector("svg") as SVGSVGElement, { key: "End" });
     const tip = screen.getByRole("tooltip");
     expect(tip.querySelector(".series-tip-total")?.textContent).toContain("Total");
-    expect(tip.textContent).toContain("900.000");
+    // ADR-0047, D7: forma longa no tooltip ("900 mil") e o substantivo uma vez.
+    expect(tip.textContent).toContain("900 mil");
+    expect(tip.textContent).toContain("pessoas");
     // % do Total do período nas categorias (KPI aditivo): Branca 400 de 900.000.
     expect(tip.textContent).toContain("400 (0,0%)");
     expect(tip.querySelector(".series-tip-total .share")).toBeNull();
@@ -257,6 +373,15 @@ describe("percentuais recebidos na série", () => {
 });
 
 describe("SeasonChart (Isolar período)", () => {
+  it("não abrevia a unidade literal no eixo da comparação sazonal", () => {
+    const { container } = wrap(<SeasonPlot
+      bars={[{ part: "M01", values: [1000000, 2000000], statuses: ["valid", "valid"] }]}
+      labels={["2000", "2005"]} how="Comparação" unit="Gigagramas"
+    />);
+    const labels = Array.from(container.querySelectorAll("svg text"), (node) => node.textContent);
+    expect(labels).toContain("1.000.000");
+    expect(labels.join(" ")).not.toMatch(/\b(?:mil|mi|milhões)\b/);
+  });
   it("compara anos anuais sem acrescentar um sufixo ao código do período", async () => {
     const { seasonBars } = await import("./SeasonChart");
     const data = { series: [{ label: "Total", depth: 0, points: [
@@ -357,6 +482,56 @@ describe("MapView", () => {
     expect(onSelect).toHaveBeenCalledWith("regiao:2");
   });
 
+  it("conserva as categorias sem Total na legenda abreviada e no nome acessível", () => {
+    const { container } = wrap(
+      <MapView
+        collection={collection} context={null}
+        values={[
+          { geography_key: "regiao:1", name: "Norte", value: 1000000, status: "valid" },
+          { geography_key: "regiao:2", name: "Nordeste", value: 2000000, status: "valid" },
+        ]}
+        selected={null} focus={null} canUp={false}
+        onHover={vi.fn()} onSelect={vi.fn()} onDrill={() => true} onUp={vi.fn()} onReset={vi.fn()}
+        legendTitle="Lavoura temporária · Terras próprias · Pessoas"
+        legendPrefix="Lavoura temporária · Terras próprias · "
+        legendSuffix=" · referência preservada"
+        valueDisplay={unitDisplay("Pessoas")}
+        label="Pessoas · Grande Região · 2022"
+      />,
+    );
+    const title = "Lavoura temporária · Terras próprias · Pessoas (milhões) · referência preservada";
+    expect(container.querySelector(".legend-title")?.textContent).toBe(title);
+    expect(screen.getByRole("group", { name: `Legenda: ${title}` })).toBeTruthy();
+  });
+
+  it("mantém o gás e o valor literal na legenda e no nome acessível do mapa", () => {
+    const { container } = wrap(<MapView
+      collection={collection} context={null}
+      values={[{ geography_key: "regiao:1", name: "Norte", value: 739671, status: "valid" }]}
+      selected={null} focus={null} canUp={false}
+      onHover={vi.fn()} onSelect={vi.fn()} onDrill={() => true} onUp={vi.fn()} onReset={vi.fn()}
+      legendTitle="CO2 · Gigagramas" valueDisplay={unitDisplay("Gigagramas")}
+      label="Emissões · Grande Região · 2010"
+    />);
+    expect(container.querySelector(".legend-title")?.textContent).toBe("CO2 · Gigagramas");
+    expect(screen.getByRole("group", { name: "Legenda: CO2 · Gigagramas" }).textContent).toContain("739.671");
+    expect(screen.getByRole("button", { name: "Norte: 739.671" })).toBeTruthy();
+  });
+
+  it("usa o formato compacto das Contas nos limites da legenda", () => {
+    wrap(<MapView
+      collection={collection} context={null}
+      values={[{ geography_key: "regiao:1", name: "Norte", value: 12_500_000_000, status: "valid" }]}
+      selected={null} focus={null} canUp={false}
+      onHover={vi.fn()} onSelect={vi.fn()} onDrill={() => true} onUp={vi.fn()} onReset={vi.fn()}
+      legendTitle="Valor recebido (R$)" boundFormat={formatBound}
+      label="Destino dos recursos"
+    />);
+    const legend = screen.getByRole("group", { name: "Legenda: Valor recebido (R$)" }).textContent ?? "";
+    expect(legend).toMatch(/\bbi\b/);
+    expect(legend).not.toContain("12.500.000.000");
+  });
+
   it("apresenta o subtotal regional com identificação acessível e nota de parcialidade", () => {
     wrap(
       <MapView
@@ -426,40 +601,101 @@ describe("MapView com recorte", () => {
 });
 
 describe("HomeCatalog", () => {
+  it("filtra os temas pela pesquisa de origem (DS 2.27, ADR-0058)", () => {
+    const surveyOf = (label: string, compilation = false) => ({ id: label.toLowerCase(), label, short: "", institution: "IBGE", compilation, names: [label] });
+    const nav = {
+      ...indexFixture,
+      macrothemes: [
+        { id: "populacao", label: "População e demografia", themes: ["pop"] },
+        { id: "saude", label: "Saúde", themes: ["saude"] },
+      ],
+      surveys: [surveyOf("Censo Demográfico"), surveyOf("Pesquisa Nacional de Saúde"), surveyOf("Objetivos de Desenvolvimento Sustentável", true)],
+      kpiSurvey: { populacao_estimada: 0, populacao_residente: 0, doenca_cronica: 1 },
+    };
+    const { container } = wrap(<HomeCatalog nav={nav} releaseId={RELEASE} />);
+    const carousel = within(screen.getByRole("group", { name: "Filtrar temas por pesquisa de origem" }));
+    // Só aparecem as pesquisas com indicador; a primeira tira o filtro.
+    expect(carousel.getAllByRole("button").map((b) => b.querySelector(".survey-card-name")?.textContent)).toEqual([
+      "Todas as pesquisas",
+      "Censo Demográfico",
+      "Pesquisa Nacional de Saúde",
+    ]);
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(2);
+    fireEvent.click(carousel.getByRole("button", { name: /Pesquisa Nacional de Saúde/ }));
+    expect(carousel.getByRole("button", { name: /Pesquisa Nacional de Saúde/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(1);
+    const chips = within(screen.getByRole("region", { name: "Filtrar por tema" }));
+    expect(chips.getAllByRole("button").map((b) => b.textContent?.replace(/\d+$/, ""))).toEqual(["Todos", "Saúde"]);
+    expect(screen.getByRole("status").textContent).toContain("Pesquisa Nacional de Saúde: 1 indicador em 1 tema.");
+    expect(container.querySelector(".theme-card")?.textContent).toContain("1 de 1 indicador");
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtro" }));
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(2);
+    expect(carousel.getByRole("button", { name: /Todas as pesquisas/ }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("sem a pesquisa na L1 (catálogo antigo), não mostra o carrossel", () => {
+    wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
+    expect(screen.queryByRole("group", { name: "Filtrar temas por pesquisa de origem" })).toBeNull();
+  });
+
   it("mostra a grade de temas, filtra por etiqueta e busca pelo número da tabela", () => {
-    wrap(<HomeCatalog nav={navFixture} releaseId="r1" />);
+    wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain("População e demografia");
-    fireEvent.click(screen.getByRole("button", { name: /Saúde/ }));
-    expect(screen.getByRole("button", { name: /Saúde/ }).getAttribute("aria-pressed")).toBe("true");
+    const chips = within(screen.getByRole("region", { name: "Filtrar por tema" }));
+    fireEvent.click(chips.getByRole("button", { name: /Saúde/ }));
+    expect(chips.getByRole("button", { name: /Saúde/ }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByText("População estimada")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Todos/ }));
+    fireEvent.click(chips.getByRole("button", { name: /Todos/ }));
     fireEvent.change(screen.getByLabelText("Buscar indicador"), { target: { value: "9606" } });
     expect(screen.getByText("População residente (Censo)")).toBeTruthy();
     expect(screen.queryByText("População estimada")).toBeNull();
     expect(screen.getByText("1 indicador encontrado")).toBeTruthy();
   });
 
-  it("abre a prévia com os metadados e fecha com Esc", () => {
-    wrap(<HomeCatalog nav={navFixture} releaseId="r1" />);
+  it("abre a prévia com os metadados e fecha com Esc", async () => {
+    serveLayers();
+    wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
+    fireEvent.change(screen.getByLabelText("Buscar indicador"), { target: { value: "estimada" } });
     fireEvent.click(screen.getByRole("button", { name: "População estimada" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("2001–2026 (3)")).toBeTruthy();
-    expect(within(dialog).getByText("ibge-reuso-com-citacao")).toBeTruthy();
+    expect(await within(dialog).findByText("2001–2026 (3)")).toBeTruthy();
+    // Licença com nome humano e link oficial (crítica de UX de 06/12/2026, A2-F11), não o identificador.
+    const license = within(dialog).getByRole("link", { name: /Reuso livre com citação do IBGE/ });
+    expect(license.getAttribute("href")).toBe("https://biblioteca.ibge.gov.br/biblioteca-servicos.html");
+    expect(within(dialog).queryByText("ibge-reuso-com-citacao")).toBeNull();
     expect(within(dialog).getByText("Limitação de teste.")).toBeTruthy();
-    expect(within(dialog).getByRole("link", { name: "Abrir no painel" }).getAttribute("href")).toBe("/dashboard?kpi=populacao_estimada");
+    expect(within(dialog).getByRole("link", { name: "Abrir no painel" }).getAttribute("href")).toBe("/estatisticas/painel?kpi=populacao_estimada");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Fechar");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("agrupa os temas da carga nos temas principais: etiquetas só com eles e subtemas no bloco", () => {
+    const nav = { ...indexFixture, macrothemes: [{ id: "populacao", label: "População e demografia", themes: ["pop", "saude"] }] };
+    const { container } = wrap(<HomeCatalog nav={nav} releaseId={RELEASE} />);
+    const chips = within(screen.getByRole("region", { name: "Filtrar por tema" }));
+    expect(chips.getAllByRole("button").map((b) => b.textContent?.replace(/\d+$/, ""))).toEqual(["Todos", "População e demografia"]);
+    expect(container.querySelectorAll(".theme-grid .theme-card")).toHaveLength(1);
+    const card = within(container.querySelector(".theme-card") as HTMLElement);
+    expect(card.getByText("2 subtemas", { exact: false })).toBeTruthy();
+    fireEvent.click(card.getByRole("button", { name: /Saúde/ }));
+    const heads = screen.getAllByRole("button", { expanded: true });
+    expect(heads.map((h) => h.textContent)).toEqual([expect.stringContaining("Saúde")]);
+    expect(screen.getByText("Pessoas com pelo menos uma doença crônica")).toBeTruthy();
+    expect(screen.queryByText("População estimada")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Buscar indicador"), { target: { value: "população e demografia" } });
+    expect(screen.getByText("População estimada")).toBeTruthy();
+  });
 });
 
 describe("AboutCatalog", () => {
-  it("lista por tema e abre a linha com todos os metadados", () => {
-    wrap(<AboutCatalog nav={navFixture} releaseId="81f68da1-6c5f" activated={null} licenseReview="algumas em revisão" />);
+  it("lista por tema e abre a linha com todos os metadados", async () => {
+    serveLayers();
+    wrap(<AboutCatalogView nav={indexFixture} releaseId={RELEASE} activated={null} licenseReview="algumas em revisão" />);
     expect(screen.getByText("Licenças: algumas em revisão")).toBeTruthy();
     const row = screen.getByRole("button", { name: /População residente \(Censo\)/ });
     expect(row.textContent).toContain("9606");
-    expect(row.textContent).toContain("Cor ou raça");
+    await waitFor(() => expect(row.textContent).toContain("Cor ou raça"));
     fireEvent.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("link", { name: "Abrir no painel" })).toBeTruthy();
@@ -522,6 +758,26 @@ describe("Sidebar · busca", () => {
     cleanup();
     wrap(<Sidebar {...props} kpi={allKpis(navFixture)[0]!} />);
     expect(screen.queryByRole("group", { name: "Período por" })).toBeNull();
+  });
+
+  it("mostra o qualificador da navegação abaixo do nome oficial (ADR-0051, R5)", () => {
+    const kpi = allKpis(navFixture)[0]!;
+    wrap(<Sidebar {...props} kpi={kpi} />);
+    expect(document.querySelector(".sb-qual")).toBeNull();
+    cleanup();
+    const nav = {
+      ...navFixture,
+      themes: navFixture.themes.map((th) => ({
+        ...th,
+        subthemes: th.subthemes.map((s) => ({
+          ...s,
+          kpis: s.kpis.map((k) => (k.kpi_id === kpi.kpi_id ? { ...k, label: "Censo · 1991" } : k)),
+        })),
+      })),
+    };
+    wrap(<Sidebar {...props} nav={nav} kpi={kpi} />);
+    expect(document.querySelector(".sb-kpi")?.textContent).toBe(kpi.label);
+    expect(document.querySelector(".sb-qual")?.textContent).toBe("Censo · 1991");
   });
 
   it("avisa quando não há resultado", () => {
@@ -589,6 +845,72 @@ describe("KpiInfo", () => {
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   })) as unknown as typeof matchMedia;
+
+  it("ADR-0047: nota junto da fonte e seção 'Exibição dos valores' quando a unidade tem fator", () => {
+    const base = {
+      kpi_id: "k",
+      label: "População",
+      description: "Pessoas residentes.",
+      periods: ["2025T4"],
+      caveats: [],
+      source: { dataset_id: "d", source_table_id: "5917", source_variable_id: "606", source_variable_name: null, reference_url: null, license_id: "ibge" },
+    };
+    const { container } = wrap(<KpiInfo kpi={{ ...base, unit: "Mil pessoas" } as unknown as Kpi} releaseId="r" />);
+    expect(container.textContent).toContain("Unidade na fonte: mil pessoas");
+    const more = container.querySelector("details.meta-more") as HTMLDetailsElement;
+    expect(more.textContent).toContain("Exibição dos valores");
+    expect(more.textContent).toContain("fator 1.000");
+    expect(more.textContent).toContain("exibicao-valores/1");
+    cleanup();
+    const { container: pct } = wrap(<KpiInfo kpi={{ ...base, unit: "%" } as unknown as Kpi} releaseId="r" />);
+    expect(pct.textContent).not.toContain("Unidade na fonte");
+    expect(pct.textContent).toContain("como a fonte publicou, sem conversão nem abreviação");
+  });
+
+  it("ADR-0055: ficha nominal explica a codificação reversível sem prometer valores sem conversão", () => {
+    const kpi = {
+      kpi_id: "sidra_t6468_v9130", label: "Situação da variação", description: "Significância oficial.",
+      unit: "Nenhuma", periods: ["2026T3"], caveats: [],
+      value_encoding: { labels: { A: 2, Z: 3 }, meanings: {}, ordered: false, aggregatable: false },
+      source: { dataset_id: "d", source_table_id: "6468", source_variable_id: "9130", reference_url: null, license_id: "ibge" },
+    };
+    const { container } = wrap(<KpiInfo kpi={kpi as unknown as Kpi} releaseId="r" />);
+    expect(container.textContent).toContain("códigos numéricos reversíveis");
+    expect(container.textContent).toContain("textos originais e os estados dos valores permanecem preservados");
+    expect(container.textContent).toContain("ADR-0055");
+    expect(container.textContent).not.toContain("sem conversão nem abreviação");
+    expect(container.textContent).not.toContain("Unidade na fonte:");
+  });
+
+  it("ADR-0052: série unificada lista as fases e o que muda em cada uma", () => {
+    const kpi = {
+      kpi_id: "pia_produto_valor_producao",
+      label: "Valor da produção",
+      description: "Valor da produção",
+      unit: "Mil Reais",
+      periods: ["2005", "2024"],
+      caveats: [],
+      source: {
+        dataset_id: "ibge-onda-t10476", source_table_id: "10476", source_variable_id: "215", source_variable_name: null,
+        reference_url: null, license_id: "ibge",
+        tables: [
+          { table_id: "10476", reference_url: "https://sidra.ibge.gov.br/tabela/10476", classification_ids: [], periods: ["2024"] },
+          { table_id: "5806", reference_url: "https://sidra.ibge.gov.br/tabela/5806", classification_ids: [], periods: ["2005", "2013"] },
+        ],
+      },
+      phases: [
+        { table_id: "5806", first_period: "2005", last_period: "2013", regime: "Prodlist-Indústria 2013", change_note: null },
+        { table_id: "10476", first_period: "2024", last_period: "2024", regime: "série nova", change_note: "O IBGE inicia uma série nova em 2024." },
+      ],
+    } as unknown as Kpi;
+    const { container } = wrap(<KpiInfo kpi={kpi} releaseId="r" />);
+    const more = container.querySelector("details.meta-more") as HTMLDetailsElement;
+    expect(more.textContent).toContain("Mudanças na série");
+    expect(more.textContent).toContain("2005 a 2013: tabela 5806 (Prodlist-Indústria 2013)");
+    expect(more.textContent).toContain("2024: tabela 10476 (série nova)");
+    expect(more.textContent).toContain("O IBGE inicia uma série nova em 2024.");
+    expect(more.textContent).not.toContain("Cada uma traz uma parte");
+  });
 
   it("mostra a linha da fonte e o bloco recolhível com descrição e limitações", () => {
     const kpi = {
@@ -764,9 +1086,9 @@ describe("Sidebar", () => {
 
 describe("Indicadores em preparação (panorama) no catálogo", () => {
   it("Início: conta, lista sem ação e acha pela tabela prevista", () => {
-    const { container } = wrap(<HomeCatalog nav={navFixture} releaseId="r1" />);
+    const { container } = wrap(<HomeCatalog nav={indexFixture} releaseId={RELEASE} />);
     expect(container.querySelector(".home-stats")?.textContent).toContain("1 em preparação");
-    fireEvent.click(screen.getByRole("button", { name: /População e demografia/ }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Filtrar por tema" })).getByRole("button", { name: /População e demografia/ }));
     const item = screen.getByText("Indicador de teste em preparação").closest(".kpi-pending") as HTMLElement;
     expect(item.textContent).toContain("em preparação");
     expect(item.getAttribute("title")).toContain("tabela SIDRA 9999");
@@ -777,7 +1099,7 @@ describe("Indicadores em preparação (panorama) no catálogo", () => {
   });
 
   it("Sobre: filtro de situação e linha própria com a tabela na fonte", () => {
-    wrap(<AboutCatalog nav={navFixture} releaseId="r1" activated={null} licenseReview={null} />);
+    wrap(<AboutCatalogView nav={indexFixture} releaseId={RELEASE} activated={null} licenseReview={null} />);
     const group = screen.getByRole("group", { name: "Situação" });
     fireEvent.click(within(group).getByRole("button", { name: "Em preparação" }));
     expect(screen.queryByText("População estimada")).toBeNull();
@@ -1124,6 +1446,63 @@ describe("Tabela dinâmica (DS 2.9): % por, linha de totais e aviso no botão i"
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("Estado civil: a fonte não traz este detalhe");
     expect(alert.textContent).toContain("c2: a fonte não publica este detalhe por Município");
+  });
+
+  it("códigos nominais mostram o dicionário sem escala ou percentuais", async () => {
+    const { PivotTable } = await import("./PivotTable");
+    const data = {
+      ...base, unit: "Mil pessoas",
+      col_fields: [{ id: "c2", label: "Sexo" }],
+      rows: [{ keys: ["brasil:1"], labels: ["Brasil"] }],
+      columns: [{ keys: ["c2:4"], labels: ["Homens"] }, { keys: ["c2:5"], labels: ["Mulheres"] }, { keys: ["c2:0"], labels: ["Total"] }],
+      cells: [[{ value: 2, status: "valid" }, { value: 3, status: "valid" }, { value: 0, status: "true_zero" }]],
+    } as unknown as Pivot;
+    wrap(<PivotTable data={data} totals={{ c2: "c2:0" }} sharePolicies={{ c2: "displayed_sum" }} shares selected={null} onSelect={vi.fn()}
+      valueDisplay={unitDisplay("Mil pessoas")} onFullValues={vi.fn()}
+      valueEncoding={{ ordered: false, aggregatable: false, labels: { A: 2, Z: 3 }, meanings: { A: "Ausência de significância", Z: "Significância" } }} />);
+    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual(["2", "3", "-"]);
+    const dictionary = screen.getByRole("note", { name: "Dicionário de categorias" });
+    expect(dictionary.textContent).toContain("2 = A: Ausência de significância");
+    expect(dictionary.textContent).toContain("3 = Z: Significância");
+    expect(dictionary.textContent).toContain("sem ordem ou magnitude");
+    expect(dictionary.textContent).toContain("não é um código de categoria");
+    expect(dictionary.textContent).not.toContain("0 =");
+    expect(screen.queryByRole("combobox", { name: "Calcular % por" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Valores completos" })).toBeNull();
+  });
+
+  it("códigos nominais conservam a ordem da fonte sem classificação por valor", async () => {
+    const { PivotTable } = await import("./PivotTable");
+    const data = { ...base,
+      col_fields: [{ id: "periodo", label: "Período" }],
+      rows: [{ keys: ["uf:12"], labels: ["Acre"] }, { keys: ["uf:35"], labels: ["São Paulo"] }],
+      columns: [{ keys: ["2024"], labels: ["2024"] }],
+      cells: [[{ value: 2, status: "valid" }], [{ value: 3, status: "valid" }]],
+    } as unknown as Pivot;
+    wrap(<PivotTable data={data} totals={{}} shares={false} selected={null} onSelect={vi.fn()}
+      valueEncoding={{ labels: { A: 2, Z: 3 }, ordered: false, aggregatable: false }} />);
+    expect(screen.getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Acre", "São Paulo"]);
+    expect(screen.queryByRole("button", { name: "Ordenar por 2024" })).toBeNull();
+  });
+
+  it("o aviso de ausência lista só os períodos sem valor informados pela API", async () => {
+    const { PivotTable } = await import("./PivotTable");
+    const data = {
+      ...base,
+      col_fields: [{ id: "periodo", label: "Período" }],
+      rows: [{ keys: ["brasil:1"], labels: ["Brasil"] }],
+      columns: [{ keys: ["2010"], labels: ["2010"] }, { keys: ["2022"], labels: ["2022"] }],
+      cells: [[{ value: null, status: "not_available" }, { value: 73268417, status: "valid" }]],
+      alerts: [{ severity: "danger", code: "V3", params: { level: "brasil", periods: ["2010"] } }],
+    } as unknown as Pivot;
+    wrap(<PivotTable data={data} totals={{}} shares={false} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toContain("Não há dados disponíveis em: 2010.");
+    expect(screen.getByRole("alert").textContent).not.toContain("2022");
+    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual(["…", "73.268.417"]);
+    cleanup();
+    data.alerts = [{ severity: "danger", code: "V3", params: { level: "brasil" } }];
+    wrap(<PivotTable data={data} totals={{}} shares={false} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toContain("para o nível e os períodos selecionados");
   });
 
   it("amarelo mantém o i, abre só no clique e usa a classificação da API", async () => {

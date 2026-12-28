@@ -1,11 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CloseIcon } from "@/components/icons";
 import { ThemeIcon } from "@/components/ThemeIcon";
-import { flatten, flattenPlanned, highlight, matchKpi, matchPlanned, snippet, sourceTable } from "@/lib/catalog";
+import { flatten, flattenPlanned, highlight, matchKpi, matchPlanned, snippet, sortCatalog, sourceTable } from "@/lib/catalog";
 import { themeStyle, themeVisual } from "@/lib/themes";
 import type { Kpi, KpiIndex, Navigation, PortalIndex } from "@/lib/types";
 
@@ -32,8 +32,10 @@ function Marked({ text, query }: { text: string; query: string }) {
 // direita, os subtemas e indicadores do tema escolhido (o do indicador atual, ao abrir).
 // Com busca (sem acentos, também pelo nº da tabela): os achados de todos os temas, com o
 // termo marcado. Esc ou clique fora fecham; o foco fica preso no painel e volta ao botão.
-export function CatalogPanel({ nav, kpi, onKpi, onPreload, onClose, place }: Props) {
+// Ordem: temas, subtemas e indicadores em ordem alfabética (sortCatalog), também na busca.
+export function CatalogPanel({ nav: source, kpi, onKpi, onPreload, onClose, place }: Props) {
   const t = useTranslations("dashboard");
+  const nav = useMemo(() => sortCatalog(source), [source]);
   const [q, setQ] = useState("");
   const query = q.trim();
   const current = nav.themes.find((th) => th.subthemes.some((s) => s.kpis.some((k) => k.kpi_id === kpi?.kpi_id)));

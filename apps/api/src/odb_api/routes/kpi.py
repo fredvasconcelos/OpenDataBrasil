@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Annotated, Any, Literal, cast
 
 import polars as pl
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import Response
 
-from odb_api import exports
+from odb_api import export_bi, exports
 from odb_api.dictionaries import DictionaryEntryOut, DictionaryIndexOut, load_dictionaries
 from odb_api.routes.common import ERRORS, GEOGRAPHY_KEY, ID, PERIOD, Cats, Ctx, Deps, Dims, Periods
 from odb_api.schemas import (
+    MAX_OFFSET,
     DetailOut,
     ErrorOut,
     ExportIn,
@@ -29,6 +31,7 @@ from odb_api.schemas import (
 )
 from odb_semantics import SemanticError
 
+navigation_router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 KpiId = Annotated[str, Path(pattern=ID)]
 Level = Annotated[str, Query(pattern=ID, description="Nível territorial, ex.: uf.")]
@@ -60,14 +63,18 @@ def _cached_json(request: Request, release_id: str, key: str, body: bytes) -> Re
     return Response(body, media_type="application/json", headers=headers)
 
 
-@router.get("/portal/navigation", response_model=NavigationOut, summary="Navegação do portal")
+@navigation_router.get(
+    "/portal/navigation", response_model=NavigationOut, summary="Navegação do portal"
+)
 def navigation(request: Request, d: Deps, ctx: Ctx) -> Response:
     """Temas, subtemas e KPIs, com níveis, períodos e dimensões disponíveis."""
     body, _ = d.kpis.serialized(ctx)
     return _cached_json(request, ctx.release_id, "navigation", body)
 
 
-@router.get("/portal/index", response_model=PortalIndexOut, summary="Índice leve do portal")
+@navigation_router.get(
+    "/portal/index", response_model=PortalIndexOut, summary="Índice leve do portal"
+)
 def portal_index(request: Request, d: Deps, ctx: Ctx) -> Response:
     """Temas, subtemas e campos de busca; metadados completos em ``/kpis/{id}``."""
     return _cached_json(request, ctx.release_id, "index", d.kpis.serialized_index(ctx))
@@ -104,6 +111,7 @@ def kpi(request: Request, d: Deps, ctx: Ctx, kpi_id: KpiId) -> Response:
 
 @router.get("/kpis/{kpi_id}/map", response_model=MapOut, summary="Valores para o mapa")
 def kpi_map(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -117,7 +125,7 @@ def kpi_map(
     accumulate: AccumulateQ = False,
 ) -> MapOut:
     """Total do KPI em cada território do nível (ou a soma das categorias filtradas)."""
-    return d.kpis.map(
+    result = d.kpis.map(
         ctx,
         kpi_id,
         level=level,
@@ -129,6 +137,8 @@ def kpi_map(
         periods=periods,
         accumulate=accumulate,
     )
+    request.state.rows = len(result.values)
+    return result
 
 
 @router.get("/kpis/{kpi_id}/detail", response_model=DetailOut, summary="Detalhe (tooltip)")
@@ -195,6 +205,7 @@ def kpi_details(
 
 @router.get("/kpis/{kpi_id}/series", response_model=SeriesOut, summary="Série temporal")
 def kpi_series(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -210,7 +221,7 @@ def kpi_series(
     ] = None,
 ) -> SeriesOut:
     """Todos os períodos publicados de um território (ou somados no grão pedido)."""
-    return d.kpis.series(
+    result = d.kpis.series(
         ctx,
         kpi_id,
         geography=geography,
@@ -221,6 +232,8 @@ def kpi_series(
         periods=periods,
         accumulate=accumulate,
     )
+    request.state.rows = sum(len(item.points) for item in result.series)
+    return result
 
 
 @router.get(
@@ -256,6 +269,7 @@ def kpi_seasonal(
 
 @router.get("/kpis/{kpi_id}/table", response_model=TableOut, summary="Tabela")
 def kpi_table(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -273,7 +287,7 @@ def kpi_table(
     order: Annotated[Literal["asc", "desc"], Query()] = "desc",
     grain: GrainQ = None,
     correction: CorrectionQ = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     limit: Annotated[int, Query(ge=1, le=10_000)] = 100,
     locate: Annotated[
         str | None,
@@ -284,7 +298,7 @@ def kpi_table(
     ] = None,
 ) -> TableOut:
     """Territórios do nível com o Total e as combinações de categorias, paginados."""
-    return d.kpis.table(
+    result = d.kpis.table(
         ctx,
         kpi_id,
         level=level,
@@ -294,7 +308,7 @@ def kpi_table(
         sort=sort,
         descending=order == "desc",
         offset=offset,
-        limit=limit,
+        limit=min(limit, d.settings.externa_page_max) if d.settings.mode == "externa" else limit,
         locate=locate,
         grain=grain,
         correction=correction,
@@ -302,6 +316,8 @@ def kpi_table(
         periods=periods,
         accumulate=accumulate,
     )
+    request.state.rows = len(result.rows)
+    return result
 
 
 @router.get(
@@ -335,11 +351,14 @@ def kpi_history(
     )
 
 
-FIELDS = r"^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,3}$"
+# Seis classificações SIDRA mais território e período; o serviço confere
+# existência e unicidade. O limite de células da matriz continua valendo.
+FIELDS = r"^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31}){0,7}$"
 
 
 @router.get("/kpis/{kpi_id}/pivot", response_model=PivotOut, summary="Tabela dinâmica")
 def kpi_pivot(
+    request: Request,
     d: Deps,
     ctx: Ctx,
     kpi_id: KpiId,
@@ -357,7 +376,7 @@ def kpi_pivot(
     """Linhas e colunas à escolha; os campos fora delas ficam no Total publicado (B6).
 
     Com ``periods``, só esses períodos (DS 2.9: a tabela segue o Período do portal)."""
-    return d.kpis.pivot(
+    result = d.kpis.pivot(
         ctx,
         kpi_id,
         level=level,
@@ -369,6 +388,8 @@ def kpi_pivot(
         categories=cats,
         periods=periods,
     )
+    request.state.rows = len(result.rows)
+    return result
 
 
 @router.get(
@@ -391,6 +412,25 @@ def export_options(d: Deps, ctx: Ctx, kpi_id: KpiId, within: Within = None) -> E
     )
 
 
+def _bi_package(
+    d: Deps,
+    ctx: Ctx,
+    data: pl.DataFrame,
+    meta: dict[str, Any],
+    base: export_bi.BiContext,
+    where: str,
+) -> tuple[bytes, str]:
+    """Pacote BI (ADR-0065) sobre as mesmas linhas da exportação plana."""
+    bi_ctx = dataclasses.replace(
+        base,
+        categories=d.gold.categories(ctx),
+        geographies=d.gold.geography_hierarchy(
+            ctx, data.get_column("geography_key").unique().to_list()
+        ),
+    )
+    return export_bi.render_bi(data, meta, bi_ctx), f"{base.kpi_id}_{where}_bi.zip"
+
+
 @router.post(
     "/exports",
     summary="Exportação de um KPI",
@@ -400,7 +440,7 @@ def export_options(d: Deps, ctx: Ctx, kpi_id: KpiId, within: Within = None) -> E
         413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
     },
 )
-def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
+def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     """CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados."""
     limit = exports.row_limit(body.kpi_id, d.settings.export_max_rows)
     levels = body.levels or [body.level]
@@ -410,6 +450,8 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     blocks: list[dict[str, Any]] = []
     provenances = []
     all_dims: list[str] = []
+    all_labels: dict[str, str] = {}
+    unit_text = ""
     total = 0
     published = d.kpis.published_grain(ctx, body.kpi_id)
     cfg = d.kpis.kpi(ctx, body.kpi_id)
@@ -478,23 +520,27 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                 raise exports.ExportTooLargeError(msg)
             categories = d.gold.categories(ctx)
             labels = {dim.classification: dim.label for dim in kpi_cfg.dimensions}
+            all_labels.update(labels)
             ufs = {
                 g["geography_key"]: g["uf_abbreviation"]
                 for g in d.gold.search_geographies(
                     ctx, text=None, levels=(level,), within=body.within, limit=50_000
                 )
             }
+            series = d.gold.series(ctx).get(kpi_cfg.indicator)
+            unit_text = (
+                f"{indicator['unit']} a preços de {prov.price_base} ({prov.correction_label})"
+                if prov.correction
+                else indicator["unit"]
+            )
             part = exports.frame(
                 obs,
+                series=series,
                 dims=dims,
                 labels=labels,
                 category_names={k: c["name"] for k, c in categories.items()},
                 ufs=ufs,
-                unit=(
-                    f"{indicator['unit']} a preços de {prov.price_base} ({prov.correction_label})"
-                    if prov.correction
-                    else indicator["unit"]
-                ),
+                unit=unit_text,
             )
             part = part.with_columns(
                 pl.lit(block_id).alias("block_id"),
@@ -516,6 +562,7 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     prov = exports.merge_provenance(provenances, ctx.release_id)
     found = d.catalog.datasets(indicator["dataset_id"])
     meta = exports.metadata(
+        display=d.kpis.display(str(indicator.get("unit") or "")),
         kpi={"kpi_id": kpi_cfg.id, "label": kpi_cfg.label},
         indicator=indicator,
         dataset=(
@@ -540,10 +587,36 @@ def export(d: Deps, ctx: Ctx, body: ExportIn) -> Response:
         else None,
         blocks=blocks,
         columns=data.schema,
+        series=d.gold.series(ctx).get(kpi_cfg.indicator),
     )
-    content = exports.render(data, meta, body.format)
     where = "niveis" if len(levels) > 1 else levels[0]
-    name = f"{kpi_cfg.id}_{where}.{exports.EXTENSIONS[body.format]}"
+    content, name = (
+        _bi_package(
+            d,
+            ctx,
+            data,
+            meta,
+            export_bi.BiContext(
+                kpi_id=kpi_cfg.id,
+                kpi_label=kpi_cfg.label,
+                indicator=indicator,
+                unit=unit_text,
+                correction=body.correction,
+                release_id=ctx.release_id,
+                dims=all_dims,
+                labels=all_labels,
+                categories={},
+                geographies=[],
+            ),
+            where,
+        )
+        if body.format == "bi"
+        else (
+            exports.render(data, meta, body.format),
+            f"{kpi_cfg.id}_{where}.{exports.EXTENSIONS[body.format]}",
+        )
+    )
+    request.state.rows = data.height
     return Response(
         content,
         media_type=exports.MEDIA_TYPES[body.format],

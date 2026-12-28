@@ -5,18 +5,25 @@ Execução: ``uvicorn --factory odb_api.app:create_default_app``.
 
 from __future__ import annotations
 
+import asyncio
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from starlette.types import Receive, Scope, Send
 
-from odb_api import errors, telemetry
+from odb_api import errors, telemetry, warmup
+from odb_api.admin.routes import create_admin_app
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps, build_deps
-from odb_api.middleware import RateLimiter, make_middleware
+from odb_api.external import routes as external_routes
+from odb_api.external.service import ExternalService
+from odb_api.middleware import Limiter, RateLimiter, SharedRateLimiter, make_middleware
 from odb_api.response_cache import ResponseCache, make_cache_middleware
 from odb_api.routes import catalog, contas, kpi, metrics, query, territory
 from odb_api.routes.common import Deps
@@ -41,61 +48,105 @@ class PortalGZipMiddleware(GZipMiddleware):
             await super().__call__(scope, receive, send)
 
 
-def create_app(deps: ApiDeps | None, settings: ApiSettings | None = None) -> FastAPI:
+def build_limiter(settings: ApiSettings) -> Limiter:
+    """Limitador compartilhado em Valkey quando configurado; senão, por processo (V1)."""
+    if settings.rate_limit_valkey_url:
+        return SharedRateLimiter.from_url(
+            settings.rate_limit_valkey_url, settings.rate_limit_per_minute
+        )
+    return RateLimiter(settings.rate_limit_per_minute)
+
+
+def create_app(
+    deps: ApiDeps | None, settings: ApiSettings | None = None, *, common: Settings | None = None
+) -> FastAPI:
     """Aplicação com os componentes informados (os testes injetam os seus).
 
     ``deps=None`` monta só as rotas, para gerar o contrato OpenAPI.
     """
     settings = settings or (deps.settings if deps else ApiSettings())
+    if settings.mode == "admin":
+        return create_admin_app(settings, common)
+
+    is_external = settings.mode == "externa"
+    if is_external and deps is not None and settings is not deps.settings:
+        deps = replace(deps, settings=settings)
+    limiter = None if is_external else build_limiter(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield
-        if deps is not None:
-            deps.close()
+        if is_external:
+            _app.state.external = ExternalService.build(settings, common or Settings())
+        # O uvicorn só aceita pedidos neste processo depois desta etapa (warmup.py).
+        if deps is not None and settings.warm_on_start:
+            lock = Path(
+                settings.warm_lock_path or Path(tempfile.gettempdir()) / "odb-api-warm.lock"
+            )
+            await asyncio.to_thread(warmup.warm, deps, lock)
+        try:
+            yield
+        finally:
+            if limiter is not None:
+                await limiter.aclose()
+            else:
+                await _app.state.external.aclose()
+            if deps is not None:
+                deps.close()
 
     app = FastAPI(
-        title="Plataforma de Dados Abertos do Brasil — API",
+        title="Plataforma de Dados Abertos do Brasil — API" + (" externa" if is_external else ""),
         version="0.1.0",
-        description=DESCRIPTION,
+        description=external_routes.DESCRIPTION if is_external else DESCRIPTION,
         lifespan=lifespan,
     )
     app.state.deps = deps
     errors.install(app)
-    # Ordem: o último registrado é o mais externo. O cache fica dentro do limite de
-    # requisições (respostas do cache também contam) e dentro da compressão.
-    if deps is not None:
-        cache = ResponseCache(settings.response_cache_mb * 1024 * 1024)
-        app.state.response_cache = cache
-        contas_svc = deps.contas
-        contas_release = (lambda: contas_svc.resolver.current().release_id) if contas_svc else None
-        app.middleware("http")(
-            make_cache_middleware(
-                cache,
-                lambda: deps.resolver.current().release_id,
-                contas_release=contas_release,
+    if limiter is None:
+        external_routes.install(app, settings.externa_page_max)
+        app.add_middleware(PortalGZipMiddleware, minimum_size=1024)
+    else:
+        # Ordem: o último registrado é o mais externo. O cache fica dentro do limite de
+        # requisições (respostas do cache também contam) e dentro da compressão.
+        if deps is not None:
+            cache = ResponseCache(settings.response_cache_mb * 1024 * 1024)
+            app.state.response_cache = cache
+            contas_svc = deps.contas
+            contas_release = (
+                (lambda: contas_svc.resolver.current().release_id) if contas_svc else None
             )
+            app.middleware("http")(
+                make_cache_middleware(
+                    cache,
+                    lambda: deps.resolver.current().release_id,
+                    contas_release=contas_release,
+                )
+            )
+        app.middleware("http")(make_middleware(limiter, settings.trusted_proxies))
+        app.add_middleware(PortalGZipMiddleware, minimum_size=1024)
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type", "If-None-Match"],
+            expose_headers=[
+                "X-ODB-Release",
+                "ETag",
+                "Content-Disposition",
+                "X-ODB-KPI",
+                "X-ODB-Format",
+            ],
         )
-    app.middleware("http")(
-        make_middleware(RateLimiter(settings.rate_limit_per_minute), settings.trusted_proxies)
-    )
-    app.add_middleware(PortalGZipMiddleware, minimum_size=1024)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=list(settings.cors_origins),
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "If-None-Match"],
-        expose_headers=[
-            "X-ODB-Release",
-            "ETag",
-            "Content-Disposition",
-            "X-ODB-KPI",
-            "X-ODB-Format",
-        ],
-    )
-    routers = (catalog.router, territory.router, kpi.router, query.router, metrics.router)
-    for router in (*routers, contas.router):
-        app.include_router(router)
+        routers = (
+            catalog.router,
+            territory.search_router(),
+            territory.router,
+            kpi.navigation_router,
+            kpi.router,
+            query.router,
+            metrics.router,
+        )
+        for router in (*routers, contas.router):
+            app.include_router(router)
 
     @app.get("/health", tags=["operação"], summary="Saúde do serviço")
     def health(d: Deps) -> HealthOut:
@@ -122,8 +173,14 @@ def create_default_app() -> FastAPI:
     """Aplicação com a configuração do ambiente (``ODB_*`` e ``ODB_API_*``)."""
     settings = Settings()
     configure_logging(settings.log_level)
-    app = create_app(build_deps(settings))
-    telemetry.setup(app, code_version=settings.code_version, environment=settings.env)
+    api = ApiSettings()
+    if api.mode == "admin":
+        return create_app(None, api, common=settings)
+    deps = build_deps(settings, api)
+    app = create_app(deps, common=settings)
+    # A instrumentação HTTP captura a URL antes da remoção de chaves indevidas.
+    if deps.settings.mode == "portal":
+        telemetry.setup(app, code_version=settings.code_version, environment=settings.env)
     return app
 
 

@@ -128,10 +128,45 @@ def test_metadado_extenso_tem_partes_recomponiveis_sem_truncamento() -> None:
 
 def test_catalogo_inclui_todas_as_fichas_apoios_e_candidatas_sem_promocao() -> None:
     catalog = DictionaryCatalog(ROOT / "docs/data_catalog/dicionarios-2026-11-26")
-    assert len(catalog.documents) == 335
+    assert len(catalog.documents) == 344
     assert sum(d["kpi_id"] is None for d in catalog.documents.values()) == 44
     assert len(catalog.expansions) == 50
     for key in catalog.documents:
         entry = catalog.entry(key)
         assert entry.document["lacunas"]
         assert entry.documentary_status == "revisao_parcial"
+
+
+def test_documentacao_industrial_vincula_medidas_cnae_e_historico() -> None:
+    """As fichas novas são candidatas e os snapshots anteriores permanecem identificados."""
+    catalog = DictionaryCatalog(ROOT / "docs/data_catalog/dicionarios-2026-11-26")
+    variables = [
+        "13816",
+        "631",
+        "673",
+        "811",
+        "2086",
+        "834",
+        "835",
+        "836",
+        "837",
+        "838",
+        "839",
+        "840",
+        "810",
+    ]
+    for variable in variables:
+        ident = "industria_uf" if variable == "13816" else f"industria_uf_v{variable}"
+        entry = catalog.entry(ident)
+        assert len(entry.links) == 1
+        assert entry.links[0]["variavel"] == variable
+        assert entry.links[0]["tabela"] == "10457"
+        assert len(entry.codes) == 32
+        assert entry.fields[0]["unidade"] == entry.links[0]["variavel_oficial"]["UnidadeMedida"]
+        assert entry.context is not None
+        assert entry.context["natureza"] == "atualizacao_documental_sem_ativacao"
+        assert entry.document["lacunas"]
+        if variable in {"13816", "631", "673", "811"}:
+            assert entry.document["historico_documental_base"]
+        else:
+            assert entry.document["status"] == "candidata_sidra_em_validacao"

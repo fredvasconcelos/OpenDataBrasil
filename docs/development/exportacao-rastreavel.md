@@ -88,3 +88,14 @@ em `cruzar`. O piloto da 2654 preserva sexo na projeção mensal e prova 48 cél
 da resposta oficial de Brasil/2024. Não foi habilitado no catálogo corrente:
 a carga conjunta e a reconciliação dos demais recortes precisam ocorrer em candidata.
 Meses ignorados e totais continuam nos originais, sem redistribuição.
+
+## Pacote para BI (ADR-0065)
+
+`format: "bi"` devolve um ZIP com fato e dimensões (`odb-export-bi/1.0.0`), feito das
+mesmas linhas do arquivo plano: `fato_observacao`, `dim_indicador`, `dim_territorio`,
+`dim_periodo`, `dim_desagregacao`, `dim_status_valor` e, quando o pacote leva pai e filho
+de uma classificação, `dim_categoria_<classificação>` (floco de neve). Cada tabela vem
+em CSV e em `parquet/`, com `relacionamentos.json`, `power_query.m`, `LEIAME.txt` e
+`metadados.json` (este documento mais o bloco `pacote_bi`). As chaves são as da Gold;
+`desagregacao_key` une as chaves de categoria em ordem de classificação, ou `total`.
+Limite e contagem de downloads iguais aos dos demais formatos.

@@ -1,5 +1,12 @@
 # ADR-0013: Dimensão de tempo detalhada e soma no tempo (mês, trimestre, semestre, ano)
 
+> Correção decidida pelo mantenedor em18/12/2026: a
+> [ADR-0060](0060-somas-disponiveis-e-alertas-de-lacunas.md) substitui a propagação
+> de lacunas em somas temporais e corrige a contribuição de linhas Sinesp com
+> Total zero e sexo vazio. Os trechos abaixo conservam a decisão anterior onde
+> houver divergência; aplicar a ADR-0060 nesse escopo.
+
+
 - **Estado:** aceito (2026-11-12), a pedido do mantenedor.
 - **Contexto normativo:** CLAUDE.md §10.5, §10.7, §10.8, §14.3, §15.4, §19.3 e §28.5.
 

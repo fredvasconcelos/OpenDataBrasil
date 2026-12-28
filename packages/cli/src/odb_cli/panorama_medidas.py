@@ -89,6 +89,7 @@ def measure_detail(
     periods: list[str],
     classes: dict[str, str],
     fixed: dict[str, str],
+    sum_categories: bool = True,
 ) -> Detail | None:
     """Mantém uma dimensão nativa com hierarquia, sem somar categorias sobrepostas."""
     if cid is None:
@@ -115,6 +116,7 @@ def measure_detail(
     # O catálogo principal também usa a classificação. O espaço das medidas
     # mantém seus datasets isolados, como nas coortes agropecuárias (N2, 2026-11-17).
     detail.cid = f"{cid}ma"
+    detail.summable = detail.summable and sum_categories
     reason = _register(generated, detail, str(descriptor["Id"]), {})
     if reason:
         raise ValueError(reason)
@@ -134,6 +136,8 @@ def _publish_measure(
     detail: Detail | None,
 ) -> None:
     """Liga uma medida pública ao catálogo, preservando o contexto da fonte real."""
+    if item.get("native_categories") and detail is None:
+        raise ValueError(f"{item['id']}: categorias nativas exigem detalhe declarado")
     if not item["publish"]:
         return
     public = parents.get(item["id"])
@@ -145,6 +149,8 @@ def _publish_measure(
             "classification": detail.cid,
             "partition": detail.partition,
             "label": detail.name,
+            **({"native_categories": True} if item.get("native_categories") else {}),
+            **({"sum_categories": False} if not item.get("sum_categories", True) else {}),
         }
     generated.portal.append(
         (
@@ -241,6 +247,7 @@ def generate_measures(root: Path) -> Generated:
             periods=periods,
             classes=classes,
             fixed=fixed,
+            sum_categories=item.get("sum_categories", True),
         )
         levels = [
             f"n{n['Id']}" for n in descriptor["NiveisTerritoriais"] if n["Id"] in (1, 2, 3, 6)

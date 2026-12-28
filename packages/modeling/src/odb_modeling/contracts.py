@@ -208,7 +208,7 @@ DIM_INDICATOR_NODE = Contract(
 
 INDICATOR_OBSERVATION = Contract(
     name="indicator_observation",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "indicator_id": S,
         "dataset_id": S,
@@ -326,7 +326,7 @@ def fact_contract(catalog: SemanticCatalog, fact: FactConfig, *, flags: bool) ->
     key = ("geography_key", "period", *fact.classifications.values())
     return Contract(
         name=fact.id,
-        version=catalog.config_version,
+        version=fact.contract_version or catalog.config_version,
         schema=schema,
         key=key,
         required=(*key, "level_id", "silver_table_version", "gold_build_id"),

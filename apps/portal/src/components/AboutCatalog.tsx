@@ -6,13 +6,15 @@ import { useMemo, useState } from "react";
 
 import { SearchGlyph } from "@/components/HomeCatalog";
 import { ThemeIcon } from "@/components/ThemeIcon";
-import { type CatalogKpi, type CatalogPlanned, dimensionsText, flatten, flattenPlanned, matchKpi, matchPlanned, periodRange } from "@/lib/catalog";
+import { type CatalogKpi, type CatalogPlanned, flatten, flattenPlanned, matchKpi, matchPlanned, periodRange, sourceTable } from "@/lib/catalog";
+import { previewOf, type ThemeDetail } from "@/lib/catalogLayers";
 import { FaIcon } from "@/components/FaIcon";
 import { THEME_ICONS, themeStyle, themeVisual } from "@/lib/themes";
-import type { Navigation } from "@/lib/types";
+import type { KpiIndex, PortalIndex } from "@/lib/types";
+import { useCatalogIndex, useThemeDetails } from "@/lib/useCatalog";
+import { License } from "@/components/License";
 
 interface Props {
-  nav: Navigation;
   releaseId: string | null;
   /** Data de ativação já formatada (pt-BR), ou null. */
   activated: string | null;
@@ -28,7 +30,21 @@ interface Props {
 
 type Status = "all" | "published" | "planned";
 const SIDRA_TABLE_URL = "https://sidra.ibge.gov.br/tabela/";
-export function AboutCatalog({ nav, releaseId, activated, licenseReview }: Props) {
+// Catálogo em camadas (ADR-0046, E1): o índice vem da L1 do release, no navegador; os
+// metadados de cada indicador, da L2 dos temas abertos. O HTML não leva mais o catálogo.
+export function AboutCatalog(props: Props) {
+  const t = useTranslations();
+  const index = useCatalogIndex(props.releaseId);
+  if (index.data) return <AboutCatalogView nav={index.data} {...props} />;
+  return (
+    <p className="empty" role={index.error ? "alert" : "status"}>
+      {t(index.error || !props.releaseId ? "catalog.loadError" : "catalog.loading")}
+    </p>
+  );
+}
+
+/** Catálogo do Sobre com o índice já carregado (exportado para os testes). */
+export function AboutCatalogView({ nav, releaseId, activated, licenseReview }: Props & { nav: PortalIndex }) {
   const t = useTranslations();
   const [q, setQ] = useState("");
   const [theme, setTheme] = useState("all");
@@ -43,7 +59,12 @@ export function AboutCatalog({ nav, releaseId, activated, licenseReview }: Props
     status === "planned" ? [] : items.filter((it) => inTheme(it.theme.theme_id) && (!query || matchKpi(it, query)));
   const foundPending =
     status === "published" ? [] : pending.filter((it) => inTheme(it.theme.theme_id) && (!query || matchPlanned(it, query)));
-  const tables = new Set(items.map((it) => it.kpi.source.source_table_id));
+  const tables = new Set(items.map((it) => sourceTable(it.kpi)));
+  const isExpanded = (id: string) => theme !== "all" || Boolean(query) || openTheme === id;
+  const visible = nav.themes
+    .filter((th) => isExpanded(th.theme_id) && found.some((it) => it.theme.theme_id === th.theme_id))
+    .map((th) => th.theme_id);
+  const details = useThemeDetails(releaseId, visible);
   const level = (l: string) => (t.has(`levels.${l}`) ? t(`levels.${l}`) : l);
 
   return (
@@ -56,7 +77,7 @@ export function AboutCatalog({ nav, releaseId, activated, licenseReview }: Props
           {licenseReview ? <span className="warning-pill">{t("about.licenseReview", { status: licenseReview })}</span> : null}
         </div>
         <Stat value={items.length} label={t("catalog.statKpis")} tone="ok" />
-        <Stat value={pending.length} label={t("catalog.statPlanned")} tone="muted" />
+        {pending.length ? <Stat value={pending.length} label={t("catalog.statPlanned")} tone="muted" /> : null}
         <Stat value={nav.themes.length} label={t("catalog.statThemes")} />
         <Stat value={tables.size} label={t("catalog.statTables")} tone="link" />
       </section>
@@ -106,7 +127,7 @@ export function AboutCatalog({ nav, releaseId, activated, licenseReview }: Props
         const planned = foundPending.filter((it) => it.theme.theme_id === th.theme_id);
         if (!rows.length && !planned.length) return null;
         const v = themeVisual(th);
-        const expanded = theme !== "all" || Boolean(query) || openTheme === th.theme_id;
+        const expanded = isExpanded(th.theme_id);
         return (
           <section key={th.theme_id} className="about-theme" style={themeStyle(v.family)} aria-labelledby={`sobre-${th.theme_id}`}>
             <button
@@ -145,6 +166,7 @@ export function AboutCatalog({ nav, releaseId, activated, licenseReview }: Props
                     open={openRow === it.kpi.kpi_id}
                     onToggle={() => setOpenRow(openRow === it.kpi.kpi_id ? null : it.kpi.kpi_id)}
                     releaseId={releaseId}
+                    themeDetail={details[th.theme_id] ?? null}
                     level={level}
                   />
                 ))}
@@ -171,17 +193,21 @@ function Row({
   open,
   onToggle,
   releaseId,
+  themeDetail,
   level,
 }: {
-  item: CatalogKpi;
+  item: CatalogKpi<KpiIndex>;
   open: boolean;
   onToggle: () => void;
   releaseId: string | null;
+  themeDetail: ThemeDetail | null;
   level: (l: string) => string;
 }) {
   const t = useTranslations();
-  const { kpi } = item;
-  const dims = dimensionsText(kpi);
+  const kpi = previewOf(item.kpi, themeDetail);
+  const [mainDim, ...otherDims] = kpi.dimensions;
+  const waiting = themeDetail ? null : "…";
+  const dims = { main: waiting ?? mainDim ?? null, others: waiting ?? (otherDims.length ? otherDims.join("; ") : null) };
   const detail = `detalhe-${kpi.kpi_id}`;
   return (
     <div className={open ? "about-item open" : "about-item"}>
@@ -191,7 +217,7 @@ function Row({
           <span>{item.subthemeLabel || item.themeLabel}</span>
         </span>
         <span className="about-table-id">
-          {kpi.source.source_table_id}
+          {kpi.source_table_id}
         </span>
         <span>
           <span className="status ok">{t("catalog.published")}</span>
@@ -217,25 +243,25 @@ function Row({
               </div>
             ) : null}
             <div className="about-actions">
-              <Link className="btn-primary small" href={`/dashboard?kpi=${encodeURIComponent(kpi.kpi_id)}`}>
+              <Link className="btn-primary small" href={`/estatisticas/painel?kpi=${encodeURIComponent(kpi.kpi_id)}`}>
                 {t("home.open")}
               </Link>
-              {kpi.source.reference_url ? (
-                <a className="btn-outline" href={kpi.source.reference_url} target="_blank" rel="noopener noreferrer">
-                  {t("about.tableAtSource", { id: kpi.source.source_table_id })}
+              {kpi.reference_url ? (
+                <a className="btn-outline" href={kpi.reference_url} target="_blank" rel="noopener noreferrer">
+                  {t("about.tableAtSource", { id: kpi.source_table_id })}
                 </a>
               ) : null}
             </div>
           </div>
           <dl className="meta">
             <dt>{t("catalog.unit")}</dt>
-            <dd>{kpi.unit || "—"}</dd>
+            <dd>{waiting ?? (kpi.unit || "—")}</dd>
             <dt>{t("catalog.periods")}</dt>
-            <dd>{periodRange(kpi.periods)}</dd>
+            <dd>{waiting ?? periodRange(kpi.periods)}</dd>
             <dt>{t("catalog.mapLevels")}</dt>
-            <dd>{kpi.map_levels.length ? kpi.map_levels.map(level).join(" · ") : "—"}</dd>
+            <dd>{waiting ?? (kpi.map_levels.length ? kpi.map_levels.map(level).join(" · ") : "—")}</dd>
             <dt>{t("catalog.license")}</dt>
-            <dd>{kpi.source.license_id ?? "—"}</dd>
+            <dd>{waiting ?? <License id={kpi.license_id} />}</dd>
             {releaseId ? (
               <>
                 <dt>{t("catalog.version")}</dt>

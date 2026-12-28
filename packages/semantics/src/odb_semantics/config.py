@@ -18,6 +18,7 @@ na construção da Gold.
 from __future__ import annotations
 
 import hashlib
+import re
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -69,16 +70,35 @@ class Classification(_Strict):
     # Nome da dimensão como aparece nas observações Silver.
     silver_dimension: str
     total: str = Field(pattern=CATEGORY_ID)
+    # Raízes independentes publicadas pela fonte. Não são filhas do Total,
+    # nem autorizam soma, participação ou equivalência entre seus universos.
+    roots: tuple[str, ...] = ()
     partitions: tuple[Partition, ...] = ()
     # Datasets em que esta classificação lê a dimensão. Vazio: todos os demais. Serve a
     # fontes que usam o mesmo nome de dimensão com outros códigos: o "Sexo" do SIM
     # (1, 2, 9) e do Sinesp (masculino, feminino...) não é a c2 do IBGE (4, 5), e uma
     # classificação própria, com o mesmo rótulo no portal, lê só esses datasets.
     datasets: tuple[str, ...] = ()
+    # False quando a fonte não publica Total (ADR-0053, D-R2 caso 3): ``total`` é um
+    # código virtual, sem nenhuma observação, e as categorias do topo formam a partição
+    # dele, sem soma. O KPI é sempre detalhado por esta classificação.
+    total_published: bool = True
 
     @model_validator(mode="after")
     def _categories(self) -> Classification:
-        seen: set[str] = set()
+        if not self.total_published and (
+            self.roots
+            or not any(self.parent_of(p) == self.total for p in self.partitions)
+            or any(p.summable for p in self.partitions)
+        ):
+            raise ValueError(
+                f"{self.id}: sem Total publicado, o topo é uma partição do Total virtual, sem soma"
+            )
+        if any(not re.fullmatch(CATEGORY_ID, root) for root in self.roots):
+            raise ValueError(f"{self.id}: código inválido de raiz")
+        if self.total in self.roots or len(set(self.roots)) != len(self.roots):
+            raise ValueError(f"{self.id}: raízes repetidas ou iguais ao Total principal")
+        seen: set[str] = set(self.roots)
         ids: set[str] = set()
         for p in self.partitions:
             if p.id in ids:
@@ -109,7 +129,7 @@ class Classification(_Strict):
         """Profundidade na hierarquia (Total = 0)."""
         depth = 0
         current = category_id
-        while current != self.total:
+        while current != self.total and current not in self.roots:
             partition = self.partition_of(current)
             if partition is None:
                 msg = f"{self.id}: categoria {current} sem partição"
@@ -133,6 +153,8 @@ class Classification(_Strict):
                         visit(child)
 
         visit(self.total)
+        for root in self.roots:
+            visit(root)
         return out
 
     def partition_of(self, category_id: str) -> Partition | None:
@@ -247,6 +269,8 @@ class FactConfig(_Strict):
     dataset: str
     grain: str
     description: str
+    # Evolução localizada do fato sem alterar contratos das outras fontes (ADR-0059).
+    contract_version: str | None = Field(default=None, pattern=r"^\d+\.\d+\.\d+$")
     # Classificação → coluna de chave de categoria no fato.
     classifications: dict[str, str] = Field(default_factory=dict)
     # Dimensões da Silver publicadas numa única categoria (em geral o Total),

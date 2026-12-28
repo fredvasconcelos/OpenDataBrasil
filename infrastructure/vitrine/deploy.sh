@@ -53,6 +53,8 @@ remoto "mkdir -p $REMOTE/app/maintenance"
 scp -q infrastructure/vitrine/maintenance/*.html "$HOST:$REMOTE/app/maintenance/"
 scp -q infrastructure/vitrine/maintenance.sh "$HOST:$REMOTE/app/"
 rsync -a --delete infrastructure/vitrine/otel/ "$HOST:$REMOTE/app/otel/"
+# Realm do Keycloak (ADR-0066), importado só na primeira partida do serviço.
+rsync -a --delete infrastructure/vitrine/keycloak/ "$HOST:$REMOTE/app/keycloak/"
 remoto "bash -s" <<EOF
 set -euo pipefail
 cd $REMOTE/app
@@ -80,12 +82,24 @@ grep -q "^GRAFANA_ADMIN_PASSWORD=" .env || echo "GRAFANA_ADMIN_PASSWORD=$(openss
 # ADR-0027: papéis do banco de métricas (senhas geradas uma vez, nunca impressas).
 grep -q "^ODB_METRICS_WRITER_PASSWORD=" .env || echo "ODB_METRICS_WRITER_PASSWORD=$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)" >> .env
 grep -q "^ODB_METRICS_READER_PASSWORD=" .env || echo "ODB_METRICS_READER_PASSWORD=$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)" >> .env
+# ADR-0066: papéis dos bancos keycloak e odb_access e o administrador temporário do Keycloak.
+for v in ODB_KEYCLOAK_DB_PASSWORD ODB_ACCESS_ADMIN_PASSWORD ODB_ACCESS_API_PASSWORD ODB_KEYCLOAK_BOOTSTRAP_PASSWORD; do
+  grep -q "^\$v=" .env || echo "\$v=\$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)" >> .env
+done
+for v in ODB_PORTAL_SESSION_SECRET ODB_KEYCLOAK_ADMIN_API_SECRET ODB_ADMIN_SESSION_SECRET; do
+  grep -q "^\$v=" .env || echo "\$v=\$(openssl rand -hex 32)" >> .env
+done
 EOF
 compose_remoto "up -d --wait postgres" >/dev/null
 # Banco de métricas (ADR-0027): idempotente; cria na 1ª vez e reaplica senhas e permissões.
 compose_remoto "exec -T postgres bash /docker-entrypoint-initdb.d/02-metrics-database.sh" >/dev/null
 # As métricas só existem na Vitrine: backup antes de trocar qualquer coisa.
 infrastructure/vitrine/backup-metrics.sh
+# Bancos da API externa (ADR-0066): cria ou atualiza (idempotente), faz o backup e só
+# então aplica as migrações do odb_access.
+compose_remoto "exec -T postgres bash /docker-entrypoint-initdb.d/03-access-database.sh" >/dev/null
+infrastructure/vitrine/backup-access.sh
+compose_remoto "--profile identidade run --rm access-migrate" >/dev/null
 
 if [ "$DADOS" = 1 ]; then
   passo "3/5 Catálogo"

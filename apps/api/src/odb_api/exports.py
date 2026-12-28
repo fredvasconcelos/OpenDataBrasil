@@ -24,10 +24,14 @@ from typing import Any
 
 import polars as pl
 
+from odb_api import export_bi
 from odb_api.dictionaries import DictionaryEntryOut
+from odb_api.display_units import EXPORT_FIELDS, RULE_TEXT, RULE_VERSION, UNCHANGED, export_block
 from odb_api.export_workbook import WorkbookLimitError, render_workbook
 from odb_api.kpis import Observation
 from odb_api.schemas import ExportFormat, Provenance, TableVersionOut
+from odb_api.source_identifiers import official_variable_id
+from odb_processing.categorical import read_encoding
 from odb_semantics import SemanticError
 
 MEDIA_TYPES: dict[str, str] = {
@@ -35,12 +39,27 @@ MEDIA_TYPES: dict[str, str] = {
     "parquet": "application/vnd.apache.parquet",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "json": "application/json",
+    # Pacote BI (ADR-0065): fato e dimensões em ZIP.
+    "bi": "application/zip",
 }
-EXTENSIONS = {"csv": "zip", "parquet": "parquet", "xlsx": "xlsx", "json": "json"}
+EXTENSIONS = {"csv": "zip", "parquet": "parquet", "xlsx": "xlsx", "json": "json", "bi": "zip"}
 
 
 class ExportTooLargeError(ValueError):
     """Resultado acima do limite de linhas da exportação."""
+
+
+def exact_text(value: Decimal | float | int) -> str:
+    """Valor exato como texto decimal, sem zeros à direita (ADR-0053, D-R1).
+
+    O tipo do valor tem 13 casas; o texto mostra o número, sem os zeros que a escala
+    acrescenta (``10``, ``12.4086331``), e nunca passa por float.
+    """
+    exact = value if isinstance(value, Decimal) else Decimal(str(value))
+    text = format(exact, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
 
 
 def row_limit(kpi_id: str, default: int) -> int:
@@ -60,8 +79,13 @@ def frame(
     category_names: Mapping[str, str],
     ufs: Mapping[str, str | None],
     unit: str,
+    series: Mapping[str, Any] | None = None,
 ) -> pl.DataFrame:
-    """Formato longo: território, período, uma coluna por dimensão, valor e estado."""
+    """Formato longo: território, período, uma coluna por dimensão, valor e estado.
+
+    Numa série unificada (ADR-0052, ``series``), cada linha diz também a fase da tabela
+    de origem e o nome original da categoria naquela fase; o valor é sempre o original.
+    """
     data: dict[str, list[Any]] = {
         "geography_key": [o.geography_key for o in observations],
         "territorio": [o.name for o in observations],
@@ -83,14 +107,19 @@ def frame(
     data["status"] = [o.status for o in observations]
     data["unidade"] = [unit] * len(observations)
     # O número auxiliar pode perder precisão; esta coluna conserva o Decimal recebido.
-    data["value_exact"] = [
-        None if v is None else format(v if isinstance(v, Decimal) else Decimal(str(v)), "f")
-        for v in values
-    ]
+    data["value_exact"] = [None if v is None else exact_text(v) for v in values]
     data["source_table_id"] = [o.source for o in observations]
+    if series:
+        regimes = {f["tabela"]: f["regime"] for f in series["fases"]}
+        data["fase"] = [regimes.get(str(o.source)) for o in observations]
     for i, dim in enumerate(dims):
         data[f"{dim}_code"] = [o.combo[i].split(":", 1)[1] for o in observations]
         data[f"{dim}_category_key"] = [o.combo[i] for o in observations]
+        if series and dim == series["classification_id"]:
+            originais = series["originais"]
+            data[f"{dim}_nome_original"] = [
+                originais.get(o.combo[i], {}).get(str(o.source)) for o in observations
+            ]
     return pl.DataFrame(
         data, schema_overrides={"valor": pl.Int64 if integral else pl.Float64, "uf": pl.String}
     )
@@ -147,8 +176,26 @@ def metadata(
     documentation: DictionaryEntryOut | None = None,
     blocks: Sequence[Mapping[str, Any]] = (),
     columns: Mapping[str, Any] | None = None,
+    display: Mapping[str, Any] | None = None,
+    series: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Metadados que acompanham a exportação."""
+    encoded = read_encoding(
+        indicator.get("caveats", ()) or (),
+        table_id=indicator.get("source_table_id"),
+        variable_id=indicator.get("source_variable_id"),
+    )
+    labels, origin = encoded if encoded is not None else (None, None)
+    presentation = export_block(str(indicator.get("unit") or ""), display)
+    if labels is not None:
+        presentation.update(
+            declaracao="Valores nominais codificados; rótulos originais no dicionário "
+            "de codificação (ADR-0055).",
+            abreviacao_na_exibicao="não",
+            fator_unidade=None,
+            unidade_base=None,
+            regra_exibicao="Código nominal, sem escala, ordenação ou agregação.",
+        )
     generated = datetime.now(UTC).isoformat()
     document = documentation.model_dump() if documentation else None
     dictionary = [
@@ -181,8 +228,27 @@ def metadata(
             "universo": "Recorte exportado",
             "limites": "Sem nova regra de agregação",
             "lacunas": None,
-        }
+        },
+        {
+            "method_id": RULE_VERSION,
+            "tipo": "exibicao_portal",
+            "definicao": "Escala da unidade e abreviação dos valores na tela (ADR-0047)",
+            "metodo": RULE_TEXT,
+            "universo": "Tooltips, mapa e legenda, gráfico e tabela do portal",
+            "limites": UNCHANGED,
+            "lacunas": None,
+        },
     ]
+    dictionary.extend(
+        {
+            "campo": key,
+            "tipo": "metadado",
+            "definicao": text,
+            "codigo": None,
+            "fonte": "Open Data Brasil — exibição dos valores (ADR-0047)",
+        }
+        for key, text in EXPORT_FIELDS.items()
+    )
     if documentation:
         sources.extend(
             {
@@ -230,6 +296,17 @@ def metadata(
                 }
                 for i, source in enumerate(method["fontes"], 1)
             )
+    if labels is not None:
+        methods[1]["limites"] = presentation["declaracao"]
+        methods.append(
+            {
+                "method_id": "nominal/1",
+                "tipo": "codificacao_nominal",
+                "definicao": "ADR-0055: código estável por variável, reversível pelo dicionário",
+                "metodo": json.dumps(labels, ensure_ascii=False, sort_keys=True),
+                "limites": "Sem ordem, magnitude ou agregação; ausências não são categorias.",
+            }
+        )
     return {
         "aviso": (
             "Arquivo gerado pelo Open Data Brasil a partir do release Gold indicado. "
@@ -242,10 +319,27 @@ def metadata(
             "generator_url": "https://opendatabrasil.org",
             "generator_role": "geracao_do_arquivo",
             "generator_version": "1.0.0",
-            "schema_version": "odb-export/1.0.0",
+            # 1.1.0 (ADR-0047, D8.3): bloco ``exibicao``, mudança só aditiva.
+            "schema_version": "odb-export/1.1.0",
             "generated_at": generated,
         },
         "kpi": dict(kpi),
+        "exibicao": presentation,
+        **(
+            {
+                "codificacao": {
+                    "version": "nominal/1",
+                    "labels": labels,
+                    "ordered": False,
+                    "aggregatable": False,
+                    **({"origin_contract": origin} if origin is not None else {}),
+                    "original_text": "value_raw preservado na Gold; "
+                    "rótulo recuperável pelo dicionário",
+                }
+            }
+            if labels is not None
+            else {}
+        ),
         "indicador": {
             k: indicator.get(k)
             for k in (
@@ -261,7 +355,8 @@ def metadata(
                 "caveats",
                 "time_aggregation",
             )
-        },
+        }
+        | {"source_variable_id": official_variable_id(indicator)},
         "fonte": dict(dataset) if dataset else None,
         "filtros": dict(filters),
         "release": provenance.model_dump(),
@@ -272,8 +367,32 @@ def metadata(
         "dicionario": dictionary,
         "fontes": sources,
         "metodos": methods,
-        "precisao": "value_exact preserva o valor recebido; valor numérico é auxiliar. "
-        "Não recupera precisão já perdida antes da exportação.",
+        "precisao": (
+            "value_exact contém o código nominal; "
+            "consultar codificacao.labels para o texto original."
+            if labels is not None
+            else "value_exact preserva o valor recebido; valor numérico é auxiliar. "
+            "Não recupera precisão já perdida antes da exportação."
+        ),
+        "serie_unificada": {
+            "adr": "ADR-0052",
+            "serie": series["serie"],
+            "fases": [
+                {
+                    "tabela": f["tabela"],
+                    "periodos": f["periodos"],
+                    "regime": f["regime"],
+                    "mudanca": f.get("quebra"),
+                }
+                for f in series["fases"]
+            ],
+            "regra_categorias": series.get("regra", {}),
+            "nota": "Cada valor é o da tabela de origem da linha (source_table_id). Categorias "
+            "equivalentes aparecem com um rótulo só; o nome original de cada fase está em "
+            "<dimensão>_nome_original.",
+        }
+        if series
+        else None,
         "operacoes_visuais": {
             "accumulate": False,
             "seasonal_sum": False,
@@ -305,6 +424,7 @@ def _column_definition(column: str) -> str:
         "status": "Estado do valor; ausência e sigilo não equivalem a zero.",
         "unidade": "Unidade efetiva, incluindo correção de preços quando solicitada.",
         "source_table_id": "Tabela de origem informada pela observação; nulo se não disponível.",
+        "fase": "Série unificada (ADR-0052): fase da tabela de origem (lista, base ou definição).",
         "block_id": "Bloco da consulta, vinculado a filtros, operações e proveniência em blocos.",
         "row_id": "Identificador único da linha neste arquivo.",
         "indicator_id": "Identificador do indicador semântico.",
@@ -320,6 +440,11 @@ def _column_definition(column: str) -> str:
         )
     if column.endswith("_category_key"):
         return "Chave da categoria no release, com identificador da classificação."
+    if column.endswith("_nome_original"):
+        return (
+            "Nome da categoria na tabela de origem da linha; difere do rótulo quando a série "
+            "agrupou categorias equivalentes (ADR-0052)."
+        )
     return definitions.get(column, "Rótulo de categoria da dimensão; códigos em coluna própria.")
 
 
@@ -343,4 +468,50 @@ def render(data: pl.DataFrame, meta: Mapping[str, Any], fmt: ExportFormat) -> by
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("dados.csv", "﻿" + data.write_csv())
         archive.writestr("metadados.json", meta_json)
+    return buffer.getvalue()
+
+
+def render_contas_bi(
+    fact: pl.DataFrame,
+    dimensions: Mapping[str, pl.DataFrame],
+    meta: Mapping[str, Any],
+    readme: str,
+) -> bytes:
+    """Estrela das contas. Cada dimensão começa pela chave usada no fato."""
+    contract = "odb-export-bi-contas/1.0.0"
+    tables = {"fato_pagamento": fact, **dimensions}
+    relations = [
+        export_bi._relation("fato_pagamento", dim.columns[0], name, dim.columns[0])
+        for name, dim in dimensions.items()
+    ]
+    package = {
+        "contrato": contract,
+        "modelo": "estrela",
+        "tabelas": {
+            name: {"linhas": table.height, "colunas": table.columns}
+            for name, table in tables.items()
+        },
+        "relacionamentos": relations,
+    }
+    metadata = {
+        **meta,
+        "gerado_em": datetime.now(UTC).isoformat(),
+        "linhas": fact.height,
+        "pacote_bi": package,
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, table in tables.items():
+            archive.writestr(f"{name}.csv", table.write_csv(include_bom=True))
+            raw = io.BytesIO()
+            table.write_parquet(raw)
+            archive.writestr(f"parquet/{name}.parquet", raw.getvalue())
+        archive.writestr("power_query.m", export_bi.power_query(tables))
+        archive.writestr(
+            "relacionamentos.json", json.dumps(relations, ensure_ascii=False, indent=2)
+        )
+        archive.writestr(
+            "metadados.json", json.dumps(metadata, ensure_ascii=False, indent=2, default=str)
+        )
+        archive.writestr("LEIAME.txt", f"Open Data Brasil — {contract}\n\n{readme}\n")
     return buffer.getvalue()

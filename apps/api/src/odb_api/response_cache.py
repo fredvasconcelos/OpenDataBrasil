@@ -12,8 +12,12 @@ import re
 import threading
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from urllib.parse import parse_qsl, urlencode
 
 from fastapi import Request, Response
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
+from starlette.routing import Match
 
 CACHEABLE = re.compile(
     r"^/api/v1/(kpis/[a-z0-9_]+/(map|series|detail|details|table|pivot|history)|geographies(/[^/]+)?)$"
@@ -82,6 +86,49 @@ class ResponseCache:
                 self._size -= len(dropped)
 
 
+_known: dict[int, frozenset[str]] = {}
+_known_lock = threading.Lock()
+
+
+def _query_names(dependant: Dependant) -> set[str]:
+    names = {p.alias for p in dependant.query_params}
+    for sub in dependant.dependencies:
+        names |= _query_names(sub)
+    return names
+
+
+def known_query_params(request: Request) -> frozenset[str] | None:
+    """Parâmetros de consulta declarados pela rota que atende o pedido (None: sem rota)."""
+    for route in request.app.router.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        match, _ = route.matches(request.scope)
+        if match != Match.FULL:
+            continue
+        with _known_lock:
+            names = _known.get(id(route))
+            if names is None:
+                names = frozenset(_query_names(route.dependant))
+                _known[id(route)] = names
+        return names
+    return None
+
+
+def cache_query(request: Request) -> str:
+    """Parte da chave vinda da URL (V5 do relatório de 13/12/2026).
+
+    Só entram os parâmetros que a rota declara: um parâmetro inventado (``?x=123``) não
+    muda a resposta e não pode criar entrada nova nem expulsar as úteis. A ordem entre
+    nomes diferentes não importa; a dos valores repetidos (``dim=c86&dim=c2``) é mantida,
+    porque muda a resposta.
+    """
+    known = known_query_params(request)
+    pairs = parse_qsl(request.url.query, keep_blank_values=True)
+    if known is not None:
+        pairs = [(k, v) for k, v in pairs if k in known]
+    return urlencode(sorted(pairs, key=lambda kv: kv[0]))
+
+
 def make_cache_middleware(
     cache: ResponseCache,
     current_release: Callable[[], str | None],
@@ -110,7 +157,7 @@ def make_cache_middleware(
             release = None
         if release is None:
             return await call_next(request)
-        key = (release, path, request.url.query)
+        key = (release, path, cache_query(request))
         found = cache.get(key)
         if found is not None:
             body, headers, status = found

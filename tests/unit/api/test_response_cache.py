@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, Response
+from typing import Annotated
+
+from fastapi import FastAPI, Query, Response
 from fastapi.testclient import TestClient
 
 from odb_api.response_cache import CACHEABLE, ResponseCache, make_cache_middleware
@@ -104,4 +106,36 @@ def test_cache_de_recusa_do_pivot_preserva_status_e_release() -> None:
     assert third.headers["x-odb-cache"] == "miss"
     assert third.headers["x-odb-release"] == "r2"
     # .get: o mypy guarda o valor 1 do assert anterior para state["calls"].
+    assert state.get("calls") == 2
+
+
+def test_chave_ignora_parametros_desconhecidos_e_ordem_entre_nomes() -> None:
+    """V5 (relatório de 13/12/2026): parâmetro inventado não fura o cache."""
+    state: dict[str, object] = {"release": "r1", "calls": 0}
+    app = FastAPI()
+    app.middleware("http")(make_cache_middleware(ResponseCache(1024 * 1024), lambda: "r1"))
+
+    @app.get("/api/v1/kpis/{kpi_id}/table")
+    def tabela(
+        kpi_id: str, level: str = "uf", dim: Annotated[list[str] | None, Query()] = None
+    ) -> Response:
+        state["calls"] = int(str(state["calls"])) + 1
+        body = f'{{"kpi":"{kpi_id}","level":"{level}","dim":"{",".join(dim or [])}"}}'
+        return Response(body, media_type="application/json", headers={"X-ODB-Release": "r1"})
+
+    client = TestClient(app)
+    base = client.get("/api/v1/kpis/pop/table?level=uf&dim=c86&dim=c2")
+    assert base.headers["x-odb-cache"] == "miss"
+    for url in (
+        "/api/v1/kpis/pop/table?level=uf&dim=c86&dim=c2&x=123",
+        "/api/v1/kpis/pop/table?dim=c86&level=uf&dim=c2&_=999",
+    ):
+        again = client.get(url)
+        assert again.headers["x-odb-cache"] == "hit", url
+        assert again.content == base.content
+    assert state["calls"] == 1
+    # A ordem dos valores repetidos muda a resposta: outra entrada.
+    swapped = client.get("/api/v1/kpis/pop/table?level=uf&dim=c2&dim=c86")
+    assert swapped.headers["x-odb-cache"] == "miss"
+    assert b'"dim":"c2,c86"' in swapped.content
     assert state.get("calls") == 2

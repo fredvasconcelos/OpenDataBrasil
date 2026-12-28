@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 import polars as pl
@@ -33,7 +34,14 @@ PERSON = recipient_id("***.810.079-**", "FULANA DE TAL")
 @pytest.fixture(scope="module")
 def client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
     tmp = tmp_path_factory.mktemp("contas-api")
-    env = GoldContas(tmp)
+    yield from _contas_client(tmp)
+
+
+def _contas_client(
+    tmp: Any, fpm: dict[tuple[str, str, str, int], str] | None = None
+) -> Iterator[TestClient]:
+    """Constrói um release real de teste, incluindo complemento opcional do FPM."""
+    env = GoldContas(tmp, fpm)
     build = env.builder.build()
     assert build.status == "succeeded", build.error
     source = env.registry.silver_success(env.builder.datasets()["execution"])
@@ -276,3 +284,43 @@ def test_execucao_anuncia_localizador_quando_presente_e_reconcilia_total(
             f"/api/v1/contas/execucao?periods=2024M10&dimension=localizer_municipality&filter=localizer_uf:{code}",
         )
         assert filtered["total"]["paid"] == uf["rows"][0]["paid"]
+
+
+def test_fontes_do_montante_respeitam_recorte_e_reconciliam_com_total(
+    tmp_path: Any,
+) -> None:
+    """Complemento fica explícito e desaparece ao filtrar outro mês/área."""
+    for client in _contas_client(tmp_path, {("2033", "Guarabira", "PB", 11): "1.502.001,00"}):
+        path = (
+            "/api/v1/contas/table?lens=A&geography_key=municipio:2506301"
+            "&periods=2024M11&group_by=value_source"
+        )
+        result = _get(client, path)
+        sources = {s["source_id"]: s for s in result["provenance"]["source_components"]}
+        assert Decimal(sources["tesouro_fpm"]["value_exact"]) == Decimal("1500000")
+        assert "somente a diferença" in sources["tesouro_fpm"]["instructions"]
+        assert sources["tesouro_fpm"]["license"].startswith("ODbL")
+        assert sources["tesouro_fpm"]["periods"] == ["2024M11"]
+        assert sources["cgu"]["download_url"].endswith("/transferencias")
+        assert sum(Decimal(s["value_exact"]) for s in sources.values()) == Decimal(
+            str(result["value_total"])
+        )
+        assert result["provenance"]["tables"] == [
+            {"table_id": "fact_federal_transfer", "delta_version": 0}
+        ]
+        for other in (
+            path.replace("2024M11", "2024M10"),
+            path + "&filter=function:10",
+            path.replace("municipio:2506301", "municipio:2507507"),
+        ):
+            scoped = _get(client, other)
+            assert all(
+                s["source_id"] != "tesouro_fpm" for s in scoped["provenance"]["source_components"]
+            )
+        empty = _get(client, path + "&filter=function:inexistente")
+        assert empty["value_total"] == 0
+        assert empty["provenance"]["source_components"] == []
+        page = _get(client, path + "&page=2")
+        assert page["rows"] == []
+        assert page["provenance"]["source_components"] == result["provenance"]["source_components"]
+        _get(client, path.replace("lens=A", "lens=B"), 422)

@@ -1,7 +1,5 @@
 """Territórios e geometrias."""
 
-from __future__ import annotations
-
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Request, Response
@@ -33,21 +31,29 @@ def _geo(row: dict[str, object]) -> GeographyOut:
     return GeographyOut.model_validate({k: row.get(k) for k in GeographyOut.model_fields})
 
 
-@router.get("/geographies", response_model=list[GeographyOut], summary="Busca de territórios")
-def geographies(
-    d: Deps,
-    ctx: Ctx,
-    q: Annotated[str | None, Query(max_length=80)] = None,
-    level: Annotated[list[str] | None, Query(description="Níveis (repetível).")] = None,
-    within: Annotated[str | None, Query(pattern=GEOGRAPHY_KEY)] = None,
-    limit: Annotated[int, Query(ge=1, le=500)] = 50,
-) -> list[GeographyOut]:
-    """Busca por nome (ignora acentos e caixa), nível e recorte."""
-    levels = [lvl for lvl in level or [] if lvl]
-    return [
-        _geo(r)
-        for r in d.gold.search_geographies(ctx, text=q, levels=levels, within=within, limit=limit)
-    ]
+def search_router(page_max: int = 500) -> APIRouter:
+    """Busca com o teto de página do serviço no contrato e na validação."""
+    search = APIRouter(prefix="/api/v1", tags=["territórios"], responses=ERRORS)
+
+    @search.get("/geographies", response_model=list[GeographyOut], summary="Busca de territórios")
+    def geographies(
+        d: Deps,
+        ctx: Ctx,
+        q: Annotated[str | None, Query(max_length=80)] = None,
+        level: Annotated[list[str] | None, Query(description="Níveis (repetível).")] = None,
+        within: Annotated[str | None, Query(pattern=GEOGRAPHY_KEY)] = None,
+        limit: Annotated[int, Query(ge=1, le=page_max)] = min(50, page_max),
+    ) -> list[GeographyOut]:
+        """Busca por nome (ignora acentos e caixa), nível e recorte."""
+        levels = [lvl for lvl in level or [] if lvl]
+        return [
+            _geo(r)
+            for r in d.gold.search_geographies(
+                ctx, text=q, levels=levels, within=within, limit=limit
+            )
+        ]
+
+    return search
 
 
 @router.get("/geographies/{geography_key}", response_model=GeographyOut, summary="Território")

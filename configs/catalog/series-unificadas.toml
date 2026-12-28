@@ -1,0 +1,115 @@
+# Séries unificadas com fases declaradas (ADR-0052).
+#
+# Cada série junta tabelas SIDRA que publicam o mesmo conceito em fases diferentes (lista
+# de produtos, base, definição ou questionário). Regras:
+# - U2: cada período vem da fase mais recente que o publica; as fases não se sobrepõem.
+# - U3: categorias idênticas (código e descrição) se unem; equivalentes só com prova
+#   registrada em [[series.agrupamentos]] (correspondência oficial ou aprovação).
+# - U4 e U7: tabelas republicadas ou substituídas não entram; ficam em [[series.anteriores]],
+#   citadas no ⓘ com o link oficial.
+# - Os valores nunca mudam: cada observação guarda a tabela de origem e o nome original.
+#
+# Só entra série aprovada pelo mantenedor. A chave é o id da série (§15.3).
+
+config_version = "1.0.0"
+
+[[series]]
+id = "pia_produto"
+label = "Produção e vendas da indústria por produto (PIA-Produto)"
+pesquisa = "Pesquisa Industrial Anual - Produto"
+aprovada_em = 2026-12-07
+aprovacao = "Mantenedor em 07/12/2026: regra da ADR-0052 e PIA-Produto como primeiro caso; captura das 3 fases autorizada"
+evidencia = "docs/data_catalog/series-encadeadas-2026-12-07/; data/logs/pia-produto-20261207/"
+# Id da classificação unificada: padrão do portal ^[a-z][a-z0-9]{0,15}$ (sem sublinhado).
+classificacao_id = "piaprodlist"
+tema_portal = "industria"  # tema nativo (antes do prefixo sidra_) onde a série entra como subtema
+eixo_comparavel = "Classes CNAE 2.0 (código NNNN)"
+regra_categorias = "codigo_e_descricao"
+hierarquia = "codigo"  # 0000 → classe NNNN → produto NNNN.NNNN
+# Prova da união das classes pelo código (U3): a classe NNNN é a classe da CNAE 2.0, a
+# mesma classificação oficial nas três fases. As 18 descrições diferentes entre 2013 e
+# 2014 são só ortografia (hífen do Acordo Ortográfico: "não ferrosos"/"não-ferrosos").
+classes_por_codigo = "CNAE 2.0 em todas as fases: o código da classe identifica a classe; as descrições diferentes são só ortografia (revisão de 07/12, revisao-pia_produto.csv)."
+# Prova da união dos produtos com a mesma código e descrição diferente (U3): cadeia oficial
+# de correspondências da CONCLA (Prodlist 2016×2013, 2019×2016, 2022×2019), baixada pelo
+# mantenedor em 07/12. Equivalente = 1:1 em cada passo, só AD (alteração de descrição,
+# "não mais do que um aperfeiçoamento ou correção da grafia") ou AM (unidade de medida).
+correspondencia = "docs/data_catalog/correspondencias-concla-2026-12-07/equivalencia-pia_produto.csv"
+correspondencia_prova = "Correspondências oficiais CONCLA/IBGE PRODLIST-Indústria 2016×2013, 2019×2016 e 2022×2019; legenda dos tipos de alteração na publicação PRODLIST-Indústria 2016 (biblioteca IBGE, liv100355)."
+nao_somar = "Produtos com 1 ou 2 informantes e o menor produto de cada classe são omitidos (X); a soma dos produtos não reproduz a classe."
+
+[[series.fases]]
+tabela = "5806"
+periodos = ["2005", "2013"]
+regime = "Prodlist-Indústria 2013"
+classificacao = "718"
+total = "33562"
+
+[[series.fases]]
+tabela = "7752"
+periodos = ["2014", "2023"]
+regime = "Prodlist-Indústria 2016, 2019 e 2022"
+classificacao = "1264"
+total = "51583"
+quebra = "A lista de produtos passa da Prodlist-Indústria 2013 para a de 2016 (e depois 2019 e 2022): produtos novos, extintos e com descrição alterada."
+
+[[series.fases]]
+tabela = "10476"
+periodos = ["2024", "2024"]
+regime = "Prodlist-Indústria 2016, 2019 e 2022, série nova"
+classificacao = "1264"
+total = "51583"
+quebra = "O IBGE inicia uma série nova em 2024 (tabela 10476), com a variável Número de empresas."
+
+# Medidas: a mesma variável oficial em cada fase. Variáveis diferentes não se juntam:
+# "Valor das vendas" (até 2013) e "Receita líquida de vendas" (desde 2014) são medidas próprias.
+[[series.medidas]]
+id = "valor_producao"
+label = "Valor da produção"
+unidade = "Mil Reais"
+variaveis = { "5806" = "215", "7752" = "215", "10476" = "215" }
+
+[[series.medidas]]
+id = "numero_informacoes"
+label = "Número de informações"
+unidade = "Unidades"
+variaveis = { "5806" = "362", "7752" = "362", "10476" = "362" }
+
+[[series.medidas]]
+id = "valor_vendas"
+label = "Valor das vendas"
+unidade = "Mil Reais"
+variaveis = { "5806" = "1983" }
+
+[[series.medidas]]
+id = "receita_liquida_vendas"
+label = "Receita líquida de vendas"
+unidade = "Mil Reais"
+variaveis = { "7752" = "864", "10476" = "864" }
+
+[[series.medidas]]
+id = "numero_empresas"
+label = "Número de empresas"
+unidade = "Unidades"
+variaveis = { "10476" = "630" }
+
+# Tabelas que não entram como fase (U4/U7), citadas no ⓘ.
+[[series.anteriores]]
+tabelas = ["3323"]
+motivo = "Prodlist-Indústria 2007 (2005–2009): anos republicados na Prodlist 2013 (5806)."
+
+[[series.anteriores]]
+tabelas = ["3463"]
+motivo = "Prodlist-Indústria 2010 (2005–2012): anos republicados na Prodlist 2013 (5806)."
+
+[[series.anteriores]]
+tabelas = ["6705"]
+motivo = "Prodlist-Indústria 2016 (2014–2018): anos republicados na 7752."
+
+[[series.anteriores]]
+tabelas = ["5807", "5808", "5809", "5810", "3337", "3338", "3339", "3340", "3464", "3465", "3466", "3467"]
+motivo = "Recortes por faixa de CNAE das mesmas tabelas: as categorias são partes da tabela completa."
+
+# Agrupamentos de categorias equivalentes (U3). Vazio até a prova: as correspondências
+# oficiais da CONCLA (Prodlist 2016 × 2013, 2019 × 2016, 2022 × 2019) foram recusadas ao
+# acesso automatizado em 07/12 (403, desafio anti-robô) e aguardam download manual.

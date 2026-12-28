@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from odb_api.coverage_alerts import CoverageCell, coverage_alerts, historical_expected
+from odb_api.display_units import display_block
 from odb_api.gold import GoldGateway, NotFoundError
 from odb_api.release import ReleaseContext
 from odb_api.schemas import (
@@ -36,6 +37,7 @@ from odb_api.schemas import (
     DetailNodeOut,
     DetailOut,
     DimensionOut,
+    DisplayOut,
     FilterOut,
     GeographyRefOut,
     Grain,
@@ -47,6 +49,7 @@ from odb_api.schemas import (
     MapOut,
     MapValueOut,
     NavigationOut,
+    NominalEncodingOut,
     PivotFieldOut,
     PivotHeaderOut,
     PivotOut,
@@ -60,6 +63,7 @@ from odb_api.schemas import (
     SeasonalSeriesOut,
     SeriesItemOut,
     SeriesOut,
+    SeriesPhaseOut,
     SourceTableOut,
     SubthemeIndexOut,
     SubthemeOut,
@@ -71,6 +75,8 @@ from odb_api.schemas import (
     ThemeOut,
     TimeGrainOut,
 )
+from odb_api.source_identifiers import official_variable_id
+from odb_processing.categorical import read_encoding
 from odb_semantics import (
     IndicatorQuery,
     Panorama,
@@ -164,6 +170,7 @@ def filter_totals(
     dims: Sequence[str],
     selected: Selection,
     totals: Mapping[str, str],
+    summable: Mapping[str, bool] | None = None,
 ) -> list[Observation]:
     """Total de cada dimensão filtrada = soma das categorias escolhidas (DS 2.4).
 
@@ -175,6 +182,9 @@ def filter_totals(
         chosen = selected.get(dim)
         if not chosen:
             continue
+        can_sum = (summable or {}).get(dim, True)
+        if not can_sum and len(chosen) > 1:
+            continue
         groups: dict[tuple[str, str, Combo], list[Observation]] = {}
         for o in out:
             if o.combo[i] in chosen:
@@ -184,7 +194,12 @@ def filter_totals(
         for o in out:
             if o.combo[i] == totals[dim]:
                 parts = groups.get((o.geography_key, o.period, o.combo[:i] + o.combo[i + 1 :]), [])
-                value, status = _sum_parts(parts)
+                if can_sum:
+                    value, status = _sum_parts(parts)
+                elif len(parts) == 1:
+                    value, status = parts[0].value, parts[0].status
+                else:
+                    value, status = None, "absent"
                 o = replace(o, value=value, status=status)  # noqa: PLW2901
             recomputed.append(o)
         out = recomputed
@@ -251,6 +266,7 @@ class KpiService:
         labels: ShortLabels | None = None,
         table_links: Mapping[str, str] | None = None,
         descriptors: Path | None = None,
+        display_units: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         """Recebe o acesso à Gold, a configuração do portal e, opcionalmente, o panorama.
 
@@ -268,6 +284,8 @@ class KpiService:
         self._panorama = panorama
         self._page_max = page_max
         self._descriptors = descriptors
+        # Escala de exibição das unidades (ADR-0047, D8.2): só descreve a tela.
+        self._display_units = dict(display_units or {})
         # dataset → (sigla da instituição, sistema), das fontes configuradas.
         self._provenance = dict(provenance or {})
         # tabela de origem → link oficial (``reference_url`` das fontes configuradas).
@@ -360,7 +378,7 @@ class KpiService:
         stored = set().union(*(t["levels"] for t in coverage.values())) if coverage else set()
         out = []
         for dim in kpi.dimensions:
-            cats = self._gold.partition_categories(ctx, dim.classification, dim.partition)
+            cats = self._partition(ctx, dim, None)
             native = self._native_categories(ctx, kpi, dim) if dim.native_categories else []
             tables = sorted(
                 t for t, v in coverage.items() if dim.classification in v["classifications"]
@@ -377,6 +395,8 @@ class KpiService:
             out.append(
                 DimensionOut(
                     classification_id=dim.classification,
+                    sum_categories=dim.sum_categories,
+                    total_published=dim.total_published,
                     label=self._short.dimension(dim.classification) or dim.label,
                     full_label=dim.label,
                     partition_id=dim.partition,
@@ -419,6 +439,10 @@ class KpiService:
             )
         return out
 
+    def display(self, unit: str) -> dict[str, Any] | None:
+        """Bloco ``display`` da unidade (ADR-0047, D8.2), ou ``None`` sem entrada."""
+        return display_block(unit, self._display_units)
+
     def describe(self, ctx: ReleaseContext, kpi: KpiConfig, theme: str, sub: str) -> KpiOut:
         """KPI com os metadados do indicador no release."""
         meta = self._gold.indicators(ctx)[kpi.indicator]
@@ -426,7 +450,21 @@ class KpiService:
         levels = list(meta["available_levels"] or ())
         temporal = self._temporal(ctx, kpi)
         policy = next((p for p in self._portal.temporal_sums if p.kpi == kpi.id), None)
+        encoded = read_encoding(
+            meta.get("caveats") or (),
+            table_id=meta.get("source_table_id"),
+            variable_id=meta.get("source_variable_id"),
+        )
         return KpiOut(
+            value_encoding=(
+                NominalEncodingOut(
+                    labels=encoded[0],
+                    meanings=encoded[1]["meanings"] if encoded[1] is not None else {},
+                )
+                if encoded is not None
+                else None
+            ),
+            display=DisplayOut(**block) if (block := self.display(meta["unit"])) else None,
             kpi_id=kpi.id,
             label=kpi.label,
             theme_id=theme,
@@ -436,7 +474,11 @@ class KpiService:
             description=meta["description"],
             unit=meta["unit"],
             additivity=meta["additivity"],
-            category_shares=allows_category_shares(str(meta["unit"]), str(meta["additivity"])),
+            category_shares=(
+                encoded is None
+                and kpi.category_shares
+                and allows_category_shares(str(meta["unit"]), str(meta["additivity"]))
+            ),
             periods=list(meta["periods"] or ()),
             periods_by_level=self._gold.periods_by_level(ctx).get(kpi.indicator, {}),
             levels=levels,
@@ -465,7 +507,7 @@ class KpiService:
             source=KpiSourceOut(
                 dataset_id=meta["dataset_id"],
                 source_table_id=meta["source_table_id"],
-                source_variable_id=meta["source_variable_id"],
+                source_variable_id=official_variable_id(meta) or meta["source_variable_id"],
                 source_variable_name=meta.get("source_variable_name"),
                 reference_url=meta.get("reference_url"),
                 license_id=meta.get("license_id"),
@@ -473,6 +515,17 @@ class KpiService:
                 system=self._provenance.get(meta["dataset_id"], (None, None))[1],
                 tables=self._source_tables(ctx, kpi, meta),
             ),
+            phases=[
+                SeriesPhaseOut(
+                    table_id=f["tabela"],
+                    first_period=f["periodos"][0],
+                    last_period=f["periodos"][1],
+                    regime=f["regime"],
+                    change_note=f.get("quebra"),
+                )
+                for f in self._gold.series(ctx).get(kpi.indicator, {}).get("fases", [])
+            ]
+            or None,
         )
 
     def _source_tables(
@@ -815,12 +868,17 @@ class KpiService:
         present = self._gold.observed_category_keys(ctx, kpi.indicator, dim.classification)
         return [
             c
-            for key, c in self._gold.categories(ctx).items()
-            if key in present and c["classification_id"] == dim.classification and not c["is_total"]
+            for c in self._gold.classification_categories(ctx, dim.classification)
+            if c["category_key"] in present and not c["is_total"]
         ]
 
     def _selection(
-        self, ctx: ReleaseContext, kpi: KpiConfig, categories: Sequence[str]
+        self,
+        ctx: ReleaseContext,
+        kpi: KpiConfig,
+        categories: Sequence[str],
+        *,
+        display_dimensions: Sequence[str] = (),
     ) -> dict[str, frozenset[str]]:
         """Filtro de categorias validado: só categorias expostas; a escolha de todas
         as categorias de uma dimensão é o mesmo que nenhum filtro."""
@@ -833,7 +891,7 @@ class KpiService:
             dim = key.split(":", 1)[0]
             cfg = next((d for d in kpi.dimensions if d.classification == dim), None)
             if cfg is not None and dim not in every:
-                cats = self._gold.partition_categories(ctx, dim, cfg.partition)
+                cats = self._partition(ctx, cfg, None)
                 every[dim] = {c["category_key"] for c in cats}
                 allowed[dim] = every[dim] | (
                     {c["category_key"] for c in self._native_categories(ctx, kpi, cfg)}
@@ -846,7 +904,10 @@ class KpiService:
             chosen.setdefault(dim, set()).add(key)
         # O Total publicado não é refeito pela soma de grupos e idades sobrepostos.
         catalog = self._gold.categories(ctx)
-        for keys in chosen.values():
+        for dim, keys in chosen.items():
+            cfg = next(d for d in kpi.dimensions if d.classification == dim)
+            if dim in display_dimensions and not cfg.sum_categories:
+                continue
             for key in keys:
                 parent = catalog.get(key, {}).get("parent_category_key")
                 seen = {key}
@@ -867,6 +928,8 @@ class KpiService:
     ) -> list[Mapping[str, Any]]:
         """Categorias da partição exposta, só as escolhidas quando há filtro."""
         cats = self._gold.partition_categories(ctx, dim.classification, dim.partition)
+        if dim.category_ids:
+            cats = [c for c in cats if c["category_id"] in dim.category_ids]
         chosen = (selected or {}).get(dim.classification)
         if chosen and dim.native_categories:
             return [c for key, c in self._gold.categories(ctx).items() if key in chosen]
@@ -895,6 +958,24 @@ class KpiService:
                     )
         return out
 
+    def _with_required(
+        self, ctx: ReleaseContext, kpi: KpiConfig, dims: Sequence[str], sel: Selection
+    ) -> dict[str, frozenset[str]]:
+        """Dimensões sem Total publicado (ADR-0053, D-R2 caso 3): sem detalhar nem escolher,
+        vale a primeira categoria publicada. O Total virtual nunca é lido nem somado."""
+        out = dict(sel)
+        for cfg in kpi.dimensions:
+            if (
+                not cfg.total_published
+                and cfg.classification not in dims
+                and cfg.classification not in out
+            ):
+                cats = self._partition(ctx, cfg, None)
+                if not cats:
+                    raise SemanticError(f"{kpi.id}: {cfg.classification} sem categorias publicadas")
+                out[cfg.classification] = frozenset({str(cats[0]["category_key"])})
+        return out
+
     def _observation_plan(
         self,
         ctx: ReleaseContext,
@@ -909,12 +990,22 @@ class KpiService:
         share_bases: bool = False,
     ) -> tuple[QueryPlan, list[str], list[str]]:
         """Plano comum à leitura e à contagem real de observações (Plano D, D4)."""
-        sel = dict(selected or {})
+        sel = self._with_required(ctx, kpi, dims, dict(selected or {}))
         extra = [
             d.classification
             for d in kpi.dimensions
             if d.classification in sel and d.classification not in dims
         ]
+        for cfg in kpi.dimensions:
+            if (
+                cfg.classification in extra
+                and not cfg.sum_categories
+                and len(sel[cfg.classification]) > 1
+            ):
+                raise SemanticError(
+                    f"{kpi.id}: não permite somar categorias de {cfg.classification}; "
+                    "mantenha Detalhar por ou selecione uma categoria"
+                )
         query_dims = [*dims, *extra]
         partial = None
         if grain:
@@ -935,6 +1026,20 @@ class KpiService:
             partial_period=partial,
         )
         plan = plan_query(query, self._gold.indicator_meta(ctx))
+        if kpi.require_published_selection and sel:
+            # Só as categorias escolhidas: incluir Total aqui validaria falsamente
+            # combinações não publicadas (ex.: PF com abrangência Estadual).
+            selected_breakdown = {
+                cid: tuple(sorted(key.split(":", 1)[1] for key in keys))
+                for cid, keys in sel.items()
+            }
+            support = replace(
+                query, within=None, breakdown={**query.breakdown, **selected_breakdown}
+            )
+            if self._gold.count_plan(ctx, plan_query(support, self._gold.indicator_meta(ctx))) == 0:
+                raise SemanticError(
+                    f"{kpi.id}: combinação de categorias não publicada no nível e período pedidos"
+                )
         return plan, query_dims, extra
 
     def _observations(
@@ -955,8 +1060,9 @@ class KpiService:
     ) -> tuple[list[Observation], Provenance]:
         """Observações do KPI. Com filtro de categorias, as dimensões filtradas entram na
         consulta (mesmo fora de ``dims``), o Total delas vira a soma das escolhidas
-        (indicadores somáveis) e o resultado volta às combinações de ``dims``."""
-        sel = dict(selected or {})
+        (indicadores somáveis) e o resultado volta às combinações de ``dims``. Numa
+        dimensão sem Total publicado, a categoria escolhida ocupa o lugar do Total."""
+        sel = self._with_required(ctx, kpi, dims, dict(selected or {}))
         plan, query_dims, extra = self._observation_plan(
             ctx,
             kpi,
@@ -996,14 +1102,25 @@ class KpiService:
         if sel:
             totals = {d: self._gold.total_category(ctx, d)["category_key"] for d in query_dims}
             meta = self._gold.indicators(ctx)[kpi.indicator]
-            if allows_category_shares(str(meta["unit"]), str(meta["additivity"])):
-                out = filter_totals(out, query_dims, sel, totals)
+            if kpi.category_shares and allows_category_shares(
+                str(meta["unit"]), str(meta["additivity"])
+            ):
+                out = filter_totals(
+                    out,
+                    query_dims,
+                    sel,
+                    totals,
+                    {d.classification: d.sum_categories for d in kpi.dimensions},
+                )
             if extra:
                 n = len(dims)
+                unpublished = {d.classification for d in kpi.dimensions if not d.total_published}
+                # Sem Total publicado, a única categoria escolhida faz as vezes do Total.
+                keep = [next(iter(sel[d])) if d in unpublished else totals[d] for d in extra]
                 out = [
                     replace(o, combo=o.combo[:n])
                     for o in out
-                    if all(o.combo[n + k] == totals[d] for k, d in enumerate(extra))
+                    if all(o.combo[n + k] == keep[k] for k in range(len(extra)))
                 ]
         return out, prov
 
@@ -1161,7 +1278,13 @@ class KpiService:
                 extra += out
                 out[:] = saved
             out[1:1] = extra
-        return out
+        # O Total virtual de uma dimensão sem Total publicado não tem linha nem célula.
+        virtual = {
+            n
+            for n, d in enumerate(dims)
+            if any(c.classification == d and not c.total_published for c in kpi.dimensions)
+        }
+        return [c for c in out if not any(c[n] == totals[n] for n in virtual)]
 
     def _footer(
         self,
@@ -1402,7 +1525,7 @@ class KpiService:
         acumulado dos ``periods`` (ADR-0026)."""
         kpi = self.kpi(ctx, kpi_id)
         dims = self._dims(kpi, dimensions, geography.split(":", 1)[0])
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         grain = self._grain(ctx, kpi, grain)
         ref = self._ref(ctx, geography)
         window: list[str] = []
@@ -1464,7 +1587,7 @@ class KpiService:
             raise SemanticError(msg)
         kpi = self.kpi(ctx, kpi_id)
         dims = self._dims(kpi, dimensions, level)
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         grain = self._grain(ctx, kpi, grain)
         if within:
             self._ref(ctx, within)
@@ -1640,7 +1763,7 @@ class KpiService:
         (acumulado no ano), ADR-0026."""
         kpi = self.kpi(ctx, kpi_id)
         dims = self._dims(kpi, dimensions, geography.split(":", 1)[0])
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         grain = self._grain(ctx, kpi, grain)
         ref = self._ref(ctx, geography)
         obs, prov = self._observations(
@@ -1740,7 +1863,7 @@ class KpiService:
             raise SemanticError(str(exc)) from exc
         ref = self._ref(ctx, geography)
         dims = self._dims(kpi, dimensions, ref.level_id)
-        selected = self._selection(ctx, kpi, categories)
+        selected = self._selection(ctx, kpi, categories, display_dimensions=dims)
         periods = sorted(p for values in groups.values() for p in values)
         count = prod(len(ids) for ids in self._breakdown(ctx, kpi, dims, selected).values())
         if count * len(periods) > PIVOT_MAX_CELLS:
@@ -1901,7 +2024,7 @@ class KpiService:
         """
         kpi = self.kpi(ctx, kpi_id)
         dims = self._dims(kpi, dimensions, level)
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         grain = self._grain(ctx, kpi, grain)
         rule = self._rule(ctx, kpi) if accumulate else None
         window = (
@@ -2086,7 +2209,7 @@ class KpiService:
             kpi.exclusive_dimensions and len(requested) > 1 and not kpi.can_cross(requested, level)
         )
         dims = requested if invalid_cross else self._dims(kpi, requested, level)
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         grain = self._grain(ctx, kpi, grain)
         # Período conhecido na série, mas ausente neste nível, gera V3 na tabela.
         # Períodos inventados e os demais endpoints continuam sendo recusados.
@@ -2447,7 +2570,7 @@ class KpiService:
         kpi = self.kpi(ctx, kpi_id)
         ref = self._ref(ctx, geography)
         dims = self._dims(kpi, dimensions, ref.level_id)
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         meta = self._gold.indicators(ctx)[kpi.indicator]
         available = [str(g) for g in meta.get("time_grains") or ()]
         wanted: list[str | None] = [g for g in (grains or available) if g in available] or [None]
@@ -2540,7 +2663,7 @@ class KpiService:
         """Observações para exportação (formato longo)."""
         kpi = self.kpi(ctx, kpi_id)
         dims = self._dims(kpi, dimensions, level)
-        sel = self._selection(ctx, kpi, categories)
+        sel = self._selection(ctx, kpi, categories, display_dimensions=dims)
         grain = self._grain(ctx, kpi, grain)
         for p in periods:
             self._period(ctx, kpi, p, grain, level)

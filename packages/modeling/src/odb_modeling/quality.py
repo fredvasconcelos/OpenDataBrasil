@@ -30,7 +30,7 @@ from odb_modeling.model import (
 )
 from odb_processing.contracts import Contract
 from odb_processing.quality import CheckResult, CheckStatus, check_contract, check_required
-from odb_processing.values import QUANTITATIVE
+from odb_processing.values import QUANTITATIVE, plain
 from odb_semantics import LEVELS, SemanticCatalog
 
 _QUANT = [s.value for s in QUANTITATIVE]
@@ -486,14 +486,14 @@ def category_reconciliation(
                         {
                             "period": r["period"],
                             "context": r["context"],
-                            "residual": str(r["residual"]),
+                            "residual": plain(r["residual"]),
                         }
                         for r in national.iter_rows(named=True)
                     ]
                     details["note"] = part.note
                 if bad.height:
                     details["divergent"] = [
-                        {k: str(v) for k, v in r.items()}
+                        {k: plain(v) for k, v in r.items()}
                         for r in bad.head(200).iter_rows(named=True)
                     ]
                     results.append(

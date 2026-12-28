@@ -6,7 +6,7 @@ obtidos passaram a compor a API documental e os metadados das exportações. A
 mantém seus impedimentos. Ver [contrato implementado](../../development/exportacao-rastreavel.md).
 A integração preserva o estado de revisão parcial e não ativa dados ou publica a beta.
 
-Inventário da configuração vigente: **291 KPIs e 334 indicadores semânticos**, em 335 fichas (uma por KPI e por indicador de apoio sem KPI). Dois KPIs usam o mesmo indicador semântico. A disponibilidade abaixo vem do snapshot da API do release `f1b77232-3f14-4e63-b943-82fed4fa2886`, confrontado com a configuração atual; **não é conferência ao vivo**.
+Inventário da configuração vigente: **300 KPIs e 343 indicadores semânticos**, em 344 fichas (uma por KPI e por indicador de apoio sem KPI). Dois KPIs usam o mesmo indicador semântico. A disponibilidade abaixo vem do snapshot da API do release `f1b77232-3f14-4e63-b943-82fed4fa2886`, confrontado com a configuração atual; **não é conferência ao vivo**.
 
 **Estado: revisão parcial com inventário completo da configuração.** Todos têm lacunas metodológicas ou conceituais explícitas; nomes oficiais e links não são apresentados como definições completas.
 
@@ -19,6 +19,13 @@ Inventário da configuração vigente: **291 KPIs e 334 indicadores semânticos*
 - [Exemplo de códigos e normas](exemplo-codigos-normas.json) e [schema complementar](codigos-normas.schema.json): demonstração documental sem dados financeiros; não é novo exportador.
 
 A ausência do campo Descricao não foi preenchida com o nome ou com uma interpretação inventada. As sínteses são explicações do Open Data Brasil; as fontes oficiais estão identificadas. Categorias oficiais não comprovam interseção disponível. Licenças dos dados continuam as dos produtores.
+
+## Atualização da 10457 em 02/12/2026
+
+Treze fichas atualizadas, incluindo nove medidas novas com estado de candidata.
+As fichas anteriores conservam o histórico documental. Os detalhes CNAE passam
+a compor os contratos, sem ativação de dados ou aceite metodológico integral.
+O snapshot N2 e as 50 candidatas históricas abaixo continuam identificados como históricos.
 
 ## Disponíveis no snapshot (241)
 

@@ -1,5 +1,5 @@
 // Estado do painel na URL (compartilhável): ?kpi=&nivel=&grao=&periodo=2025T1,2025T2&acumular=1&dim=c86,c2&cat=c86:2776&territorio=&foco=
-import type { Kpi, KpiIndex, Navigation, PortalIndex } from "./types";
+import type { Dimension, Kpi, KpiIndex, Navigation, PortalIndex } from "./types";
 import { parsePeriod } from "./period";
 import { validFocus, zoomLadder } from "./zoom";
 
@@ -26,6 +26,8 @@ export interface DashboardState {
   focus: string | null;
   /** "Isolar período" (DS 2.3.14): a parte do ano acumulada entre os anos (barras). */
   isolate: boolean;
+  /** "Valores completos" da tabela (ADR-0047, D5): valores na unidade da fonte, sem escala. */
+  fullValues?: boolean;
 }
 
 const GEOGRAPHY_KEY = /^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$/;
@@ -46,10 +48,22 @@ export function allKpis<T>(nav: { themes: { subthemes: { kpis: T[] }[] }[] }): T
 }
 
 /** A escolha inicial segue a ordem publicada, inclusive com um id inválido na URL. */
-export function resolveKpiId(params: URLSearchParams, index: PortalIndex | Navigation): string | null {
+export function resolveKpiId(
+  params: URLSearchParams,
+  index: PortalIndex | Navigation,
+  known: readonly string[] = [],
+): string | null {
   const ids = index.themes.flatMap((t) => t.subthemes.flatMap((s) => s.kpis.map((k) => k.kpi_id)));
   const requested = params.get("kpi");
-  return requested && ids.includes(requested) ? requested : ids[0] ?? null;
+  // Fora do índice, valem os KPIs já resolvidos pela API: o aberto pelo link (inclusive os
+  // ids antigos das famílias, ADR-0046) e os universos do conceito (ADR-0054).
+  return requested && (ids.includes(requested) || known.includes(requested)) ? requested : ids[0] ?? null;
+}
+
+/** Ids fora do índice que o painel aceita: o KPI e os universos do conceito dele (ADR-0054). */
+export function knownKpiIds(kpi: Pick<Kpi, "kpi_id" | "universes"> | null | undefined): string[] {
+  if (!kpi) return [];
+  return [kpi.kpi_id, ...(kpi.universes?.options.map((o) => o.kpi_id) ?? [])];
 }
 
 /** Grãos de tempo do KPI: o primeiro é o publicado; os demais, somas dos meses (fluxos). */
@@ -114,20 +128,94 @@ export function selectablePeriods(kpi: Kpi, grain: string | null, level: string,
   return isolate ? yearsOf(periods) : periods;
 }
 
+/** Categorias anunciadas pela API, com pais antes dos filhos e sem duplicatas. */
+export function dimensionCategories(d: Dimension): Dimension["categories"] {
+  const items = [...d.categories, ...(d.explorable_categories ?? [])];
+  const byKey = new Map(items.map((c) => [c.category_key, c]));
+  const result: Dimension["categories"] = [];
+  const seen = new Set<string>();
+  const visit = (c: Dimension["categories"][number]) => {
+    if (seen.has(c.category_key)) return;
+    seen.add(c.category_key);
+    result.push(c);
+    for (const child of byKey.values()) {
+      if (child.parent_category_key === c.category_key) visit(child);
+    }
+  };
+  for (const c of byKey.values()) {
+    if (!c.parent_category_key || !byKey.has(c.parent_category_key)) visit(c);
+  }
+  for (const c of byKey.values()) visit(c);
+  return result;
+}
+
+/** Abrangência Sinesp com uma categoria conserva a ficha, sem repetir o Total no painel. */
+export function detailDimensions(kpi: Pick<Kpi, "dimensions"> | null): Dimension[] {
+  return (kpi?.dimensions ?? []).filter((d) =>
+    d.classification_id !== "abrangsinesp" || dimensionCategories(d).length !== 1,
+  );
+}
+
+/** Família de tabelas irmãs (ADR-0046, D6.2): alguma tabela publica juntas essas opções? */
+export function familyCrosses(kpi: Pick<Kpi, "family"> | null, dims: readonly string[]): boolean {
+  const members = kpi?.family?.members;
+  if (!members?.length) return true;
+  return members.some((m) => dims.every((d) => m.options.includes(d)));
+}
+
+/** Opções escolhidas que uma mesma tabela da família publica (a primeira manda). */
+export function familyDims(kpi: Pick<Kpi, "family"> | null, dims: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const d of dims) if (familyCrosses(kpi, [...out, d])) out.push(d);
+  return out;
+}
+
+/** Dimensões sem Total publicado (ADR-0053): o KPI é sempre detalhado por elas. */
+export function requiredDimensions(kpi: Kpi | null): string[] {
+  return kpi?.dimensions.filter((d) => d.total_published === false).map((d) => d.classification_id) ?? [];
+}
+
+/** O mapa mantém o Total oficial quando a seleção só pode ser exibida separadamente.
+ * Sem Total publicado, o mapa mostra uma categoria: a primeira escolhida. */
+export function mapCategories(kpi: Kpi | null, keys: readonly string[]): string[] {
+  const required = requiredDimensions(kpi);
+  return keys.filter((key) => {
+    const dim = kpi?.dimensions.find((d) => key.startsWith(d.classification_id + ":"));
+    const same = keys.filter((k) => dim && k.startsWith(dim.classification_id + ":"));
+    if (dim && required.includes(dim.classification_id)) return same[0] === key;
+    return dim?.sum_categories !== false || same.length <= 1;
+  });
+}
+
+/** Nome da categoria que o mapa mostra em cada dimensão sem Total publicado. */
+export function mapCategoryNames(kpi: Kpi | null, keys: readonly string[]): string[] {
+  const chosen = mapCategories(kpi, keys);
+  return (kpi?.dimensions ?? [])
+    .filter((d) => d.total_published === false)
+    .map((d) => {
+      const cats = dimensionCategories(d);
+      const key = chosen.find((k) => k.startsWith(d.classification_id + ":")) ?? cats[0]?.category_key;
+      return cats.find((c) => c.category_key === key)?.name ?? "";
+    })
+    .filter(Boolean);
+}
+
 /** Categorias válidas: só das dimensões ativas, e nenhuma dimensão com todas marcadas. */
 export function normalizeCategories(kpi: Kpi | null, dims: readonly string[], keys: readonly string[]): string[] {
   const out: string[] = [];
   for (const d of kpi?.dimensions ?? []) {
     if (!dims.includes(d.classification_id)) continue;
-    const all = d.categories.map((c) => c.category_key);
+    const all = dimensionCategories(d).map((c) => c.category_key);
     const chosen = all.filter((k) => keys.includes(k));
-    if (chosen.length && chosen.length < all.length) out.push(...chosen);
+    if (chosen.length && (chosen.length < all.length || d.explorable_categories?.length)) out.push(...chosen);
   }
   return out;
 }
 
 export function readState(params: URLSearchParams, nav: Navigation | PortalIndex, current?: Kpi | null): DashboardState {
-  const id = resolveKpiId(params, nav);
+  // Aliases e universos fora da L1 já foram resolvidos pela API. Usar essa ficha antes
+  // de montar consultas evita herdar o nível do primeiro KPI do índice (422, 10/12).
+  const id = resolveKpiId(params, nav, knownKpiIds(current));
   const entry = allKpis<Kpi | KpiIndex>(nav).find((k) => k.kpi_id === id);
   const kpi = current?.kpi_id === id ? current : entry && "levels" in entry ? entry : null;
   const state = readBase(params, nav, kpi, id);
@@ -139,7 +227,7 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
   const levels = kpi?.map_levels.length ? kpi.map_levels : (kpi?.levels ?? []);
   const level = params.get("nivel");
   const chosen = level && kpi?.levels.includes(level) ? level : defaultLevel(levels);
-  const exposed = new Set(kpi?.dimensions.map((d) => d.classification_id) ?? []);
+  const exposed = new Set(detailDimensions(kpi).map((d) => d.classification_id));
   const dims = (params.get("dim") ?? "").split(",").filter((d) => exposed.has(d));
   const asked_periods = (params.get("periodo") ?? "").split(",").filter(Boolean);
   const requested = params.get("grao");
@@ -168,8 +256,15 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
     dimensions: (() => {
       // Detalhe que a fonte não publica neste nível (ex.: situação na PNS, só Brasil) fica
       // pedido (DS 2.9): a tabela mostra o Total e o botão i avisa; volta ao trocar o nível.
-      const asked = nav.dimension_order.filter((d) => dims.includes(d));
-      return kpi?.exclusive_dimensions && !canCross(kpi, asked, chosen) ? asked.slice(0, 1) : asked;
+      // Sem Total publicado (ADR-0053), a dimensão fica sempre detalhada.
+      const required = requiredDimensions(kpi);
+      const wanted = [...dims, ...required];
+      const asked = [
+        ...nav.dimension_order.filter((d) => wanted.includes(d)),
+        ...required.filter((d) => !nav.dimension_order.includes(d)),
+      ];
+      if (kpi?.exclusive_dimensions && !canCross(kpi, asked, chosen)) return asked.slice(0, 1);
+      return familyDims(kpi, asked); // tabelas irmãs: só o que uma tabela publica junto
     })(),
     categories: [],
     // Território de um nível que o KPI não publica (ex.: o Brasil nas POF antigas) volta ao inicial.
@@ -178,6 +273,7 @@ function readBase(params: URLSearchParams, nav: Navigation | PortalIndex, kpi: K
         ? geography
         : defaultGeography(kpi),
     focus: focus && GEOGRAPHY_KEY.test(focus) && validFocus(zoomLadder(kpi?.map_levels ?? []), focus, chosen) ? focus : null,
+    ...(params.get("valores") === "completos" ? { fullValues: true } : {}),
   };
 }
 
@@ -203,6 +299,7 @@ export function writeState(state: DashboardState): string {
   if (state.geography !== DEFAULT_GEOGRAPHY) params.set("territorio", state.geography);
   if (state.focus) params.set("foco", state.focus);
   if (state.isolate) params.set("isolar", "1");
+  if (state.fullValues) params.set("valores", "completos");
   return params.toString();
 }
 

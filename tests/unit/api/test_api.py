@@ -13,6 +13,7 @@ import tomllib
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -25,13 +26,13 @@ from odb_api import kpis as kpi_module
 from odb_api.app import create_app
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps
-from odb_api.gold import GoldGateway
+from odb_api.gold import METADATA_INDEX_FILE, GoldGateway, read_metadata_index
 from odb_api.kpis import KpiService
 from odb_api.middleware import RateLimiter
 from odb_api.release import ReleaseContext, ReleaseResolver, ReleaseUnavailableError
 from odb_api.schemas import NavigationOut
 from odb_catalog.publication import Release, TableVersion
-from odb_query_engine import DuckDBConfig, DuckDBReadEngine
+from odb_query_engine import DuckDBConfig, DuckDBReadEngine, QueryResult
 from odb_semantics import PanoramaConfigError, SemanticError, load_panorama
 from odb_semantics.portal import (
     PortalConfigError,
@@ -249,6 +250,37 @@ def test_health_release_and_catalog(stack: dict[str, Any]) -> None:
     assert response.headers["x-odb-release"] == "rel-1"
 
 
+def test_indicators_and_tree_pages(stack: dict[str, Any]) -> None:
+    client = stack["client"]
+    full = client.get("/api/v1/indicators")
+    total = int(full.headers["x-total-count"])
+    assert total == len(full.json()) > 2
+    page = client.get("/api/v1/indicators?limit=2&offset=1")
+    assert page.headers["x-total-count"] == str(total)
+    assert [i["indicator_id"] for i in page.json()] == [i["indicator_id"] for i in full.json()[1:3]]
+    assert client.get(f"/api/v1/indicators?offset={total}").json() == []
+    found = client.get("/api/v1/indicators?q=quilombolas&limit=1")
+    assert len(found.json()) == 1
+    assert int(found.headers["x-total-count"]) >= 1
+
+    tree = client.get("/api/v1/indicators/tree")
+    nodes = tree.json()
+    assert int(tree.headers["x-total-count"]) == len(nodes)
+    first = client.get("/api/v1/indicators/tree?limit=3&offset=2")
+    assert first.json() == nodes[2:5]
+    assert first.headers["x-total-count"] == str(len(nodes))
+    beyond = client.get(f"/api/v1/indicators/tree?offset={len(nodes) + 5}")
+    assert beyond.json() == []
+    assert beyond.headers["x-total-count"] == str(len(nodes))
+    root = nodes[0]["node_key"]
+    children = client.get("/api/v1/indicators/tree", params={"parent": root})
+    expected = [n for n in nodes if n["parent_key"] == root]
+    assert children.json() == expected
+    assert children.headers["x-total-count"] == str(len(expected))
+    assert client.get("/api/v1/indicators/tree", params={"parent": "nao-existe"}).json() == []
+    assert client.get("/api/v1/indicators?limit=0").status_code == 422
+
+
 def test_navigation_lists_mvp_kpis(stack: dict[str, Any]) -> None:
     nav = _get(stack, "/api/v1/portal/navigation")
     assert nav["dimension_order"] == [
@@ -256,6 +288,10 @@ def test_navigation_lists_mvp_kpis(stack: dict[str, Any]) -> None:
         "c2",
         "sexosim",
         "sexosinesp",
+        "agentesinesp",
+        "armasinesp",
+        "idadesinesp",
+        "abrangsinesp",
         "c287",
         "c58",
         "c1",
@@ -673,6 +709,59 @@ def test_geographies_and_geometry(stack: dict[str, Any]) -> None:
     assert len(nordeste["features"]) == 9
 
 
+def test_paginacao_atravessa_teto_do_motor_sem_omitir_coordenadas(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Páginas pequenas percorrem uma consulta maior que o teto de uma leitura."""
+    client = stack["client"]
+    payload = {"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf"}
+    baseline = client.post("/api/v1/query", json={**payload, "limit": 1000})
+    assert baseline.status_code == 200
+    expected = baseline.json()["rows"]
+    assert len(expected) > 3
+    engine = stack["gold"]._engine
+    monkeypatch.setattr(engine, "_config", dataclasses.replace(engine._config, max_rows=3))
+    rows = []
+    for offset in range(0, len(expected) + 2, 2):
+        page = client.post("/api/v1/query", json={**payload, "limit": 2, "offset": offset})
+        assert page.status_code == 200, page.text
+        data = page.json()
+        rows.extend(data["rows"])
+        if not data["has_more"]:
+            break
+    assert rows == expected
+    too_large = client.post("/api/v1/query", json={**payload, "limit": 4})
+    assert too_large.status_code == 400
+    assert too_large.json()["error"]["code"] == "rejected"
+
+
+def test_consulta_preserva_decimal_alem_da_precisao_do_float(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O transporte conserva um decimal que não cabe no número IEEE 754 do JSON."""
+    gateway = stack["gold"]
+    original = gateway.run_plan
+    exact = "9007199254740993.125000"
+
+    def decimal_result(*args: Any, **kwargs: Any) -> QueryResult:
+        """Injeta apenas o valor de fronteira; consulta, release e semântica são reais."""
+        result: QueryResult = original(*args, **kwargs)
+        rows = list(result.rows)
+        first = list(rows[0])
+        first[list(result.columns).index("value")] = Decimal(exact)
+        rows[0] = tuple(first)
+        return dataclasses.replace(result, rows=rows)
+
+    monkeypatch.setattr(gateway, "run_plan", decimal_result)
+    response = stack["client"].post(
+        "/api/v1/query",
+        json={"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf", "limit": 1},
+    )
+    assert response.status_code == 200
+    # O mesmo número, sem os zeros que a escala acrescenta (ADR-0053, D-R1).
+    assert response.json()["rows"][0]["value_exact"] == "9007199254740993.125"
+
+
 def test_query_endpoint_applies_semantic_rules(stack: dict[str, Any]) -> None:
     client = stack["client"]
     ok = client.post(
@@ -712,7 +801,9 @@ def test_query_endpoint_applies_semantic_rules(stack: dict[str, Any]) -> None:
 
 def test_dicionarios_expoem_fichas_apoios_e_candidatas_sem_ativacao(stack: dict[str, Any]) -> None:
     index = _get(stack, "/api/v1/dictionaries")
-    assert len(index["entries"]) == 335
+    assert len(index["entries"]) == 344
+    industrial = _get(stack, "/api/v1/dictionaries/industria_uf_v835")
+    assert industrial["links"][0]["variavel"] == "835"
     assert len(index["expansions"]) == 50
     assert index["preparation"]["total"] == 50
     entry = _get(stack, "/api/v1/dictionaries/nascidos_vivos")
@@ -1353,3 +1444,147 @@ def test_pivot_follows_periods_and_has_footer(stack: dict[str, Any]) -> None:
         "/api/v1/kpis/populacao_residente/pivot?level=uf&rows=territorio,c2&cols=periodo&periods=2022",
     )
     assert by_sex["footer"] is None
+
+
+def test_ficha_nativa_pode_desabilitar_percentuais_sem_alterar_valores(
+    stack: dict[str, Any],
+) -> None:
+    """Sem contrato de base, a candidata mostra as células publicadas sem participações."""
+    portal = load_portal(PORTAL_DIR, "demografia")
+    payload = portal.model_dump(mode="json")
+    for theme in payload["themes"]:
+        for sub in theme["subthemes"]:
+            for kpi in sub["kpis"]:
+                if kpi["id"] == "populacao_residente":
+                    kpi["category_shares"] = False
+                    for dim in kpi["dimensions"]:
+                        if "share_basis" in dim:
+                            dim["share_basis"] = "none"
+    native = KpiService(stack["gold"], type(portal).model_validate(payload), page_max=100)
+    original = KpiService(stack["gold"], portal, page_max=100)
+    ctx = ReleaseContext(stack["state"]["release"])
+    cfg = native.kpi(ctx, "populacao_residente")
+    assert not native.describe(ctx, cfg, "t", "s").category_shares
+    args: dict[str, Any] = {"geography": "brasil:1", "period": "2022", "dimensions": ["c2"]}
+    actual = native.detail(ctx, cfg.id, **args)
+    before = original.detail(ctx, cfg.id, **args)
+    assert actual.root.value == before.root.value
+    assert [c.value for c in actual.root.children] == [c.value for c in before.root.children]
+    assert all(c.share_pct is None for c in actual.root.children)
+
+
+def test_revisao_nativa_recusa_derivacao_e_preserva_consulta_publicada(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restrição da revisão não afeta consultas publicadas nem o padrão do produto."""
+    client = stack["client"]
+    payload = {"indicators": ["censo_pessoas_quilombolas_sexo"], "level": "uf"}
+    published = client.post("/api/v1/query", json=payload)
+    assert client.post("/api/v1/query", json={**payload, "sum_to": "brasil"}).status_code == 200
+    deps = client.app.state.deps
+    settings = deps.settings.model_copy(update={"derived_queries_enabled": False})
+    monkeypatch.setattr(client.app.state, "deps", dataclasses.replace(deps, settings=settings))
+    assert client.post("/api/v1/query", json=payload).json() == published.json()
+    blocked = client.post("/api/v1/query", json={**payload, "sum_to": "brasil"})
+    assert blocked.status_code == 422
+    assert blocked.json()["error"]["code"] == "semantic_rule"
+
+
+def test_indice_de_metadados_da_fabrica_equivale_ao_calculado(
+    stack: dict[str, Any], tmp_path: Path
+) -> None:
+    """M2 do merge SIDRA: o índice gravado na Fábrica dá os mesmos metadados da API."""
+    gold: GoldGateway = stack["gold"]
+    ctx = ReleaseContext(stack["state"]["release"])
+    payload = gold.metadata_index(ctx)
+    folder = tmp_path / ctx.release_id
+    folder.mkdir()
+    (folder / METADATA_INDEX_FILE).write_bytes(gzip.compress(json.dumps(payload).encode()))
+    back = read_metadata_index(folder / METADATA_INDEX_FILE, ctx.release_id)
+    assert back["coverage"] == gold.coverage(ctx)
+    assert back["periods_by_level"] == gold.periods_by_level(ctx)
+    preloaded = GoldGateway(gold._engine, metadata_index_dir=tmp_path)
+    assert preloaded.periods_by_level(ctx) == gold.periods_by_level(ctx)
+    assert preloaded.coverage(ctx) == gold.coverage(ctx)
+    for ind, dims in back["observed_categories"].items():
+        for cid, keys in dims.items():
+            assert preloaded.observed_category_keys(ctx, ind, cid) == keys
+            assert gold.observed_category_keys(ctx, ind, cid) == keys
+    with pytest.raises(RuntimeError, match="outro release"):
+        read_metadata_index(folder / METADATA_INDEX_FILE, "outro")
+
+
+def test_ficha_nominal_publica_dicionario_e_recusa_percentuais_de_codigos(
+    stack: dict[str, Any],
+) -> None:
+    """A ficha expõe o contrato nominal sem alterar os valores da Gold."""
+    service = KpiService(stack["gold"], load_portal(PORTAL_DIR, "demografia"), page_max=100)
+    ctx = ReleaseContext(stack["state"]["release"])
+    kpi = service.kpi(ctx, "populacao_residente")
+    original = stack["gold"].indicators(ctx)
+
+    class Nominal:
+        """Gold de teste com o dicionário fixado nas ressalvas do indicador."""
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(stack["gold"], name)
+
+        def indicators(self, _ctx: Any) -> Any:
+            return {
+                **original,
+                kpi.indicator: {
+                    **original[kpi.indicator],
+                    "additivity": "non_additive",
+                    "caveats": ['Codificação nominal (ADR-0055): {"Não": 0, "Sim": 1}'],
+                },
+            }
+
+    service._gold = Nominal()  # type: ignore[assignment]
+    result = service.describe(ctx, kpi, "t", "s")
+    assert result.value_encoding is not None
+    assert result.value_encoding.model_dump() == {
+        "labels": {"Não": 0, "Sim": 1},
+        "meanings": {},
+        "ordered": False,
+        "aggregatable": False,
+    }
+    assert result.category_shares is False
+    assert original[kpi.indicator]["caveats"] != Nominal().indicators(ctx)[kpi.indicator]["caveats"]
+
+
+def test_ficha_por_medida_cita_codigo_oficial_preservando_identidade_interna(
+    stack: dict[str, Any],
+) -> None:
+    """D-R2: o código oficial difere da chave usada para separar as medidas."""
+    service = KpiService(stack["gold"], load_portal(PORTAL_DIR, "demografia"), page_max=100)
+    ctx = ReleaseContext(stack["state"]["release"])
+    kpi = service.kpi(ctx, "populacao_residente")
+    original = stack["gold"].indicators(ctx)
+
+    class Measure:
+        """Conserva as consultas reais e substitui apenas a identificação da origem."""
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(stack["gold"], name)
+
+        def indicators(self, _ctx: Any) -> Any:
+            return {
+                **original,
+                kpi.indicator: {
+                    **original[kpi.indicator],
+                    "indicator_id": "sidra_t1236_v2594_m121024",
+                    "dataset_id": "ibge-onda-t1236",
+                    "source_table_id": "1236",
+                    "source_variable_id": "2594_m121024",
+                    "source_variable_name": "Municípios com manejo de residuos sólidos",
+                    "concept": "sidra_t1236_v2594",
+                },
+            }
+
+    service._gold = Measure()  # type: ignore[assignment]
+    result = service.describe(ctx, kpi, "t", "s")
+    assert result.source.source_variable_id == "2594"
+    assert result.source.source_variable_name == "Municípios com manejo de residuos sólidos"
+    assert result.indicator_id == kpi.indicator
+    assert result.unit == original[kpi.indicator]["unit"]
+    assert Measure().indicators(ctx)[kpi.indicator]["source_variable_id"] == "2594_m121024"

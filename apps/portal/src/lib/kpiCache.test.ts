@@ -63,4 +63,28 @@ describe("índice leve e metadados do KPI", () => {
     expect(state.focus).toBe("uf:35");
     expect(state.level).toBe("municipio");
   });
+
+  it("usa a ficha resolvida de um alias só-Brasil fora do índice já na primeira leitura", () => {
+    const alias = {
+      ...kpis[0]!, kpi_id: "fam_fora_do_indice", levels: ["brasil"], map_levels: ["brasil"],
+      periods: ["2010"], periods_by_level: { brasil: ["2010"] },
+    };
+    for (const level of ["", "&nivel=uf", "&nivel=brasil"]) {
+      const state = readState(new URLSearchParams(`kpi=${alias.kpi_id}&periodo=2010${level}`), indexFixture, alias);
+      expect(state.kpi).toBe(alias.kpi_id);
+      expect(state.level).toBe("brasil");
+      expect(state.period).toBe("2010");
+    }
+  });
+
+  it("a ficha carregada de outro universo não herda o nível do primeiro KPI do índice", () => {
+    const universe = {
+      ...kpis[0]!, kpi_id: "indigenas_fora_do_indice", levels: ["brasil"], map_levels: ["brasil"],
+    };
+    const state = readState(new URLSearchParams(`kpi=${universe.kpi_id}&nivel=regiao`), indexFixture, universe);
+    expect(state.kpi).toBe(universe.kpi_id);
+    expect(state.level).toBe("brasil");
+    expect(readState(new URLSearchParams("kpi=inexistente"), indexFixture, universe).kpi).toBe(kpis[0]!.kpi_id);
+  });
+
 });

@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from deltalake import DeltaTable
+from polars.testing import assert_frame_equal
 
 from odb_common.storage import LakehouseLayout, Layer
 from odb_lakehouse.disk import DiskCapacityError
@@ -36,6 +37,94 @@ def uri(layout: LakehouseLayout) -> str:
 
 
 reader = DeltaReader()
+
+
+def test_lotes_sequenciais_preservam_conteudo_particao_protocolo_e_commit(
+    writer: DeltaWriter, uri: str
+) -> None:
+    frames = [make_frame([i], uf="SP" if i % 2 else "RJ") for i in range(1, 25)]
+    result = writer.write_batches(uri, iter(frames), run_id="lotes", partition_by=["uf"])
+    table = DeltaTable(uri)
+    assert result.version == 0
+    assert len(table.history()) == 1
+    assert table.history()[0]["odb.run_id"] == "lotes"
+    assert table.metadata().partition_columns == ["uf"]
+    assert table.protocol().min_reader_version == 1
+    assert table.protocol().min_writer_version == 2
+    assert_frame_equal(
+        pl.concat(frames).sort("obs_id"), reader.scan(uri, 0).sort("obs_id").collect()
+    )
+    with pytest.raises(TableWriteError, match="já existe"):
+        writer.write_batches(uri, iter(frames), run_id="repeticao")
+    assert table.version() == 0
+
+
+def test_lotes_recusam_schema_divergente_sem_commit(writer: DeltaWriter, uri: str) -> None:
+    frames = [make_frame([1]), make_frame([2]).drop("uf")]
+    with pytest.raises(Exception, match="Schema do lote"):
+        writer.write_batches(uri, iter(frames), run_id="incompleto")
+    assert not reader.has_version(uri, 0)
+
+
+def test_lotes_recusam_iterador_vazio(writer: DeltaWriter, uri: str) -> None:
+    with pytest.raises(TableWriteError, match="ao menos um quadro"):
+        writer.write_batches(uri, iter([]), run_id="vazio")
+    assert not reader.has_version(uri, 0)
+
+
+def test_lotes_recusam_camada_protegida(writer: DeltaWriter, layout: LakehouseLayout) -> None:
+    with pytest.raises(TableWriteError, match="não aceita"):
+        writer.write_batches(layout.table_uri(Layer.BRONZE, "demo"), [make_frame([1])], run_id="r")
+
+
+def test_streaming_union_commits_once_with_partitions_and_lineage(
+    writer: DeltaWriter, uri: str, tmp_path: Path
+) -> None:
+    frames = [make_frame([i], uf="SP" if i % 2 else "RJ") for i in range(1, 25)]
+    scans = []
+    for i, frame in enumerate(frames):
+        path = tmp_path / f"input-{i}.parquet"
+        frame.write_parquet(path)
+        scans.append(pl.scan_parquet(path))
+    result = writer.write_lazy(
+        uri, pl.concat(scans, parallel=False), run_id="stream", partition_by=["uf"]
+    )
+    assert result.version == 0
+    table = DeltaTable(uri)
+    assert len(table.history()) == 1
+    assert table.history()[0]["odb.run_id"] == "stream"
+    assert table.metadata().partition_columns == ["uf"]
+    assert table.protocol().min_reader_version == 1
+    assert table.protocol().min_writer_version == 2
+    assert_frame_equal(
+        pl.concat(frames).sort("obs_id"), reader.scan(uri, 0).sort("obs_id").collect()
+    )
+    with pytest.raises(TableWriteError, match="já existe"):
+        writer.write_lazy(uri, scans[0], run_id="retry")
+    assert reader.current_version(uri) == 0
+
+
+def test_streaming_enforces_layer_protocol_lock_and_disk(
+    writer: DeltaWriter,
+    layout: LakehouseLayout,
+    lock: InProcessLock,
+    uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frame = make_frame([1]).lazy()
+    with pytest.raises(TableWriteError, match="não aceita"):
+        writer.write_lazy(layout.table_uri(Layer.BRONZE, "x"), frame, run_id="r")
+    with pytest.raises(ProtocolViolationError):
+        writer.write_lazy(
+            uri, pl.DataFrame({"n": pl.Series([1], dtype=pl.UInt64)}).lazy(), run_id="r"
+        )
+    with lock.hold(uri), pytest.raises(LockUnavailableError):
+        writer.write_lazy(uri, frame, run_id="r")
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda _p: usage(100, 95, 5))
+    with pytest.raises(DiskCapacityError):
+        writer.write_lazy(uri, frame, run_id="r")
+    assert not reader.has_version(uri, 0)
 
 
 def test_write_create_append_and_lineage(writer: DeltaWriter, uri: str) -> None:

@@ -937,6 +937,9 @@ parent = "industria_uf"
 table = "10457"
 variable = "631"
 id = "industria_uf_v631"
+detail = "c12762"
+native_categories = true
+sum_categories = false
 label = "Pessoal ocupado nas unidades locais industriais"
 publish = true
 notes = ["Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs."]
@@ -946,6 +949,9 @@ parent = "industria_uf"
 table = "10457"
 variable = "673"
 id = "industria_uf_v673"
+detail = "c12762"
+native_categories = true
+sum_categories = false
 label = "Remunerações nas unidades locais industriais"
 publish = true
 notes = ["Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs."]
@@ -955,6 +961,9 @@ parent = "industria_uf"
 table = "10457"
 variable = "811"
 id = "industria_uf_v811"
+detail = "c12762"
+native_categories = true
+sum_categories = false
 label = "Valor da transformação industrial (UF)"
 publish = true
 notes = ["Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs."]
@@ -1242,3 +1251,111 @@ label = "IPP: número-índice"
 publish = true
 notes = ["IPP da indústria geral, referência nativa c543=33586. Índice com base dezembro de 2018=100 e variações oficiais com calendários próprios. Não se somam setores nem acumulados mensais e não se aplica correção monetária às novas variantes."]
 referencia = { "c543" = "33586" }
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "2086"
+id = "industria_uf_v2086"
+label = "Número de empresas com 5 ou mais pessoas ocupadas"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "834"
+id = "industria_uf_v834"
+label = "Encargos sociais e trabalhistas, indenizações e benefícios"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "835"
+id = "industria_uf_v835"
+label = "Total de receitas líquidas de vendas"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "836"
+id = "industria_uf_v836"
+label = "Receita líquida de vendas de atividades industriais"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "837"
+id = "industria_uf_v837"
+label = "Receita líquida de vendas de atividades não industriais"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "838"
+id = "industria_uf_v838"
+label = "Total de custos e despesas"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "839"
+id = "industria_uf_v839"
+label = "Total de custos das operações industriais"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "840"
+id = "industria_uf_v840"
+label = "Custos com consumo de matérias-primas, materiais auxiliares e componentes"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]
+
+[[measures]]
+parent = "industria_uf"
+table = "10457"
+variable = "810"
+id = "industria_uf_v810"
+label = "Valor bruto da produção industrial"
+detail = "c12762"
+native_categories = true
+sum_categories = false
+publish = true
+notes = ["PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes."]

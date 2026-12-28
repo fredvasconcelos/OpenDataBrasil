@@ -3,6 +3,166 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.29.0 — administração local, cadastro e termos (27/12/2026)
+
+ADR-0066, E4d. Sem token novo; reaproveita a página de conteúdo e as classes `.conta-*`.
+
+- **`/admin`** existe só com `ODB_PORTAL_ADMIN_ENABLED=true` (desligada, 404) e não é
+  indexada. Navegação em pílulas (`.admin-nav`, `aria-current`): Contas, Uso, Planos e
+  Auditoria. Nome de quem está logado e "Sair" à direita.
+- **Tabelas** (`.data-table.admin-table`): texto à esquerda, sem linha clicável; contagens de
+  uso à direita (`.admin-numbers`); descrições longas quebram (`.admin-wrap`).
+- **Ação que pede confirmação:** `.admin-confirm` (`<details>`) na própria linha, sem modal.
+  O resumo é um botão de contorno; aberto, vira "Cancelar". Mostra a consequência, o motivo
+  (obrigatório) e o botão primário. O nome acessível inclui o alvo ("Suspender a conta …").
+- **Resultado da ação:** aviso no topo com foco, `.table-alert.is-success` ou `.is-danger`.
+- **Estados:** carregando (`loading.tsx`), envio em andamento (`role="status"` e
+  `aria-busy`), vazio em texto e falha da API com "Tentar de novo".
+- **Chave emitida:** o mesmo cartão `.conta-secret` de `/conta`, com foco e uma única vez.
+- **`/termos`:** página de conteúdo com o Markdown do projeto em medida de leitura
+  (`.terms-text`, `--odbr-content-reading`); link no rodapé completo.
+- **`/conta`:** sem sessão, "Entrar" (primário) e "Criar conta" (contorno).
+- **Contas públicas:** "Exportar para BI" (`.contas-export`) divide a linha da paginação
+  (`.contas-ranking-foot`); gera com `aria-busy`, sem perder o foco, e mostra a falha abaixo.
+- **Acessibilidade:** axe-core 4.14 no Chromium, temas claro e escuro, 1280 e 390 px (o
+  painel das contas, só no claro), sem apontamento nos elementos novos. Falta a revisão
+  `design:accessibility-review`.
+
+## DS 2.28.0 — Minhas chaves (27/12/2026)
+
+Página nova `/conta` (ADR-0066, E4c), em que a pessoa logada cria e revoga as próprias
+chaves da API externa. Só existe com `ODB_IDENTITY_ENABLED=true`; desligada, todas as rotas
+`/conta` dão 404 e o cabeçalho não muda.
+
+- **Estrutura:** página de conteúdo (`.page.page-wide`) em seções: conta, plano e uso de
+  hoje, termos (quando houver versão vigente), criação e tabela de chaves.
+- **Chave criada:** aparece uma única vez, num cartão que recebe o foco, com botão de
+  copiar e aviso de que não será mostrada de novo.
+- **Revogação:** confirmação na própria linha da tabela, sem modal.
+- **Cabeçalho:** botão redondo com a chave (FA `key`, rótulo e dica "Minhas chaves") antes
+  das redes; na gaveta, em texto. O link é decidido no navegador, porque há páginas geradas
+  no build: `/conta/situacao` responde 204 com `X-ODB-Identidade: on|off`.
+- **Reaproveita** `.card`, `.btn-primary`, `.btn-outline`, `button.primary`, `.data-table`,
+  `.table-wrap`, `.table-alert`, `.status`, `.support-pix-key` e `.support-copy-status`.
+- **Classes novas**, só com tokens: `.conta-page`, `.conta-user`, `.conta-facts`,
+  `.conta-fields`, `.conta-field`, `.conta-check`, `.conta-actions`, `.conta-secret`,
+  `.conta-keys`, `.conta-confirm` e `.header-account`. Entre 992 e 1279 px, com o botão
+  presente, os espaços do cabeçalho encolhem para não antecipar a quebra do menu.
+- **Textos** no grupo `conta` de `messages/pt-BR.json`.
+- **Acessibilidade:** conferida com axe-core nos estados vazio, com chave nova e em
+  confirmação; falta a revisão manual completa (`design:accessibility-review`).
+
+## DS 2.27.1 — critério das cores, ordem e respiro dos temas (13/12/2026)
+
+- Documenta o critério das famílias de cor e a tabela por macrotema (seção 8, "Cores dos temas").
+- Nova família `cinza` (claro e escuro) só para tema desconhecido; antes era ardósia, a mesma de Segurança e Indústria.
+- `lib/themes.ts`: uma lista única `MACROTEMAS` gera as buscas por id e por rótulo (antes eram duas tabelas copiadas).
+- Contraste do ícone medido nas 9 famílias, claro e escuro; todas acima de 3:1.
+- Temas em ordem alfabética (pt-BR, sem distinguir acento nem maiúscula) nas etiquetas, na grade e na lista das Estatísticas (`catalogGroups`).
+- Famílias revistas para a ordem alfabética (6 trocas): Contas nacionais → ardósia, Domicílios → azul, Empresas → laranja, Preços → ocre, Registro civil → roxo, Serviços → ocre. Nenhum vizinho repete a família em 4, 3, 2 ou 1 coluna; teste em `lib/themes.test.ts`.
+- Respiro de 1,25rem entre as etiquetas de tema e o que vem abaixo (`.theme-chips + *`); antes a grade encostava na última linha de etiquetas.
+
+## DS 2.27.0 — pesquisa de origem nas Estatísticas (13/12/2026)
+
+Filtro novo na página Estatísticas, aprovado pelo mantenedor em 13/12 a partir de um protótipo
+com dados reais (ADR-0058). Em vez de uma página só para pesquisas, a pesquisa vira uma camada
+de filtro antes do tema.
+
+- **Carrossel "Pesquisa de origem"** entre a busca e as etiquetas de tema (`.survey-filter`):
+  cartão de superfície com título em sobrelinha, frase de ajuda e setas (40 px, raio 20) que
+  rolam a faixa em 80% da largura (sem animação com `prefers-reduced-motion`).
+- **Cartão de pesquisa** (`.survey-card`, 196 px, mín. 96 px de altura, raio `md`): nome 13/900,
+  linha curta 12/700 `text-muted` (sigla, "compilação", instituição) e, embaixo, indicadores e
+  temas em números tabulares. O primeiro cartão, "Todas as pesquisas", tira o filtro. Ordem: do
+  que publica mais indicadores para o que publica menos. Só aparecem pesquisas com indicador.
+- **Escolhido** (`aria-pressed="true"`): fundo `bg-selected`, borda `primary` de 2 px e barra
+  indicadora de 3 px embaixo em `indicator` (azul no claro, amarelo no escuro). Clicar de novo
+  tira o filtro. Hover só troca fundo e borda.
+- **Efeito do filtro:** etiquetas de tema e grade passam a mostrar só os temas da pesquisa; o
+  cartão de tema diz "377 de 435 indicadores"; a busca procura dentro do recorte. Uma faixa
+  `info-bg` (`.survey-status`, `role="status"`) resume "Censo Demográfico: 932 indicadores em
+  6 temas." com "Limpar filtro"; nas compilações (IDS, ODS) acrescenta a nota da fonte original.
+- **Dados:** a pesquisa de cada indicador vem da L1 (coluna `survey`, de
+  `configs/catalog/pesquisas.toml`). L1 sem a coluna (catálogo antigo): o carrossel não aparece.
+- **Celular (≤ 575 px):** cartões de 168 px, sem setas (a faixa rola com o dedo).
+- Claro e escuro usam só tokens; nada de cor fixa.
+
+## DS 2.26.0 — painel das contas, "siga o dinheiro" (13/12/2026)
+
+Nova disposição do Painel das contas (`/contas/painel`, lente A), aprovada pelo mantenedor
+em 13/12 a partir de um protótipo com dados reais, revisado por comentários. Muda só como a
+informação é apresentada: cabeçalho, barra lateral, rodapé, fonte, cores e cartões seguem o DS.
+
+- **Caminho numerado.** O dinheiro é lido da esquerda para a direita: **1 Onde chegou**
+  (mapa), **2 Em que área** (ranking das áreas) e **3 Quem recebeu** (favorecidos). O passo
+  é um círculo de 22 px (`.contas-step`, fundo `bg-selected`, número `text-active` 12/900)
+  antes do ícone do título. O recorte vai no título: "· Paraíba" e, quando há área,
+  "· Paraíba · Saúde" (a lista de áreas leva só o território).
+- **Quanto chegou por mês** fica sob as colunas 2 e 3: série mensal de todos os anos
+  publicados (jan/2024 a nov/2026), sem seletor de grão nem botões de ano. Os anos ficam
+  separados por uma linha pontilhada tênue (`SeriesChart yearDividers`, abaixo).
+- **Sem o bloco "Por tipo de transferência":** os cartões do alto já mostram os dois tipos.
+- **"Voltar ao Brasil"** (`.contas-home`, pílula com borda `border-control`) aparece no
+  cabeçalho, ao lado da situação do período, só quando há estado, município ou área.
+- **Em que área:** as 27 áreas, numeradas, numa lista que rola dentro do cartão. Cada item
+  tem o nome numa linha (posição, ícone da família, nome) e, na de baixo, a barra, o valor
+  abreviado e o %. A dica do item traz o valor completo.
+- **Quem recebeu:** colunas Nº · Favorecido · Valor · %. Sob o nome, numa linha menor
+  (`fs-caption`/700, `text-muted`), a sede e o tipo de recebedor, como vêm da API. O valor é
+  abreviado ("R$ 31,1 bi"), com o completo na dica; o % vem da API e tem uma barra de 36 px
+  relativa ao maior da página (só desenho). O rodapé tem "Total do recorte" e 100,0%. A
+  paginação fica embaixo; as notas da tabela foram para o botão i do título. Sai o seletor
+  "Calcular % por" e o subtotal da página.
+- **Grade (`.contas-flow`, só na lente A):**
+
+  | Largura | Arranjo |
+  |---|---|
+  | < 1.100 px | Uma coluna: título, cartões, mapa, áreas, recebedores, evolução, rodapé |
+  | 1.100–1.599 px | [mapa \| áreas] · [mapa \| recebedores] · [evolução] (a página rola; áreas com 15rem e tabela com 17rem de altura máxima) |
+  | ≥ 1.600 px | [mapa \| áreas \| recebedores] · [mapa \| evolução, sob áreas e recebedores]; colunas 1,55fr · 0,67fr · 1,1fr |
+  | ≥ 1.600 × 851 px | Tela cheia sem rolar a página: linhas 1,5fr / 1fr; o mapa preenche a coluna inteira e áreas e recebedores rolam por dentro |
+
+  A altura da página é a mesma do painel anterior: 1080 px de documento em 1920 × 1080 e
+  900 px em 1600 × 900 (medidos); em 1440 px, 1.306 px de grade contra 1.344 px antes.
+
+## DS 2.25.0 — base da renovação do portal (06/12/2026)
+
+Primeira fase da renovação pedida pelo mantenedor em 06/12, aplicada por fases, cada uma
+revisada no localhost antes da seguinte. A marca não muda: Nunito, as cores primitivas, os
+dois temas, a faixa tricolor e o princípio "a cor forte fica nos dados".
+
+- **Rótulos em caixa normal.** A sobrelinha deixa de ser em maiúsculas espaçadas: "Filtros",
+  "Apoie o projeto", "Fontes". Mesmo peso, sem `text-transform` nem `letter-spacing`.
+  Decisão do mantenedor, por legibilidade.
+- **Largura comum das páginas de conteúdo:** `--odbr-content-page` (1.360 px) mais a margem
+  `--odbr-page-pad` (20 a 48 px), centrada, em px como pede o DS 2.17. Vale para Estatísticas,
+  Sobre, Apoie, Roadmap, Linha do tempo, Colaboradores e a ficha do favorecido. Métricas
+  mantém `--odbr-content-wide` (1.600 px), com a mesma margem. A Início usa a medida
+  editorial de 1.140 px.
+- **Escala compacta só nos painéis.** A redução da fonte base (93,75% a partir de 1.280 px e
+  81,25% a partir de 1.600 px) vale só onde há `.dashboard`. As outras páginas ficam em
+  16 px em qualquer largura; antes, o texto corrido caía para cerca de 12,5 px nos monitores
+  grandes.
+- **Tokens de texto sobre o marinho:** `--odbr-on-navy` (#FFFFFF) e `--odbr-on-navy-muted`
+  (#C5D4EB), iguais nos dois temas, formalizam o que o rodapé já usava (ADR-0049).
+- **Leitura:** títulos com `text-wrap: balance` e parágrafos e itens com `text-wrap: pretty`
+  (sem palavra sozinha na última linha). A abertura das páginas fica limitada a
+  `--odbr-content-reading`, que passa de 72ch para 60ch: na Nunito, 72ch davam cerca de 92
+  caracteres reais por linha; 60ch dão cerca de 75.
+- **Selo "publicado" (`.status.ok`):** o texto passa a usar `--odbr-text`, com o verde no
+  fundo e na borda. O verde sobre o verde-claro dava 4,0:1, abaixo dos 4,5:1 da WCAG AA.
+- **Correções da crítica de UX de 06/12** (`docs/development/critique-impeccable-2026-12-06.md`):
+  - token `--odbr-switch-off` (#9AA6B8 no claro e #3A4A63 no escuro) para o trilho do
+    interruptor desligado. No escuro, `border-strong` é igual ao `primary`, e desligado e
+    ligado ficavam iguais;
+  - a etiqueta de tema selecionada mantém o fundo primário sob o ponteiro e no clique;
+  - as amostras da legenda do mapa têm contorno `text-muted`, com pelo menos 3:1;
+  - a licença aparece com nome humano e link oficial (`components/License.tsx`, nomes em
+    `messages` e links conferidos por teste contra `configs/sources/*.toml`).
+- **Verificação:** o detector do Impeccable (4.13.1, telemetria desligada) varreu as páginas
+  de conteúdo em 1440 e 390 px. O "D" amarelo do logotipo aparece como baixo contraste, mas
+  logotipo é exceção na WCAG e não muda.
+
 ## 1. Princípios
 
 1. **Dados em primeiro lugar.** A interface é neutra (azul-marinho, cinzas frios); a cor forte fica nos dados.
@@ -83,7 +243,7 @@ Nunito, pesos 600–900. Números tabulares em tabelas, tooltip e eixos (`font-v
 | `fs-small` | 13 / 600 | Apoio, aviso, paginação |
 | `fs-caption` | 12 / 700 | Eixos, rótulos de filtro |
 | `fs-micro` | 11 / 700 | Legenda, notas do tooltip |
-| sobrelinha | 12 / 800, +1,5 px, maiúsculas | "Temas e indicadores", "Detalhar por" |
+| sobrelinha | 14 / 800, caixa normal (DS 2.25) | "Temas e indicadores", "Detalhar por" |
 
 ## 5. Espaço, forma, elevação
 
@@ -150,8 +310,46 @@ Ativo leva barra indicadora. Foco por teclado (`:focus-visible`) aparece por cim
 - **Pular para o conteúdo:** aparece só com Tab.
 
 ### Páginas (v2.3)
-- **Temas:** cada tema tem um ícone (traço 2 px, viewBox 24, `lib/themes.ts`) e uma família de cor (`--odbr-theme-<família>-band | icon-bg | icon | border`, claro e dark). Famílias: azul, verde, ocre, petróleo, roxo, laranja, magenta, ardósia. A cor fica na faixa do cabeçalho do cartão, no quadro do ícone e na borda — nunca no texto nem nos dados (gráficos e mapa seguem a seção 9).
+- **Temas:** cada tema tem um ícone (traço 2 px, viewBox 24, `lib/themes.ts`) e uma família de cor (`--odbr-theme-<família>-band | icon-bg | icon | border`, claro e dark). Famílias: azul, verde, ocre, petróleo, roxo, laranja, magenta, ardósia, e cinza (só para tema desconhecido). A cor fica na faixa do cabeçalho do cartão, no quadro do ícone e na borda — nunca no texto nem nos dados (gráficos e mapa seguem a seção 9). Critério e tabela em "Cores dos temas", logo abaixo.
+- **Cores dos temas (v2.27.1):**
+  1. **A cor identifica o tema e nunca representa dado.** Ela aparece só na faixa, no quadro do ícone e na borda. Gráficos e mapa usam a escala da seção 9, para a cor de um tema nunca ser lida como faixa de valor.
+  2. **São 8 famílias para os 20 macrotemas.** Um tema novo escolhe uma família existente; não se cria cor por tema. A 9ª família, `cinza`, é reservada ao tema desconhecido (e ao "outro" das contas), para ele não se passar por Segurança ou Indústria.
+  3. **Os 4 tons têm papéis fixos:** `band` (faixa), `icon-bg` (quadro), `icon` e `border`. No claro, só o ícone é saturado; no escuro, faixa e quadro escuros, ícone claro. Azul, verde e ocre partem das cores do padrão gov.br (#1351B4, #168821, #FFCD07); as outras completam a paleta com intensidade parecida.
+  4. **Os assuntos herdam a família do macrotema** (ADR-0050, `assunto-macrotema.toml`); só o ícone é do assunto.
+  5. **Escolha da família, em ordem:** (a) semântica, quando há associação óbvia — verde só para natureza, petróleo para água e gestão local, ocre para dinheiro e gasto, magenta só para Saúde, ardósia para temas "duros"; (b) na grade das Estatísticas, em ordem alfabética, dois temas vizinhos — lado a lado ou um sobre o outro — não repetem a família, com 4, 3, 2 ou 1 coluna (teste em `lib/themes.test.ts`). Um macrotema novo ou outra ordem exige rever as famílias até o teste passar; (c) no máximo 3 temas por família.
+  6. **Fonte única no código:** a lista `MACROTEMAS` em `lib/themes.ts` (id, rótulo, família, ícone) gera as buscas por id e por rótulo.
+
+  | Família | Macrotemas | Por quê |
+  |---|---|---|
+  | azul | População e demografia, Domicílios e famílias, Tecnologia e comunicação | Azul institucional para pessoas e lares; Tecnologia como tema "de rede" |
+  | verde | Agropecuária, Meio ambiente | Só natureza e produção da terra |
+  | ocre | Consumo e orçamentos familiares, Preços, Serviços | Dinheiro, gasto e orçamento |
+  | petróleo | Saneamento básico, Gestão pública municipal | Água e gestão local |
+  | roxo | Registro civil, Educação, Comércio | Documentos e formação; Comércio por vizinhança (critério b) |
+  | laranja | Trabalho e rendimento, Construção, Empresas e organizações | Atividade econômica e obra |
+  | magenta | Saúde | Cor de alerta, só para Saúde |
+  | ardósia | Segurança e vitimização, Indústria, Contas nacionais e regionais | Temas "duros" e agregados macroeconômicos, tom neutro frio |
+  | cinza | Tema desconhecido | Neutro, sem sentido próprio |
+
+  Referência externa (pesquisa de 13/12/2026): o ONS (Reino Unido) também usa 8 grupos de cor por tema, com repetição entre temas e cor só para identificar o tema; a regra de vizinhos (b) é escolha nossa, sem precedente direto nos portais europeus consultados.
+
+  **Contraste medido (WCAG 2.1, razão; mínimo 3:1 para ícone, critério 1.4.11).** Todas as famílias passam. Ícone sobre o quadro / sobre a faixa:
+
+  | Família | Claro | Escuro |
+  |---|---|---|
+  | azul | 5,70 / 6,63 | 4,58 / 6,13 |
+  | verde | 3,69 / 4,21 | 3,45 / 4,99 |
+  | ocre | 4,72 / 5,32 | 6,96 / 9,44 |
+  | petróleo | 3,94 / 4,48 | 4,23 / 6,29 |
+  | roxo | 5,17 / 6,11 | 4,43 / 5,46 |
+  | laranja | 4,58 / 5,37 | 5,17 / 6,37 |
+  | magenta | 5,43 / 6,46 | 4,22 / 4,89 |
+  | ardósia | 5,89 / 6,77 | 4,90 / 6,15 |
+  | cinza | 5,46 / 6,37 | 6,05 / 8,26 |
+
+  Verde é a família mais justa (3,45 no escuro): ao mexer nos tons, medir de novo e não descer de 3:1.
 - **Etiquetas de tema:** pílula 36 px com ícone em círculo de 26 px na cor da família, nome e contagem; selecionada em `primary` com texto `on-primary`. Funcionam como filtro (`aria-pressed`).
+- **Pesquisa de origem (v2.27):** carrossel acima das etiquetas de tema (seção "DS 2.27.0" no topo). Cartão 196 px com nome, sigla/instituição e "N indicadores · N temas"; escolhido em `bg-selected` + borda `primary` + barra `indicator` embaixo. Filtra etiquetas, grade e busca; faixa `info-bg` com resumo e "Limpar filtro".
 - **Início:** título 40/900, lead 17/600, números em pílulas, busca grande (56 px, raio 28, borda 2 px `border-strong`) que procura no nome, tema, subtema e nº da tabela, ignorando acentos. Em "Todos" sem busca: grade de 3 colunas (2 em ≤ 1023 px, 1 em ≤ 639 px) com até 4 indicadores por tema e "Ver todos os N →". Com tema ou busca: um painel por tema com os subtemas em colunas (`columns: 3 260px`).
 - **Prévia do indicador:** diálogo modal 760 px, raio 20, véu `--odbr-overlay`; faixa na cor do tema com ícone, caminho (tema › subtema) e situação; nome 26/900, descrição, lista de metadados (Fonte e tabela com link oficial, Detalhar por, Outras classificações, Unidade, Períodos, Níveis com mapa, Licença, Versão dos dados), Limitações, "Abrir no painel". Foco inicial em "Fechar"; Esc e clique no véu fecham; o foco volta ao indicador.
 - **Sobre os dados:** cartão do release (id em mono, data de ativação, situação da licença em pílula de aviso) + 3 números; busca e etiquetas; um acordeão por tema (faixa na cor do tema) com cabeçalho de colunas e uma linha por indicador: nome + subtema, tabela, situação, Detalhar por, Outras classificações. A linha abre com descrição, limitações, "Abrir no painel", link da tabela na fonte e os metadados. Em ≤ 899 px a linha mostra só nome e tabela.
@@ -187,6 +385,7 @@ Ativo leva barra indicadora. Foco por teclado (`:focus-visible`) aparece por cim
 - **Eixo X de tempo (v2.3, `lib/period.ts`):** a posição é proporcional ao tempo. Códigos aceitos: `AAAA`, `AAAAMM`/`AAAA-MM` (mês), `AAAAT1`/`AAAA-Q1` (trimestre) e `AAAA01…04` como trimestre quando a série inteira usa só 01–04 em mais de um ano. Código não reconhecido → eixo ordinal com a mesma regra de rótulos.
 - **Rótulos do eixo X:** menor passo redondo que caiba na largura (ano: 1, 2, 5, 10, 20, 25, 50; semestre: 1, 2, 4, 10…; trimestre: 1, 2, 4, 8…; mês: 1, 2, 3, 6, 12, 24…), mais o primeiro e o último período, sempre visíveis e ancorados por dentro (`start` / `end`). Rótulo interno que encostaria numa ponta é descartado. Em séries mensais com passo ≥ 12, só o ano. Margem esquerda calculada pelo maior rótulo do eixo Y.
 - **Eixo agrupado de trimestres e semestres (v2.3.3, `groupedAxis`):** duas linhas. Em cima, a parte do ano (T1…T4, S1/S2, 12/700), uma por período, com marca de 4 px. Embaixo, o ano (12/800), centralizado no trecho que os períodos dele ocupam, e divisórias verticais `chart-grid` entre os anos, que cruzam as duas linhas. As partes só aparecem se todas couberem (fatia ≥ largura de "T4" + 8 px); senão, o eixo volta a uma linha, só com os anos e as divisórias, e a margem inferior volta a 28 px (com as partes, 46 px). Sem espaço para o ano com 4 dígitos em cada grupo, ele fica com 2 ("26"), a pedido do mantenedor, exceto em séries que atravessam a virada do século (lá "97" e "26" seriam ambíguos). Ainda sem espaço, os anos seguem um passo redondo (1, 2, 5, 10…); o ano que encostaria no anterior (ex.: o ano corrente com só dois trimestres) fica sem rótulo. Mês e ano continuam no eixo de uma linha. Captura: `reference/screens/serie-eixo-semestres.png`.
+- **Divisórias de ano (v2.26, `yearDividers`):** em séries mensais de mais de um ano, uma linha vertical pontilhada `2 4`, cor `chart-axis` a 55% de opacidade, no meio do caminho entre dezembro e janeiro. Só desenho; não substitui os rótulos do eixo. Usada na evolução do Painel das contas.
 - **Períodos não publicados:** salto maior que 1,5× o passo típico (mediana) liga os pontos com traço `2 4`, 70% de opacidade, e a legenda ganha "Períodos sem publicação".
 - **Tooltip da série:** HTML dentro de `.series-plot` (não `<title>` nativo). Mostra o período por extenso, uma linha por série (ponto de cor, rótulo, valor 16/900, até 8 séries + "+N séries · veja a tabela") e a unidade. Abre 12 px à direita do ponto mais alto do período; se não couber, vira para a esquerda; se não couber acima, abre abaixo; nunca sai do quadro (4 px). Guia vertical tracejada `3 3` e pontos do período ampliados (+1,5 px, preenchidos). O período ativo é o mais próximo do ponteiro no eixo de tempo.
 - **Teclado:** o gráfico recebe foco; ← → percorrem os períodos, Home/End vão às pontas, Esc fecha; região `aria-live` anuncia período e valores.

@@ -37,7 +37,7 @@ def _row(table: str, level: str, cat: str, value: float, status: str = "valid") 
 
 
 def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
-    return pl.DataFrame(rows, schema_overrides={"value": pl.Decimal(38, 6)})
+    return pl.DataFrame(rows, schema_overrides={"value": pl.Decimal(38, 13)})
 
 
 def _catalog(rule: TableRule, table: str = "6805") -> Any:

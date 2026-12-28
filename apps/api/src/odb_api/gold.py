@@ -17,7 +17,8 @@ import json
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any, TypeVar
 
 from odb_api import telemetry
@@ -88,12 +89,133 @@ _KEEP = re.compile(
 )
 
 
+METADATA_INDEX_SCHEMA = "odb-indice-metadados/1"
+METADATA_INDEX_FILE = "indice-metadados.json.gz"
+
+
+def metadata_index_payload(
+    release_id: str,
+    coverage: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    observed: Mapping[str, Mapping[str, set[str]]],
+    periods_by_level: Mapping[str, Mapping[str, list[str]]] | None = None,
+) -> dict[str, Any]:
+    """Índice em JSON estável: conjuntos viram listas ordenadas."""
+    return {
+        "periods_by_level": (
+            None
+            if periods_by_level is None
+            else {i: dict(sorted(lv.items())) for i, lv in sorted(periods_by_level.items())}
+        ),
+        "schema": METADATA_INDEX_SCHEMA,
+        "release_id": release_id,
+        "coverage": {
+            ind: {
+                table: {
+                    "levels": sorted(t["levels"]),
+                    "periods": sorted(t["periods"]),
+                    "classifications": {
+                        c: sorted(v) for c, v in sorted(t["classifications"].items())
+                    },
+                    "detail_periods": {
+                        c: {lv: sorted(p) for lv, p in sorted(levels.items())}
+                        for c, levels in sorted(t["detail_periods"].items())
+                    },
+                }
+                for table, t in sorted(tables.items())
+            }
+            for ind, tables in sorted(coverage.items())
+        },
+        "observed_categories": {
+            ind: {c: sorted(keys) for c, keys in sorted(dims.items())}
+            for ind, dims in sorted(observed.items())
+        },
+    }
+
+
+SERIES_FILE = "series-unificadas.json"
+SERIES_SCHEMA = "odb-series-release/1"
+
+
+def read_series_index(path: Path, release_id: str) -> dict[str, dict[str, Any]]:
+    """Séries unificadas do release (ADR-0052), por indicador.
+
+    Gerado na Fábrica (``empacotar_series_release.py``). Cada indicador traz a série, as
+    fases que publicam a sua variável e os nomes originais das categorias em cada fase.
+    Um arquivo de outro release ou formato é recusado (§17.4).
+    """
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema") != SERIES_SCHEMA or payload.get("release_id") != release_id:
+        msg = f"séries unificadas de outro release ou formato: {path}"
+        raise RuntimeError(msg)
+    out: dict[str, dict[str, Any]] = {}
+    for serie in payload["series"]:
+        for medida in serie["medidas"]:
+            out[f"{serie['id']}_{medida['id']}"] = {
+                "serie": serie["id"],
+                "label": serie["label"],
+                "classification_id": serie["classificacao_id"],
+                "fases": [f for f in serie["fases"] if f["tabela"] in medida["variaveis"]],
+                "originais": serie["originais"],
+                "regra": serie.get("regra", {}),
+            }
+    return out
+
+
+def read_metadata_index(path: Path, release_id: str) -> dict[str, Any]:
+    """Lê o índice da Fábrica e devolve os mesmos tipos que a API calcularia.
+
+    Um índice de outro release ou de outro formato é recusado: a consulta nunca
+    mistura releases (§17.4).
+    """
+    payload = json.loads(gzip.decompress(path.read_bytes()))
+    if payload.get("schema") != METADATA_INDEX_SCHEMA or payload.get("release_id") != release_id:
+        msg = f"índice de metadados de outro release ou formato: {path}"
+        raise RuntimeError(msg)
+    return {
+        "periods_by_level": payload.get("periods_by_level"),
+        "coverage": {
+            ind: {
+                table: {
+                    "levels": set(t["levels"]),
+                    "periods": set(t["periods"]),
+                    "classifications": {c: set(v) for c, v in t["classifications"].items()},
+                    "detail_periods": {
+                        c: {lv: set(p) for lv, p in levels.items()}
+                        for c, levels in t["detail_periods"].items()
+                    },
+                }
+                for table, t in tables.items()
+            }
+            for ind, tables in payload["coverage"].items()
+        },
+        "observed_categories": {
+            ind: {c: set(keys) for c, keys in dims.items()}
+            for ind, dims in payload["observed_categories"].items()
+        },
+    }
+
+
 class GoldGateway:
     """Consultas à Gold do release resolvido."""
 
-    def __init__(self, engine: ReadEngine, *, geometry_cache_size: int = 8) -> None:
-        """Recebe o motor de leitura (restrito à raiz Gold)."""
+    def __init__(
+        self,
+        engine: ReadEngine,
+        *,
+        geometry_cache_size: int = 8,
+        metadata_index_dir: Path | None = None,
+    ) -> None:
+        """Recebe o motor de leitura (restrito à raiz Gold).
+
+        ``metadata_index_dir`` aponta para os índices de metadados gerados na Fábrica
+        (``<dir>/<release_id>/indice-metadados.json.gz``). Sem o arquivo do release, os
+        índices são calculados na primeira consulta, como antes.
+        """
         self._engine = engine
+        self._metadata_index_dir = metadata_index_dir
+        self._preloaded: dict[str, dict[str, Any] | None] = {}
+        self._series: dict[str, dict[str, dict[str, Any]]] = {}
+        self._preload_lock = threading.Lock()
         self._meta = _Lru(16)
         self._geometry = _Lru(geometry_cache_size)
         self._geometry_build_lock = threading.Lock()
@@ -168,6 +290,36 @@ class GoldGateway:
         )
         return int(result.rows[0][0])
 
+    def _metadata_rows(
+        self,
+        ctx: ReleaseContext,
+        sql: str,
+        tables: Mapping[str, str],
+        *,
+        bound: int,
+        params: Mapping[str, Any] | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Páginas internas estáveis, sem ampliar os limites de consultas públicas."""
+        offset = 0
+        page_size = 100_000
+        while True:
+            result = self.execute(
+                ctx,
+                sql + " LIMIT $odb_meta_limit OFFSET $odb_meta_offset",
+                tables,
+                {**(params or {}), "odb_meta_limit": page_size, "odb_meta_offset": offset},
+                max_rows=page_size,
+            )
+            count = len(result.rows)
+            offset += count
+            if offset > bound:
+                raise RuntimeError("Índice de metadados excedeu o limite calculado do release")
+            yield from rows(result)
+            if not result.truncated and count < page_size:
+                return
+            if not count:
+                raise RuntimeError("Página de metadados vazia com truncamento")
+
     def indicators(self, ctx: ReleaseContext) -> dict[str, dict[str, Any]]:
         """``dim_indicator`` do release, por identificador."""
 
@@ -209,29 +361,39 @@ class GoldGateway:
                 out.setdefault(row["indicator_id"], {})[row["level_id"]] = row["periods"]
             return out
 
+        pre = self._precomputed(ctx)
+        if pre is not None and pre.get("periods_by_level") is not None:
+            return pre["periods_by_level"]  # type: ignore[no-any-return]
         return self._meta.get((ctx.release_id, "periods_by_level"), build)
 
     def categories(self, ctx: ReleaseContext) -> dict[str, dict[str, Any]]:
         """``dim_category`` do release, por chave de categoria."""
 
         def build() -> dict[str, dict[str, Any]]:
-            result = self.execute(
+            count = self.execute(
+                ctx, "SELECT COUNT(*) AS n FROM {{cat}}", {"cat": DIM_CATEGORY}, max_rows=1
+            )
+            limit = max(1, int(count.rows[0][0]))
+            metadata = self._metadata_rows(
                 ctx,
-                "SELECT * FROM {{cat}} ORDER BY classification_id, sort_order",
+                "SELECT * FROM {{cat}} ORDER BY classification_id, sort_order, category_key",
                 {"cat": DIM_CATEGORY},
-                max_rows=100_000,
+                bound=limit,
             )
             # Rótulo limpo para leitura (DS 2.3.6): sem a numeração da fonte ("2.1.2
             # Habitação" → "Habitação"); a hierarquia aparece pelo recuo. O nome oficial
             # fica em ``official_name``.
-            return {
+            out = {
                 r["category_key"]: {
                     **r,
                     "official_name": r["name"],
                     "name": clean_label(str(r["name"])),
                 }
-                for r in rows(result)
+                for r in metadata
             }
+            if len(out) != int(count.rows[0][0]):
+                raise RuntimeError("Catálogo de categorias diverge da contagem do release")
+            return out
 
         return self._meta.get((ctx.release_id, "categories"), build)
 
@@ -242,49 +404,84 @@ class GoldGateway:
         publicados e ``classifications``: classificação com categorias além do Total →
         níveis em que aparecem. Mostra as tabelas-irmãs de um KPI (cada detalhe vem de
         uma tabela SIDRA) e os níveis em que um detalhe existe de fato (DS 2.9).
-        Uma consulta por release, guardada no cache de metadados.
+        Índice por release, guardado no cache de metadados.
         """
 
         def build() -> dict[str, dict[str, dict[str, Any]]]:
-            result = self.execute(
+            cohorts = self.execute(
                 ctx,
-                "WITH k AS (SELECT DISTINCT indicator_id, source_table_id, level_id, period, "
-                "breakdown_key FROM {{obs}}), "
-                "p AS (SELECT indicator_id, source_table_id, level_id, period, "
-                "unnest(string_split(breakdown_key, '|')) AS part FROM k) "
-                "SELECT p.indicator_id, p.source_table_id, c.classification_id, p.level_id, "
-                "list(DISTINCT p.level_id ORDER BY p.level_id) AS levels, "
-                "list(DISTINCT p.period ORDER BY p.period) AS periods "
-                "FROM p LEFT JOIN {{cat}} AS c ON c.category_key = p.part AND NOT c.is_total "
-                "GROUP BY ALL",
-                {"obs": "indicator_observation", "cat": DIM_CATEGORY},
-                max_rows=200_000,
+                "SELECT COUNT(*) AS n FROM (SELECT DISTINCT indicator_id, source_table_id, "
+                "level_id FROM {{obs}})",
+                {"obs": "indicator_observation"},
+                max_rows=1,
             )
-            if result.truncated:
-                msg = "Índice de tabelas de origem excedeu o limite de metadados do release"
-                raise RuntimeError(msg)
+            max_axes = max(
+                (len(i["classification_ids"]) for i in self.indicators(ctx).values()),
+                default=0,
+            )
+            # Cada indicador/fonte/nível gera no máximo um grupo por eixo e um
+            # grupo sem classificação (Total/none). Períodos ficam nas listas.
+            limit = max(1, int(cohorts.rows[0][0]) * (max_axes + 1))
             out: dict[str, dict[str, dict[str, Any]]] = {}
-            for row in rows(result):
-                table = out.setdefault(row["indicator_id"], {}).setdefault(
-                    str(row["source_table_id"]),
-                    {
-                        "levels": set(),
-                        "periods": set(),
-                        "classifications": {},
-                        "detail_periods": {},
+            seen: set[tuple[str, str, str | None, str]] = set()
+            for batch in self._dataset_batches(ctx):
+                metadata = self._metadata_rows(
+                    ctx,
+                    "WITH k AS (SELECT DISTINCT indicator_id, source_table_id, level_id, period, "
+                    "breakdown_key FROM {{obs}} WHERE "
+                    "dataset_id = ANY(CAST($metadata_datasets AS VARCHAR[])) "
+                    "OR (dataset_id IS NULL AND $metadata_null)), "
+                    "p AS (SELECT indicator_id, source_table_id, level_id, period, "
+                    "unnest(string_split(breakdown_key, '|')) AS part FROM k) "
+                    "SELECT p.indicator_id, p.source_table_id, c.classification_id, p.level_id, "
+                    "list(DISTINCT p.level_id ORDER BY p.level_id) AS levels, "
+                    "list(DISTINCT p.period ORDER BY p.period) AS periods "
+                    "FROM p LEFT JOIN {{cat}} AS c ON c.category_key = p.part AND NOT c.is_total "
+                    "GROUP BY ALL ORDER BY p.indicator_id, p.source_table_id, c.classification_id, "
+                    "p.level_id",
+                    {"obs": "indicator_observation", "cat": DIM_CATEGORY},
+                    bound=limit,
+                    params={
+                        "metadata_datasets": [d for d in batch if d is not None],
+                        "metadata_null": None in batch,
                     },
                 )
-                table["levels"].update(row["levels"])
-                table["periods"].update(row["periods"])
-                if row["classification_id"] is not None:
-                    table["classifications"].setdefault(row["classification_id"], set()).update(
-                        row["levels"]
+                for row in metadata:
+                    seen.add(
+                        (
+                            row["indicator_id"],
+                            str(row["source_table_id"]),
+                            row["classification_id"],
+                            row["level_id"],
+                        )
                     )
-                    table["detail_periods"].setdefault(row["classification_id"], {}).setdefault(
-                        row["level_id"], set()
-                    ).update(row["periods"])
+                    if len(seen) > limit:
+                        raise RuntimeError(
+                            "Índice de metadados excedeu o limite calculado do release"
+                        )
+                    table = out.setdefault(row["indicator_id"], {}).setdefault(
+                        str(row["source_table_id"]),
+                        {
+                            "levels": set(),
+                            "periods": set(),
+                            "classifications": {},
+                            "detail_periods": {},
+                        },
+                    )
+                    table["levels"].update(row["levels"])
+                    table["periods"].update(row["periods"])
+                    if row["classification_id"] is not None:
+                        table["classifications"].setdefault(row["classification_id"], set()).update(
+                            row["levels"]
+                        )
+                        table["detail_periods"].setdefault(row["classification_id"], {}).setdefault(
+                            row["level_id"], set()
+                        ).update(row["periods"])
             return out
 
+        pre = self._precomputed(ctx)
+        if pre is not None:
+            return pre["coverage"]  # type: ignore[no-any-return]
         return self._meta.get((ctx.release_id, "coverage"), build)
 
     def reference_counts(
@@ -328,50 +525,195 @@ class GoldGateway:
         """Categorias de uma partição, na ordem oficial."""
         return [
             c
-            for c in self.categories(ctx).values()
-            if c["classification_id"] == classification_id and c["partition_id"] == partition_id
+            for c in self.classification_categories(ctx, classification_id)
+            if c["partition_id"] == partition_id
         ]
+
+    def classification_categories(
+        self, ctx: ReleaseContext, classification_id: str
+    ) -> list[dict[str, Any]]:
+        """Índice por classificação, preservando a ordem e os registros da Gold."""
+
+        def build() -> dict[str, list[dict[str, Any]]]:
+            index: dict[str, list[dict[str, Any]]] = {}
+            for category in self.categories(ctx).values():
+                index.setdefault(category["classification_id"], []).append(category)
+            return index
+
+        index = self._meta.get((ctx.release_id, "categories_by_classification"), build)
+        return index.get(classification_id, [])
+
+    def _dataset_batches(self, ctx: ReleaseContext) -> list[list[str | None]]:
+        """Limita linhas de origem por consulta; um dataset grande fica sozinho."""
+
+        def build() -> list[list[str | None]]:
+            index_limit = 100_000
+            dataset_limit = 16
+            row_limit = 500_000
+            datasets = self.execute(
+                ctx,
+                "SELECT dataset_id, COUNT(*) AS row_count FROM {{obs}} "
+                "GROUP BY dataset_id ORDER BY dataset_id NULLS FIRST",
+                {"obs": "indicator_observation"},
+                max_rows=index_limit,
+            )
+            if datasets.truncated:
+                raise RuntimeError("índice de datasets excedeu o limite de metadados")
+            batches: list[list[str | None]] = []
+            batch: list[str | None] = []
+            batch_rows = 0
+            for row in rows(datasets):
+                count = int(row["row_count"])
+                if batch and (len(batch) == dataset_limit or batch_rows + count > row_limit):
+                    batches.append(batch)
+                    batch, batch_rows = [], 0
+                batch.append(None if row["dataset_id"] is None else str(row["dataset_id"]))
+                batch_rows += count
+            if batch:
+                batches.append(batch)
+            return batches
+
+        return self._meta.get((ctx.release_id, "dataset_batches"), build)
 
     def observed_category_keys(
         self, ctx: ReleaseContext, indicator_id: str, classification_id: str
     ) -> set[str]:
         """Categorias presentes no indicador; não certifica completude por recorte."""
 
-        def build() -> set[str]:
-            result = self.execute(
-                ctx,
-                "SELECT DISTINCT part AS category_key FROM "
-                "(SELECT unnest(string_split(breakdown_key, '|')) AS part "
-                "FROM {{obs}} WHERE indicator_id = $indicator) "
-                "WHERE split_part(part, ':', 1) = $classification",
-                {"obs": "indicator_observation"},
-                {"indicator": indicator_id, "classification": classification_id},
-                max_rows=10_000,
-            )
-            if result.truncated:
-                raise RuntimeError("categorias observadas excederam o limite de metadados")
-            return {str(row["category_key"]) for row in rows(result)}
+        def build() -> dict[str, dict[str, set[str]]]:
+            # O DISTINCT global de coordenadas excede 1 GiB antes de produzir o índice.
+            # dataset_id particiona a observação; unir conjuntos preserva inclusive
+            # indicadores de séries que apareçam em mais de um dataset.
+            indicator_limit = 100_000
+            category_limit = 10_000
+            index: dict[str, dict[str, set[str]]] = {}
+            for batch in self._dataset_batches(ctx):
+                result = self.execute(
+                    ctx,
+                    "WITH k AS (SELECT DISTINCT indicator_id, breakdown_key FROM {{obs}} "
+                    "WHERE dataset_id = ANY(CAST($observed_datasets AS VARCHAR[])) "
+                    "OR (dataset_id IS NULL AND $observed_null)), "
+                    "p AS (SELECT indicator_id, unnest(string_split(breakdown_key, '|')) AS part "
+                    "FROM k) SELECT indicator_id, list(DISTINCT part) AS category_keys "
+                    "FROM p WHERE part <> 'none' GROUP BY indicator_id",
+                    {"obs": "indicator_observation"},
+                    {
+                        "observed_datasets": [d for d in batch if d is not None],
+                        "observed_null": None in batch,
+                    },
+                    max_rows=indicator_limit,
+                )
+                if result.truncated:
+                    raise RuntimeError(
+                        "índice de categorias observadas excedeu o limite de metadados"
+                    )
+                for row in rows(result):
+                    dimensions = index.setdefault(row["indicator_id"], {})
+                    for key in row["category_keys"]:
+                        dimensions.setdefault(key.split(":", 1)[0], set()).add(key)
+                    if len(index) > indicator_limit:
+                        raise RuntimeError(
+                            "índice de categorias observadas excedeu o limite de metadados"
+                        )
+                    if any(len(keys) > category_limit for keys in dimensions.values()):
+                        raise RuntimeError("categorias observadas excederam o limite de metadados")
+            return index
 
-        return self._meta.get((ctx.release_id, f"native:{indicator_id}:{classification_id}"), build)
+        pre = self._precomputed(ctx)
+        index = (
+            pre["observed_categories"]
+            if pre is not None
+            else self._meta.get((ctx.release_id, "observed_categories"), build)
+        )
+        return index.get(indicator_id, {}).get(classification_id, set())
+
+    # ------------------------------------------- índice de metadados da Fábrica
+
+    def metadata_index(self, ctx: ReleaseContext) -> dict[str, Any]:
+        """Índice pesado do release (cobertura e categorias observadas), serializável.
+
+        Gerado na Fábrica pelo empacotamento (``gerar_indice_metadados.py``) com as
+        mesmas funções que a API usaria na primeira consulta.
+        """
+        self.observed_category_keys(ctx, "", "")
+        observed: dict[str, dict[str, set[str]]] = self._meta.get(
+            (ctx.release_id, "observed_categories"), dict
+        )
+        return metadata_index_payload(
+            ctx.release_id, self.coverage(ctx), observed, self.periods_by_level(ctx)
+        )
+
+    def _precomputed(self, ctx: ReleaseContext) -> dict[str, Any] | None:
+        if self._metadata_index_dir is None:
+            return None
+        rid = ctx.release_id
+        with self._preload_lock:
+            if rid not in self._preloaded:
+                path = self._metadata_index_dir / rid / METADATA_INDEX_FILE
+                self._preloaded[rid] = read_metadata_index(path, rid) if path.is_file() else None
+            return self._preloaded[rid]
+
+    def series(self, ctx: ReleaseContext) -> dict[str, dict[str, Any]]:
+        """Séries unificadas do release, por indicador (vazio sem o arquivo da Fábrica)."""
+        if self._metadata_index_dir is None:
+            return {}
+        rid = ctx.release_id
+        with self._preload_lock:
+            if rid not in self._series:
+                path = self._metadata_index_dir / rid / SERIES_FILE
+                self._series[rid] = read_series_index(path, rid) if path.is_file() else {}
+            return self._series[rid]
 
     def total_category(self, ctx: ReleaseContext, classification_id: str) -> dict[str, Any]:
         """Categoria Total de uma classificação."""
-        for c in self.categories(ctx).values():
-            if c["classification_id"] == classification_id and c["is_total"]:
+        for c in self.classification_categories(ctx, classification_id):
+            if c["is_total"]:
                 return c
         msg = f"classificação sem Total no release: {classification_id}"
         raise NotFoundError(msg)
 
-    def tree(self, ctx: ReleaseContext) -> list[dict[str, Any]]:
-        """Árvore temática da Gold (``dim_indicator_node``)."""
+    def tree(
+        self,
+        ctx: ReleaseContext,
+        *,
+        parent: str | None = None,
+        limit: int = 50_000,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Página da árvore temática da Gold (``dim_indicator_node``) e o total de nós.
+
+        Com ``parent``, só os filhos diretos desse nó. O total conta todos os nós do
+        filtro, não só os da página: sem ele, um corte parecia a árvore inteira.
+        """
+        where = "WHERE parent_key = $parent " if parent is not None else ""
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        if parent is not None:
+            params["parent"] = parent
         result = self.execute(
             ctx,
             "SELECT node_key, parent_key, node_type, label, depth, indicator_id, "
-            "classification_id, category_key FROM {{nodes}} ORDER BY sort_order",
+            "classification_id, category_key, count(*) OVER () AS _total FROM {{nodes}} "
+            + where
+            + "ORDER BY sort_order, node_key LIMIT $limit OFFSET $offset",
             {"nodes": DIM_INDICATOR_NODE},
-            max_rows=50_000,
+            params,
+            max_rows=limit,
         )
-        return rows(result)
+        found = rows(result)
+        if found:
+            return [{k: v for k, v in r.items() if k != "_total"} for r in found], int(
+                found[0]["_total"]
+            )
+        if offset == 0:
+            return [], 0
+        count = self.execute(
+            ctx,
+            "SELECT count(*) AS n FROM {{nodes}} " + where,
+            {"nodes": DIM_INDICATOR_NODE},
+            {"parent": parent} if parent is not None else None,
+            max_rows=1,
+        )
+        return [], int(rows(count)[0]["n"])
 
     # ------------------------------------------------------------- territórios
 
@@ -461,6 +803,36 @@ class GoldGateway:
             {"key": key},
             max_rows=100,
         )
+        return rows(result)
+
+    def geography_hierarchy(self, ctx: ReleaseContext, keys: Sequence[str]) -> list[dict[str, Any]]:
+        """Territórios com todos os ancestrais (inclusive o próprio), para o pacote BI.
+
+        Uma linha por par (território, ancestral), com nível, posição e nome do ancestral.
+        Só os territórios pedidos: a dimensão do pacote nunca leva a ``dim_geography``
+        inteira.
+        """
+        if not keys:
+            return []
+        result = self.execute(
+            ctx,
+            "SELECT g.geography_key, g.level_id, g.level_name, g.level_rank, "
+            "g.territory_code, g.name, g.parent_key, g.uf_abbreviation, "
+            "a.ancestor_key, a.ancestor_level, a.distance, ga.level_rank AS ancestor_rank, "
+            "ga.level_name AS ancestor_level_name, ga.name AS ancestor_name, "
+            "ga.territory_code AS ancestor_code "
+            "FROM {{geo}} AS g "
+            "LEFT JOIN {{anc}} AS a ON a.geography_key = g.geography_key "
+            "LEFT JOIN {{geo}} AS ga ON ga.geography_key = a.ancestor_key "
+            "WHERE g.geography_key = ANY(CAST($keys AS VARCHAR[])) "
+            "ORDER BY g.level_rank, g.geography_key, a.distance",
+            {"geo": DIM_GEOGRAPHY, "anc": BRIDGE},
+            {"keys": sorted(set(keys))},
+            max_rows=50 * len(set(keys)) + 100,
+        )
+        if result.truncated:
+            msg = "Hierarquia territorial do pacote BI excedeu o limite de leitura"
+            raise RuntimeError(msg)
         return rows(result)
 
     def geometry_levels(self, ctx: ReleaseContext) -> list[str]:

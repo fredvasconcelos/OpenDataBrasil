@@ -1,14 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { formatPeriod } from "@/lib/format";
 import { flatten, flattenPlanned, highlight, matchKpi, matchPlanned, snippet, sourceTable } from "@/lib/catalog";
 import type { Geography, Kpi, KpiIndex, Navigation, PortalIndex } from "@/lib/types";
 import { PeriodFilter } from "@/components/PeriodFilter";
-import { canAccumulate, canIsolate, canCross, grainPeriods, timeGrains, yearsOf } from "@/lib/state";
+import { detailDimensions, dimensionCategories, canAccumulate, canIsolate, canCross, familyCrosses, grainPeriods, timeGrains, yearsOf } from "@/lib/state";
 
 interface Props {
   nav: Navigation | PortalIndex;
@@ -119,12 +119,24 @@ export function Sidebar({
         .flatMap((th) => th.subthemes.filter((s) => s.kpis.some((k) => k.kpi_id === kpi.kpi_id)).map((s) => `${th.label} › ${s.label}`))
         .at(0)
     : null;
+  // ADR-0051 (R5): na carga integral, o rótulo da navegação é só o qualificador ("bovinos",
+  // "Censo · 1991"); ele aparece abaixo do nome oficial quando difere dele.
+  const qualifier = kpi
+    ? nav.themes
+        .flatMap((th) =>
+          th.subthemes.flatMap((s) => s.kpis.filter((k) => k.kpi_id === kpi.kpi_id && k.label !== kpi.label).map((k) => k.label)),
+        )
+        .at(0)
+    : undefined;
   const periodSummary =
     selection.length > 1
       ? t("dashboard.periodRange", { from: formatPeriod(selection[0] ?? ""), to: formatPeriod(selection.at(-1) ?? "") })
       : selection[0]
         ? formatPeriod(selection[0])
         : "—";
+  const availableDimensions = detailDimensions(kpi);
+  const availableIds = new Set(availableDimensions.map((d) => d.classification_id));
+  const crossedGroups = (kpi?.crossed ?? []).map((g) => g.filter((c) => availableIds.has(c))).filter((g) => g.length > 1);
   return (
     <aside className="sidebar" ref={aside}>
       <div className="sb-current">
@@ -132,6 +144,7 @@ export function Sidebar({
           <>
             {crumb ? <p className="sb-crumb">{crumb}</p> : null}
             <p className="sb-kpi">{kpi.label}</p>
+            {qualifier ? <p className="sb-qual">{qualifier}</p> : null}
           </>
         ) : null}
         <button
@@ -274,15 +287,29 @@ export function Sidebar({
               <p className="grain-note">{t("dashboard.periodsNote", { count: selection.length })}</p>
             ) : null}
           </fieldset>
-          {kpi.dimensions.length ? (
+          {kpi.universes ? (
+            // ADR-0054: variações de universo do conceito, do mais amplo ao mais específico.
+            // Cada universo é o próprio KPI (tabela de origem intacta na API e na exportação).
+            <fieldset className="universes">
+              <legend>{t("dashboard.universe")}</legend>
+              {kpi.universes.options.map((o) => (
+                <label key={o.kpi_id} className="check" title={`${o.full_label} — ${t("dashboard.dimensionTables", { tables: o.table_ids.join(", ") })}`}>
+                  <input type="radio" name="universo" checked={o.kpi_id === kpi.kpi_id} onChange={() => onKpi(o.kpi_id)} />
+                  {o.label}
+                </label>
+              ))}
+              {kpi.universes.note ? <p className="hint">{t("dashboard.universeNote")}</p> : null}
+            </fieldset>
+          ) : null}
+          {availableDimensions.length ? (
             <fieldset>
               <legend>{t("dashboard.dimensions")}</legend>
-              {kpi.exclusive_dimensions ? (
+              {kpi.exclusive_dimensions && availableDimensions.length > 1 ? (
                 <p className="hint">
                   {kpi.crossed_levels?.length
                     ? kpi.crossed_levels.includes(level)
                       ? t("dashboard.dimensionsCrossed", {
-                          groups: (kpi.crossed ?? [])
+                          groups: crossedGroups
                             .map((g) =>
                               g.map((c) => kpi.dimensions.find((d) => d.classification_id === c)?.label ?? c).join(" × "),
                             )
@@ -292,13 +319,24 @@ export function Sidebar({
                     : t("dashboard.dimensionsExclusive")}
                 </p>
               ) : null}
-              {kpi.dimensions.map((d) => (
+              {kpi.family ? (
+                <p className="hint">{t("dashboard.dimensionsFamily", { count: kpi.family.members.length })}</p>
+              ) : null}
+              {availableDimensions.map((d) => (
                 <DimensionFilter
                   key={d.classification_id}
                   dimension={d}
                   level={level}
+                  family={Boolean(kpi.family)}
+                  // Tabelas irmãs (ADR-0046): o recorte que nenhuma tabela publica junto
+                  // com os já escolhidos fica desabilitado e diz com quais não se cruza.
+                  blockedBy={
+                    kpi.family && !dimensions.includes(d.classification_id) && !familyCrosses(kpi, [...dimensions, d.classification_id])
+                      ? dimensions.map((x) => kpi.dimensions.find((o) => o.classification_id === x)?.label ?? x)
+                      : null
+                  }
                   active={dimensions.includes(d.classification_id)}
-                  chosen={categories.filter((k) => d.categories.some((c) => c.category_key === k))}
+                  chosen={categories.filter((k) => dimensionCategories(d).some((c) => c.category_key === k))}
                   onChange={(on, keys) => {
                     // Dimensões marginais: ligar uma desliga as outras, salvo quando o
                     // grupo se cruza nesse nível (C1, até UF).
@@ -308,7 +346,7 @@ export function Sidebar({
                     if (on) next.add(id);
                     else next.delete(id);
                     const dims = nav.dimension_order.filter((x) => next.has(x));
-                    const others = categories.filter((k) => !d.categories.some((c) => c.category_key === k));
+                    const others = categories.filter((k) => !dimensionCategories(d).some((c) => c.category_key === k));
                     if (onDetail) onDetail(dims, on ? [...others, ...keys] : others);
                     else onDimensions(dims);
                   }}
@@ -316,7 +354,7 @@ export function Sidebar({
               ))}
               {categories.length ? (
                 <p className="hint dim-filter-note">
-                  {kpi.category_shares ? t("dashboard.filterSum") : t("dashboard.filterOfficial")}
+                  {kpi.category_shares && kpi.dimensions.every((d) => d.sum_categories !== false) ? t("dashboard.filterSum") : t("dashboard.filterOfficial")}
                 </p>
               ) : null}
             </fieldset>
@@ -433,18 +471,28 @@ function TreeSearch({ nav, kpi, onKpi, onPreload }: { nav: Navigation | PortalIn
         const current = theme.subthemes.some((s) => s.kpis.some((k) => k.kpi_id === kpi?.kpi_id));
         const live = theme.subthemes.some((s) => s.kpis.length > 0);
         return (
-          <details key={`${theme.theme_id}-${query ? "q" : "n"}`} open={Boolean(query) || current}>
-            <summary className={live ? undefined : "theme-planned"}>
-              <span>
-                <Marked text={theme.label} query={query} />
-                {live ? null : <span className="planned-badge">{t("planned")}</span>}
-              </span>
-            </summary>
+          <LazyDetails
+            key={`${theme.theme_id}-${query ? "q" : "n"}`}
+            initialOpen={Boolean(query) || current}
+            summary={
+              <summary className={live ? undefined : "theme-planned"}>
+                <span>
+                  <Marked text={theme.label} query={query} />
+                  {live ? null : <span className="planned-badge">{t("planned")}</span>}
+                </span>
+              </summary>
+            }
+          >
             {subs.map(({ sub, kpis, planned }) => (
-              <details key={sub.subtheme_id} open={Boolean(query) || sub.kpis.some((k) => k.kpi_id === kpi?.kpi_id)}>
-                <summary style={{ fontWeight: 700 }}>
-                  <Marked text={sub.label} query={query} />
-                </summary>
+              <LazyDetails
+                key={`${sub.subtheme_id}-${query ? "q" : "n"}`}
+                initialOpen={Boolean(query) || sub.kpis.some((k) => k.kpi_id === kpi?.kpi_id)}
+                summary={
+                  <summary style={{ fontWeight: 700 }}>
+                    <Marked text={sub.label} query={query} />
+                  </summary>
+                }
+              >
                 <ul>
                   {kpis.map((k) => {
                     const where = hits.get(k.kpi_id);
@@ -472,12 +520,26 @@ function TreeSearch({ nav, kpi, onKpi, onPreload }: { nav: Navigation | PortalIn
                     </li>
                   ))}
                 </ul>
-              </details>
+              </LazyDetails>
             ))}
-          </details>
+          </LazyDetails>
         );
       })}
     </>
+  );
+}
+
+/**
+ * <details> que só monta o conteúdo quando aberto (ADR-0046, E1). Com o catálogo integral, os
+ * temas recolhidos montavam 125 mil nós no DOM; agora só o tema e o subtema abertos.
+ */
+function LazyDetails({ initialOpen, summary, children }: { initialOpen: boolean; summary: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(initialOpen);
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      {summary}
+      {open ? children : null}
+    </details>
   );
 }
 
@@ -489,18 +551,23 @@ interface DimensionFilterProps {
   chosen: string[];
   /** on: dimensão ligada; keys: categorias marcadas (vazio: todas). */
   onChange: (on: boolean, keys: string[]) => void;
+  /** Indicador de tabelas irmãs: o título da opção nomeia as tabelas que a publicam. */
+  family?: boolean;
+  /** Recortes escolhidos com que esta opção não é publicada junto (ADR-0046, D6.2). */
+  blockedBy?: string[] | null;
 }
 
 // "Detalhar por" como filtro hierárquico (DS 2.4): a dimensão marca todas as categorias;
 // cada categoria pode ser marcada livremente. Mapa, tooltip, gráfico, tabela e
 // exportação seguem a seleção (a API recalcula o Total quando o indicador é somável).
-function DimensionFilter({ dimension: d, level, active, chosen, onChange }: DimensionFilterProps) {
+function DimensionFilter({ dimension: d, level, active, chosen, onChange, family, blockedBy }: DimensionFilterProps) {
   const t = useTranslations();
   // Recolhida por padrão (DS 2.9): "2 de 4" ao lado do nome; o botão abre e fecha.
   const [open, setOpen] = useState(false);
   const parent = useRef<HTMLInputElement>(null);
-  const all = d.categories.map((c) => c.category_key);
-  const marked = active ? (chosen.length ? chosen : all) : [];
+  const items = dimensionCategories(d);
+  const all = items.map((c) => c.category_key);
+  const marked = active ? (chosen.length ? chosen : d.categories.map((c) => c.category_key)) : [];
   const partial = active && chosen.length > 0 && chosen.length < all.length;
   useEffect(() => {
     if (parent.current) parent.current.indeterminate = partial;
@@ -508,12 +575,15 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
   // A fonte só publica alguns detalhes em certos níveis (nota da tabela): fora deles,
   // a opção fica desabilitada e diz onde existe.
   const only = d.levels?.length && !d.levels.includes(level) ? d.levels : null;
+  // Sem Total publicado (ADR-0053): sempre detalhada, a caixa fica marcada e travada.
+  const required = d.total_published === false;
   const where = only ? only.map((l) => t(`levels.${l}`)).join(", ") : "";
-  const narrow = d.categories.every((c) => c.name.length <= 14);
+  const tables = family && d.source_table_ids?.length ? t("dashboard.dimensionTables", { tables: d.source_table_ids.join(", ") }) : null;
+  const narrow = items.every((c) => c.name.length <= 14);
   const toggle = (key: string, on: boolean) => {
     const next = on ? [...marked, key] : marked.filter((k) => k !== key);
     if (!next.length) onChange(false, []);
-    else onChange(true, next.length === all.length ? [] : all.filter((k) => next.includes(k)));
+    else onChange(true, next.length === all.length && !d.explorable_categories?.length ? [] : all.filter((k) => next.includes(k)));
   };
   const listId = `dim-cats-${d.classification_id}`;
   return (
@@ -524,32 +594,35 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
           title={
             only
               ? t("dashboard.dimensionOnlyAt", { levels: where })
-              : d.full_label && d.full_label !== d.label
-                ? d.full_label
-                : undefined
+              : tables ??
+                (d.full_label && d.full_label !== d.label ? d.full_label : undefined)
           }
         >
           <input
             ref={parent}
             type="checkbox"
-            disabled={Boolean(only) && !active}
+            disabled={(Boolean(only) && !active) || required || Boolean(blockedBy?.length)}
             checked={active}
             aria-controls={listId}
-            onChange={(e) => onChange(e.target.checked, [])}
+            onChange={(e) => onChange(e.target.checked, d.explorable_categories?.length ? all : [])}
           />
           {d.label}
           {only ? <span className="check-note">{t("dashboard.dimensionOnly", { levels: where })}</span> : null}
+          {required ? <span className="check-note">{t("dashboard.dimensionNoTotal")}</span> : null}
+          {blockedBy?.length ? (
+            <span className="check-note">{t("dashboard.dimensionNotTogether", { dims: blockedBy.join(", ") })}</span>
+          ) : null}
         </label>
         {!only && active ? (
           <span className="check-note dim-count">{t("dashboard.categoriesCount", { marked: marked.length, total: all.length })}</span>
         ) : null}
-        {!only && d.categories.length ? (
+        {!only && items.length ? (
           <button
             type="button"
             className="dim-filter-toggle"
             aria-expanded={open}
             aria-controls={listId}
-            aria-label={open ? t("dashboard.hideCategories") : t("dashboard.showCategories", { count: d.categories.length })}
+            aria-label={open ? t("dashboard.hideCategories") : t("dashboard.showCategories", { count: items.length })}
             onClick={() => setOpen(!open)}
           >
             <span aria-hidden="true">{open ? "▾" : "▸"}</span>
@@ -558,7 +631,7 @@ function DimensionFilter({ dimension: d, level, active, chosen, onChange }: Dime
       </div>
       {!only && open ? (
         <div id={listId} className={`dim-cats${narrow ? " cols-2" : ""}`} role="group" aria-label={t("dashboard.categoriesOf", { dimension: d.label })}>
-          {d.categories.map((c) => (
+          {items.map((c) => (
             <label key={c.category_key} className="check small" title={c.full_name && c.full_name !== c.name ? c.full_name : undefined}>
               <input
                 type="checkbox"

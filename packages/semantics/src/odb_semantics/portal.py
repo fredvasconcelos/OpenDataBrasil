@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
 from odb_semantics.panorama import resolve_links
 
@@ -83,9 +83,20 @@ class DimensionConfig(_Strict):
     # Níveis em que a fonte publica esta classificação (vazio: todos os do KPI).
     levels: tuple[str, ...] = ()
     native_categories: bool = False
+    # Subconjunto publicado pelo indicador (ex.: abrangência Estadual no Sinesp).
+    category_ids: tuple[str, ...] = ()
+    # Restringe a soma de categorias selecionadas; não altera células publicadas.
+    sum_categories: bool = True
+    # False quando a fonte não publica Total (ADR-0053, D-R2 caso 3): o KPI é sempre
+    # detalhado por esta dimensão, sem soma nem participação no Total.
+    total_published: bool = True
 
     @model_validator(mode="after")
     def _share_base(self) -> DimensionConfig:
+        if not self.total_published and (
+            self.sum_categories or self.share_basis not in (None, "none")
+        ):
+            raise ValueError("dimensão sem Total publicado não soma nem calcula participação")
         if (self.share_basis == "published_group") != (self.share_base_category is not None):
             raise ValueError("published_group exige share_base_category, e só essa base o aceita")
         if self.share_base_category and not self.share_base_category.startswith(
@@ -160,6 +171,10 @@ class KpiConfig(_Strict):
     # Categoria da primeira dimensão cuja participação no Total colore o mapa (em %).
     # Para KPIs cujo Total é só o universo (ex.: % de municípios com Plano Diretor).
     map_share: str | None = Field(default=None, pattern=r"^[0-9A-Za-z_\-]{1,32}$")
+    # Candidatas nativas sem contrato percentual conservam somente os valores publicados.
+    category_shares: bool = True
+    # Seleção explícita deve possuir observação no período, inclusive quando ausente.
+    require_published_selection: bool = False
     # Dimensões marginais (ADR-0016): cada uma vem com as demais no Total, sem os
     # cruzamentos. O portal detalha uma por vez, e a API recusa duas juntas.
     exclusive_dimensions: bool = False
@@ -222,6 +237,7 @@ class PortalConfig(_Strict):
     dimension_order: tuple[str, ...] = ()
     temporal_sums: tuple[TemporalSumPolicy, ...] = ()
     themes: tuple[ThemeConfig, ...] = Field(min_length=1)
+    _kpi_index: dict[str, KpiConfig] | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _structure(self) -> PortalConfig:
@@ -249,8 +265,17 @@ class PortalConfig(_Strict):
         return [k for t in self.themes for s in t.subthemes for k in s.kpis]
 
     def kpi(self, kpi_id: str) -> KpiConfig | None:
-        """KPI por identificador."""
-        return next((k for k in self.kpis() if k.id == kpi_id), None)
+        """KPI por identificador (índice montado na primeira consulta).
+
+        Com a carga integral (12 mil KPIs), a busca linear custava ~17 s na primeira
+        navegação, porque é chamada duas vezes por KPI.
+        """
+        if self._kpi_index is None:
+            index: dict[str, KpiConfig] = {}
+            for k in self.kpis():
+                index.setdefault(k.id, k)
+            self._kpi_index = index
+        return self._kpi_index.get(kpi_id)
 
 
 def merge_themes(

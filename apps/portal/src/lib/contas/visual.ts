@@ -60,7 +60,7 @@ const CLASSES: Record<string, FaDef> = {
   sigiloso: FA.sigiloso,
 };
 
-const OTHER: Visual = { icon: FA.generico, family: "ardosia" };
+const OTHER: Visual = { icon: FA.generico, family: "cinza" };
 
 export function functionVisual(code: string): Visual {
   return FUNCTIONS[code.padStart(2, "0")] ?? OTHER;

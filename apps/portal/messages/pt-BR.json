@@ -31,7 +31,12 @@
     "languageCurrent": "Idioma: {language}",
     "languageSoon": "em breve",
     "chooseBlock": "Escolha o painel",
-    "main": "Principal"
+    "main": "Principal",
+    "roadmap": "Roadmap",
+    "timeline": "Linha do tempo",
+    "contributors": "Colaboradores",
+    "explore": "Explorar os dados",
+    "project": "O projeto"
   },
   "theme": {
     "toDark": "Ativar tema escuro",
@@ -54,6 +59,9 @@
     "menu": "Temas e indicadores",
     "dimensions": "Detalhar por",
     "dimensionsExclusive": "Uma por vez: cada detalhe vem com os demais no Total.",
+    "universe": "Universo",
+    "universeNote": "Houve mudança de metodologia entre as edições: veja as notas no ⓘ. Os universos não formam série contínua.",
+    "dimensionsFamily": "Reúne {count} tabelas irmãs do IBGE com o mesmo Total. Só se cruzam recortes publicados na mesma tabela.",
     "level": "Nível territorial",
     "period": "Período",
     "loading": "Carregando…",
@@ -86,6 +94,7 @@
       "out": "Afastar (subir um nível)",
       "reset": "Ver o Brasil inteiro"
     },
+    "crossDetailsTable": "Os demais detalhes selecionados estão disponíveis na tabela.",
     "figureNote": "Cada figura ≈ 10% do total.",
     "focus": {
       "trail": "Recorte do mapa",
@@ -142,7 +151,12 @@
     "dimensionsCrossedElsewhere": "Neste nível, um detalhe por vez; os cruzamentos existem em Brasil, região e UF.",
     "sourceChange": "Mudança de fonte (veja as notas)",
     "seriesSource": "Fonte do ponto: tabela {table}",
+    "seriesPhase": "Tabela {table} · {regime}",
+    "phaseChange": "Mudança de série (fases no ⓘ)",
     "dimensionOnly": "só {levels}",
+    "dimensionNoTotal": "sem Total na fonte: sempre detalhado",
+    "dimensionNotTogether": "o IBGE não publica junto com {dims}",
+    "dimensionTables": "Publicado na tabela SIDRA {tables}",
     "dimensionOnlyAt": "A fonte publica este detalhe só em: {levels}. Mude o nível territorial para vê-lo.",
     "partial": "(parcial)",
     "isolate": "Isolar período",
@@ -205,10 +219,11 @@
     "seriesCompositionNote": "Cálculo do portal, sem ponderação.",
     "seriesGroupNote": "Subtotal publicado do grupo.",
     "groupBase": "Base do grupo: {value}",
-    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente."
+    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente.",
+    "abbreviatedNote": "Valores abreviados para leitura. Unidade na fonte: {unit}. A API e as exportações trazem o valor integral."
   },
   "grainNotes": {
-    "sum": "Soma dos períodos publicados (valor derivado). Período com parte sem dado fica sem valor.",
+    "sum": "Soma dos valores disponíveis nos períodos publicados (valor derivado). Lacunas são sinalizadas no botão de informação.",
     "mean": "Média dos períodos publicados (valor derivado), como o IBGE faz com os números-índice anuais. Período com parte sem dado fica sem valor.",
     "last": "Valor do último período publicado (por exemplo, o acumulado em 12 meses de dezembro). Período incompleto fica sem valor.",
     "compound": "Composição das variações mensais, (Π(1 + v/100) − 1) × 100: a variação acumulada no período, como o IBGE calcula. Período incompleto fica sem valor."
@@ -269,7 +284,8 @@
     "compositionBase": "Base exibida: {value}",
     "compositionNote": "Composição calculada pelo portal sobre os valores exibidos de cada grupo; não é participação oficial ponderada. Totais oficiais preservados. Sem percentual quando a base é zero ou há valores indisponíveis, sigilosos ou negativos no grupo.",
     "groupBase": "Base do grupo: {value}",
-    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente."
+    "groupBaseNote": "Percentuais dos componentes calculados sobre o subtotal publicado do próprio grupo. O Total oficial permanece identificado separadamente.",
+    "fullValues": "Valores completos"
   },
   "export": {
     "title": "Exportar",
@@ -288,6 +304,8 @@
     "dimensions": "Detalhar por",
     "marginal": "A fonte publica estes detalhes um por vez: cada um sai em linhas próprias, com os demais no Total.",
     "format": "Formato",
+    "formatBi": "BI (fatos e dimensões)",
+    "biNote": "Para Power BI e outras ferramentas de BI: um ZIP com a tabela fato e as dimensões (indicador, território, período, detalhes e situação do valor) em CSV e Parquet, com os relacionamentos e as regras de soma no LEIAME. Mesmas linhas e limite dos outros formatos.",
     "selectAll": "Selecionar tudo",
     "selectCurrent": "Voltar ao painel",
     "estimate": "Cerca de {rows} linhas (limite: {max}).",
@@ -308,7 +326,9 @@
     "fullExtract": "Para um extrato completo, use o contato do portal. A estimativa é um limite superior; a API confere o tamanho real do arquivo.",
     "contact": "Solicitar extrato completo",
     "neverAccumulated": "Sai só o que a fonte publicou e o que o portal deriva pela regra do indicador (marcado na coluna tipo); valores acumulados nunca são exportados.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "legendLine": "Legenda",
+    "toBi": "Exportar para BI"
   },
   "meta": {
     "title": "Sobre este indicador",
@@ -334,7 +354,18 @@
     "moreTables": "{count} tabelas de origem",
     "sourceTables": "Tabelas de origem",
     "sourceTablesLead": "Este indicador junta tabelas da fonte com a mesma variável. Cada uma traz uma parte; os detalhes vêm com os demais no Total.",
-    "tableSidraShort": "Tabela {table}"
+    "phasesTitle": "Mudanças na série",
+    "phasesLead": "Série unificada: cada período vem da tabela que o IBGE publica para ele. Os valores são os originais; a quebra aparece no gráfico.",
+    "phaseItem": "{first} a {last}: tabela {table} ({regime})",
+    "phaseItemSingle": "{first}: tabela {table} ({regime})",
+    "tableSidraShort": "Tabela {table}",
+    "display": {
+      "title": "Exibição dos valores",
+      "abbreviated": "A fonte publica em {unit} (fator {factor}). Na tela, o portal mostra o valor real em {base}, abreviado em mil, milhão, bilhão ou trilhão, com até 3 algarismos significativos e nunca mais precisão do que a fonte publicou. Eixos e legendas usam uma escala só, informada no título. A API e as exportações trazem o valor integral, na unidade da fonte. Regra {rule} (ADR-0047).",
+      "asPublished": "Os valores deste indicador aparecem como a fonte publicou, sem conversão nem abreviação. Regra {rule} (ADR-0047).",
+      "nominal": "Os textos da fonte recebem códigos numéricos reversíveis, acompanhados do dicionário e dos significados disponíveis. Os códigos identificam categorias, sem ordem ou magnitude; somas e médias não se aplicam. Os textos originais e os estados dos valores permanecem preservados (ADR-0055).",
+      "note": "Valores abreviados para leitura. Unidade na fonte: {unit}. A API e as exportações trazem o valor integral."
+    }
   },
   "about": {
     "title": "Sobre os dados",
@@ -359,14 +390,33 @@
       "requires_review": "algumas em revisão",
       "approved": "todas aprovadas"
     },
-    "iconsCredit": "Ícones Font Awesome Free 6.7.2, da Fonticons, sob CC BY 4.0 (ícones) e MIT (código).",
-    "iconsLicense": "Licenças e atribuição dos ícones."
+    "iconsCredit": "Ícones Font Awesome Free 6.7.2, da Fonticons, sob CC BY 4.0 (ícones) e MIT (código). O ícone de óbitos e mortalidade é do Material Symbols, do Google, sob Apache 2.0.",
+    "iconsLicenseMaterial": "Licença do Material Symbols.",
+    "iconsLicense": "Licenças e atribuição dos ícones.",
+    "toc": "Nesta página",
+    "tocSources": "De onde vêm os dados",
+    "tocCatalog": "Versão e catálogo"
   },
   "unavailable": {
     "title": "Dados temporariamente indisponíveis",
     "lead": "O serviço de dados está temporariamente indisponível. Aguarde alguns minutos e use o botão abaixo para tentar novamente.",
     "retry": "Tentar de novo",
     "code": "Código do erro: {digest}"
+  },
+  "surveys": {
+    "title": "Pesquisa de origem",
+    "hint": "Escolha uma pesquisa para ver só os temas que ela alimenta.",
+    "filterLabel": "Filtrar temas por pesquisa de origem",
+    "prev": "Pesquisas anteriores",
+    "next": "Próximas pesquisas",
+    "all": "Todas as pesquisas",
+    "allSub": "{count, plural, one {# pesquisa ou sistema} other {# pesquisas e sistemas}}",
+    "compilation": "compilação",
+    "themeCount": "{count, plural, one {# tema} other {# temas}}",
+    "status": "{survey}: {kpis} em {themes}.",
+    "clear": "Limpar filtro",
+    "compilationNote": "Compilação de indicadores: reúne dados produzidos por outras pesquisas. A fonte original de cada indicador está nas notas da tabela.",
+    "ofTotal": "{count} de {total, plural, one {# indicador} other {# indicadores}}"
   },
   "catalog": {
     "all": "Todos",
@@ -403,7 +453,15 @@
     "version": "Versão dos dados",
     "caveats": "Limitações",
     "escCloses": "Esc fecha",
-    "statInstitutions": "{count, plural, one {instituição} other {instituições}}"
+    "statInstitutions": "{count, plural, one {instituição} other {instituições}}",
+    "loading": "Carregando o catálogo de indicadores…",
+    "loadError": "Não foi possível carregar o catálogo de indicadores.",
+    "retry": "Tentar de novo",
+    "subthemeCount": "{count, plural, one {# subtema} other {# subtemas}}",
+    "seeSubthemes": "Ver os {count} subtemas →",
+    "tooMany": "Mostrando os primeiros {shown} de {total} indicadores. Refine a busca para ver os demais.",
+    "emptyInTheme": "Nenhum indicador em {theme}. Há {count, plural, one {# resultado} other {# resultados}} em todos os temas.",
+    "searchAll": "Buscar em todos os temas"
   },
   "grains": {
     "mes": "Mês",
@@ -513,6 +571,14 @@
     }
   },
   "pivot": {
+    "nominal": {
+      "title": "Dicionário de categorias",
+      "trueZero": "O símbolo - publicado pela fonte é zero absoluto. Permanece com esse estado e não é um código de categoria.",
+      "note": "Os valores são códigos de categorias, sem ordem ou magnitude. Consulte o significado de cada código; somas e médias não se aplicam.",
+      "unit": "códigos de categoria",
+      "entry": "{code} = {label}",
+      "entryWithMeaning": "{code} = {label}: {meaning}"
+    },
     "rows": "Linhas",
     "cols": "Colunas",
     "addField": "+ campo",
@@ -552,9 +618,10 @@
       "A2": "Em {periods}, há registros para {observed, number} de {expected, number} territórios do nível {level}, segundo a referência territorial do período.",
       "A3": "{dimension}: neste nível, há categorias somente em: {available}.",
       "A3Territories": "{dimension}: em {periods}, pelo menos uma categoria aparece em {observed, number} dos {expected, number} territórios com Total publicado no recorte.",
-      "A4": "Em {periods}, há soma regional parcial: faltam dados na fonte. O valor exibido preserva esse status.",
+      "A4": "Há dados parciais em {periods}. As somas consideram apenas os valores disponíveis.",
       "V1": "{dimension}: a fonte não publica este detalhe por {level}. Há detalhe em: {levels}.",
       "V2": "{dimension}: a fonte não traz este detalhe para o recorte escolhido; a tabela mostra só o Total.",
+      "V3Periods": "Não há dados disponíveis em: {periods}. Sigilo não é classificado como ausência.",
       "V3": "Não há dados disponíveis para o nível e os períodos selecionados neste recorte. Sigilo não é classificado como ausência.",
       "V4": "A fonte não publica o cruzamento entre {dimensions} no nível {level}. Escolha um detalhe por vez.",
       "sources": "Tabelas de origem:"
@@ -676,7 +743,8 @@
       "name": "Contas públicas",
       "short": "Quanto a União envia a estados e municípios",
       "description": "Quanto o governo federal envia para estados e municípios: por tipo de transferência e por área, mês a mês. Dados do Portal da Transparência (CGU)."
-    }
+    },
+    "metaTitle": "Explorar os dados"
   },
   "contas": {
     "blockName": "Contas públicas",
@@ -704,25 +772,26 @@
       "noRecords": "Sem registros neste recorte"
     },
     "map": {
-      "title": "Destino dos recursos",
+      "title": "Onde chegou",
       "subtitle": "Valor recebido por município, {period}",
       "legend": "Valor recebido (R$)",
       "stateLevel": "Sem município (favorecidos estaduais): {value}",
       "note": "O mapa identifica quem recebeu o recurso. A aplicação pelo recebedor ainda é desconhecida."
     },
     "how": {
-      "title": "Distribuição dos recursos",
+      "title": "Em que área",
       "byType": "Por tipo de transferência",
       "byArea": "Por área",
       "areaHint": "Selecione uma área para filtrar os cartões, o mapa, a evolução e os recebedores. Selecione de novo para limpar. A lista de áreas mantém o total do território, para permitir trocar o filtro."
     },
     "when": {
-      "title": "Evolução dos repasses",
+      "title": "Quanto chegou por mês",
+      "span": "Total enviado mês a mês, de {from} a {to}. As linhas pontilhadas separam os anos.",
       "monthly": "Mensal",
       "yearly": "Anual"
     },
     "who": {
-      "title": "Quem mais recebeu",
+      "title": "Quem recebeu",
       "rank": "Posição",
       "name": "Favorecido",
       "seat": "Sede",
@@ -744,10 +813,12 @@
       "sortByValue": "Ordenar por valor recebido",
       "pageSubtotal": "Subtotal desta página",
       "footer": "Total: {name}",
-      "aboutShare": "Entre parênteses: % do total recebido por {name} no recorte, calculado pela API.",
-      "aboutTotal": "A última linha (Total: {name}) é o total do recorte e inclui o que não entra no ranking; por isso é maior que a soma das linhas.",
+      "aboutShare": "Coluna %: participação de cada favorecido no total recebido por {name} no recorte, calculada pela API. A barra compara com o maior da página.",
+      "aboutTotal": "A linha Total do recorte inclui o que não entra no ranking; por isso é maior que a soma das linhas.",
       "aboutOrder": "Clique em Favorecido para ordenar por nome ou em Valor para voltar ao ranking. A ordem vale para todas as páginas; em ordem alfabética, a posição fica em branco.",
-      "rankShort": "Nº"
+      "rankShort": "Nº",
+      "share": "% do recorte",
+      "total": "Total do recorte"
     },
     "status": {
       "closed": "Período fechado",
@@ -808,6 +879,7 @@
     "grain": "Série por",
     "filterError": "Filtro indisponível neste release. Escolha outro período ou território.",
     "resetFilters": "Limpar todos os filtros",
+    "backToBrazil": "Voltar ao Brasil",
     "references": {
       "title": "Dicionários e glossário oficiais",
       "lead": "Consulte as definições dos campos no Portal da Transparência:",
@@ -936,6 +1008,546 @@
       "aboutSection": "Sobre {label}",
       "searchCount": "{count, plural, one {# favorecido encontrado} other {# favorecidos encontrados}}",
       "filterLimit": "Limite de dez recortes. Remova um filtro para incluir outra dimensão."
+    },
+    "sources": {
+      "title": "De onde vem este montante",
+      "componentMonths": "Meses com registros deste componente",
+      "allAreas": "Todas as áreas",
+      "source": "Componente do montante",
+      "value": "Valor no recorte",
+      "total": "Total do recorte",
+      "unavailable": "Composição por fonte indisponível nesta versão da API. Isso não significa complemento zero.",
+      "explanation": "O total reúne registros da CGU e, quando houver, somente o complemento do FPM pelo Tesouro Nacional. A composição acima usa o território, o período e a área selecionados.",
+      "consult": "Como conferir nas fontes e na API",
+      "scope": "As referências oficiais abrem a consulta ou o arquivo da fonte. Selecione os mesmos meses, território e área exibidos acima; os links externos não aplicam esses filtros automaticamente. Os registros e seus complementos pertencem ao release indicado. Arquivos oficiais podem ter sido revisados depois da captura.",
+      "official": "Abrir consulta ou catálogo oficial",
+      "download": "Abrir dados oficiais para download",
+      "newTab": "(abre em nova aba)",
+      "api": "Consultar composição deste recorte na API do portal (JSON)",
+      "apiNote": "O link de API é construído com os meses efetivamente publicados, território e filtros deste recorte. A resposta informa os valores exatos de cada fonte, notas e versões utilizadas. Ela consulta o release servido no momento da abertura; confira se seu identificador coincide com o exibido neste painel.",
+      "periodScope": "Diagnóstico nacional do mês, sem filtro territorial ou de área:"
+    }
+  },
+  "roadmap": {
+    "metaTitle": "Roadmap · Open Data Brasil",
+    "eyebrow": "O projeto",
+    "title": "Roadmap",
+    "lead": "As próximas etapas do Open Data Brasil.",
+    "phases": "Etapas do roadmap",
+    "unavailable": "O roadmap não está disponível nesta versão do portal.",
+    "supportTitle": "Como apoiar",
+    "supportText": "As doações mantêm o portal no ar e financiam as próximas etapas. As formas de doação estão na página Apoie.",
+    "supportCta": "Apoiar o projeto",
+    "source": "Ver o roadmap no GitHub"
+  },
+  "timeline": {
+    "metaTitle": "Linha do tempo · Open Data Brasil",
+    "eyebrow": "O projeto",
+    "title": "Linha do tempo",
+    "lead": "Todas as mudanças que implementamos e publicamos, da mais recente à mais antiga, com a situação de cada uma na data do registro e, quando chegou ao público depois, a data da publicação.",
+    "legend": "Legenda das situações",
+    "published": "Publicado",
+    "publishedHint": "já disponível para quem acessa o portal.",
+    "development": "Em desenvolvimento",
+    "developmentHint": "em teste ou revisão; ainda não disponível ao público.",
+    "situation": "Situação em {date}: {status}",
+    "entries": "{count, plural, one {# registro} other {# registros}}",
+    "unavailable": "A linha do tempo não está disponível nesta versão do portal.",
+    "source": "Ver o Dev Log no GitHub"
+  },
+  "contributors": {
+    "metaTitle": "Colaboradores · Open Data Brasil",
+    "eyebrow": "O projeto",
+    "title": "Colaboradores",
+    "lead": "Quem mantém, desenvolve e apoia o Open Data Brasil.",
+    "unavailable": "A lista de colaboradores não está disponível nesta versão do portal.",
+    "joinTitle": "Quer colaborar?",
+    "joinText": "Divulgue o portal, reporte erros, sugira fontes, contribua com código ou apoie financeiramente. Todas as formas estão na página Apoie.",
+    "joinCta": "Ver as formas de ajudar",
+    "source": "Ver a lista no GitHub"
+  },
+  "landing": {
+    "metaTitle": "Open Data Brasil · dados oficiais do Brasil, abertos e fáceis de consultar",
+    "hero": {
+      "liveViews": "Visualizações do portal",
+      "views": "visualizações desde {date}",
+      "countries": "{count, plural, one {acessos de # país} other {acessos de # países}}",
+      "seeMetrics": "Ver métricas",
+      "noViews": "A contagem de visualizações do portal aparece aqui quando a coleta de acessos começar.",
+      "topOrigins": "mais acessos de {list}"
+    },
+    "opening": {
+      "badge": "Versão beta",
+      "title": "Os dados oficiais do Brasil, abertos e fáceis de consultar.",
+      "lead": "Gratuito, independente e mantido por quem acredita que informação pública deve ser fácil de usar.",
+      "explore": "Explorar os dados",
+      "support": "Apoiar o projeto"
+    },
+    "sources": {
+      "title": "Os dados públicos existem. Difícil é encontrá-los, entendê-los e compará-los.",
+      "lead": "O Open Data Brasil reúne os dados de instituições oficiais, confere cada número com a fonte e mostra de onde ele veio.",
+      "list": "Instituições de onde vêm os dados",
+      "pause": "Pausar",
+      "resume": "Retomar"
+    },
+    "arch": {
+      "eyebrow": "Como funciona",
+      "title": "Da fonte oficial até a sua tela",
+      "group": "Etapas do caminho dos dados",
+      "always": "Em todas as etapas",
+      "alwaysText": "Original preservado com SHA⁠-⁠256 · Total conferido com a fonte · Versão identificada em cada número · Decisões registradas em ADRs públicas",
+      "steps": {
+        "sources": {
+          "kick": "Fontes",
+          "title": "Órgãos oficiais",
+          "text": "Só entram dados publicados por órgãos públicos. Cada fonte tem sua própria classificação, que é mantida."
+        },
+        "collect": {
+          "kick": "Coleta",
+          "title": "Arquivo original",
+          "text": "O arquivo é baixado exatamente como a fonte publicou e guardado com uma impressão digital (SHA⁠-⁠256). Assim dá para provar, a qualquer momento, que o original não mudou."
+        },
+        "factory": {
+          "kick": "Fábrica",
+          "title": "Processamento",
+          "text": "Na Fábrica, Python e Polars padronizam os dados (Silver) sem perder o que a fonte quis dizer. Na Gold, em Delta Lake, cada total é conferido com o valor oficial. O resultado sai como um release identificado, que não muda depois de publicado."
+        },
+        "showcase": {
+          "kick": "Vitrine",
+          "title": "Servidor público",
+          "text": "A Vitrine só recebe o que já foi conferido. Ela lê o release fixado com DuckDB, guarda o catálogo no PostgreSQL e responde pela API."
+        },
+        "portal": {
+          "kick": "Você",
+          "title": "Portal",
+          "text": "No portal você escolhe o indicador, vê no mapa, acompanha no tempo, confere na tabela e baixa os dados. Todo número mostra a fonte e a versão de onde veio."
+        }
+      },
+      "tiles": {
+        "sidra": "SIDRA",
+        "datasus": "DATASUS",
+        "cgu": "CGU",
+        "sinesp": "Sinesp",
+        "apis": "APIs e FTP",
+        "apisSub": "baixa como veio",
+        "bronze": "Bronze",
+        "bronzeSub": "original + SHA⁠-⁠256",
+        "silver": "Silver",
+        "silverSub": "padroniza · Polars",
+        "gold": "Gold",
+        "goldSub": "confere com a fonte",
+        "release": "Release",
+        "releaseSub": "versão identificada",
+        "catalog": "Catálogo",
+        "catalogSub": "PostgreSQL",
+        "queries": "Consultas",
+        "queriesSub": "DuckDB",
+        "api": "API",
+        "apiSub": "FastAPI",
+        "panel": "Painel",
+        "panelSub": "mapa · série · tabela",
+        "export": "Exportação",
+        "exportSub": "CSV · XLSX · Parquet"
+      },
+      "funnelTitle": "Do maior volume ao que você consulta",
+      "funnel": {
+        "linesPre": "mais de",
+        "lines": "linhas processadas",
+        "tables": "tabelas da fonte",
+        "kpis": "indicadores publicados",
+        "mainThemes": "temas principais",
+        "themes": "temas"
+      },
+      "funnelNote": "Linhas gravadas pelos nossos pipelines desde o início, contando reprocessamentos (medição de {date}). Tabelas, indicadores e temas do release {release}.",
+      "funnelNoteNoCount": "Tabelas, indicadores e temas do release {release}.",
+      "billions": "bi"
+    },
+    "steps": {
+      "title": "Do indicador ao arquivo em cinco passos",
+      "list": "Passos de uso do portal",
+      "choose": {
+        "title": "Escolha o indicador",
+        "text": "Busque pelo nome, pelo tema ou pela fonte."
+      },
+      "map": {
+        "title": "Veja no mapa",
+        "text": "Compare regiões, estados e municípios."
+      },
+      "time": {
+        "title": "Acompanhe no tempo",
+        "text": "Veja como o número mudou ao longo dos anos."
+      },
+      "table": {
+        "title": "Confira na tabela",
+        "text": "Os valores exatos, com a fonte e a versão."
+      },
+      "export": {
+        "title": "Exporte",
+        "text": "Baixe os dados com a fonte e a versão anexadas."
+      },
+      "searchSample": "população",
+      "kpiA": "População residente",
+      "kpiASource": "Censo Demográfico · IBGE",
+      "kpiB": "População estimada",
+      "kpiBSource": "Estimativas da população · IBGE",
+      "kpiC": "População nos Censos",
+      "kpiCSource": "Série histórica · IBGE",
+      "mapLabel": "Mapa do Brasil por Grande Região, população no Censo 2022",
+      "mapTip": "{value} milhões de pessoas",
+      "chartTitle": "População do Brasil (milhões)",
+      "chartLabel": "População do Brasil nos Censos de 1991 a 2022",
+      "tableRegion": "Grande Região",
+      "tablePeople": "Pessoas (milhões)",
+      "tableSource": "Fonte: IBGE, Censo Demográfico 2022",
+      "exportButton": "Exportar",
+      "csv": "planilha simples",
+      "xlsx": "Excel, com metadados",
+      "parquet": "para análise",
+      "json": "para sistemas",
+      "image": "imagem do gráfico",
+      "fileName": "populacao-censo-2022.csv"
+    },
+    "principles": {
+      "title": "Feito para ser público de verdade",
+      "free": {
+        "title": "Gratuito",
+        "text": "Consultar, comparar e baixar não custa nada e não exige cadastro."
+      },
+      "independent": {
+        "title": "Independente",
+        "text": "Sem anúncios e sem venda de dados."
+      },
+      "open": {
+        "title": "Código aberto",
+        "text": "Qualquer pessoa pode ver como cada número foi tratado."
+      },
+      "provenance": {
+        "title": "Fonte e versão",
+        "text": "Todo número mostra de onde veio e de qual versão dos dados."
+      },
+      "accessible": {
+        "title": "Acessível",
+        "text": "Navegação por teclado, contraste e textos alternativos."
+      },
+      "brazil": {
+        "title": "No Brasil e com software livre",
+        "text": "Servidor no Brasil e ferramentas abertas, sem licença paga."
+      }
+    },
+    "community": {
+      "eyebrow": "Mantido pela comunidade",
+      "title": "O Open Data Brasil é mantido por doações",
+      "lead": "O projeto é independente. Ele se mantém com o apoio de quem acredita que informação pública deve ser fácil de usar."
+    },
+    "help": {
+      "title": "Ajude a manter os dados do Brasil abertos",
+      "donateTitle": "Doe pelo PIX ou por outros meios",
+      "donateText": "Doação avulsa ou recorrente, de qualquer valor. Todas as formas estão na página Apoie.",
+      "donateCta": "Apoiar o projeto"
+    },
+    "follow": {
+      "title": "Acompanhe o projeto",
+      "roadmap": "O que vem a seguir",
+      "timeline": "Tudo o que já mudou",
+      "contributors": "Quem faz o projeto"
+    }
+  },
+  "licenses": {
+    "newTab": "(abre em nova aba)",
+    "ibge-reuso-com-citacao": "Reuso livre com citação do IBGE",
+    "ms-dados-abertos-cc-by": "CC BY, dados abertos do Ministério da Saúde",
+    "mjsp-dados-abertos": "Dados abertos do Ministério da Justiça",
+    "mjsp-portal-cc-by-nd": "CC BY-ND 3.0, portal do Ministério da Justiça",
+    "cgu-dados-abertos": "Dados abertos da CGU",
+    "siop-dados-abertos": "Dados abertos do SIOP",
+    "tesouro-dados-abertos": "Dados abertos do Tesouro Transparente",
+    "tesouro-odbl": "ODbL 1.0, Tesouro Transparente"
+  },
+  "summary": {
+    "title": "Resumo de {name}",
+    "published": "valor publicado: {value}",
+    "position": "Posição",
+    "rank": "{position} de {total}",
+    "rankOrder": "do maior para o menor valor do mapa",
+    "share": "Participação",
+    "shareNote": "na soma dos {total} territórios do mapa, calculada pelo portal"
+  },
+  "citation": {
+    "copy": "Copiar citação",
+    "copyIndicator": "Copiar citação do indicador",
+    "copied": "Citação copiada",
+    "failed": "Não foi possível copiar. Selecione o texto:",
+    "datum": "{territory}, {period}: {value} {unit}.",
+    "text": "{institution}. {label}, {table}. Open Data Brasil, versão dos dados {release}. Acesso em {date}. Disponível em: {url}"
+  },
+  "conta": {
+    "navLink": "Minhas chaves",
+    "metaTitle": "Minhas chaves · Open Data Brasil",
+    "title": "Minhas chaves",
+    "lead": "Crie e revogue as chaves que dão acesso à API do Open Data Brasil em scripts e ferramentas de BI.",
+    "invite": "Entre com a sua conta ou crie uma. O acesso à API exige um e-mail confirmado.",
+    "signIn": "Entrar",
+    "signOut": "Sair",
+    "retry": "Tentar de novo",
+    "contact": "Falar com o mantenedor",
+    "reload": "Atualizar a página",
+    "stale": "A ação foi concluída, mas não foi possível atualizar os dados desta página.",
+    "errors": {
+      "login": "Não foi possível concluir a entrada. Tente entrar de novo.",
+      "expirada": "Sua sessão terminou. Entre de novo para continuar.",
+      "token_invalido": "Sua sessão não é mais válida. Entre de novo para continuar.",
+      "sem_conta": "A conta de API ainda não foi criada para este login. Procure o mantenedor.",
+      "conta_suspensa": "Sua conta está suspensa e não pode criar nem usar chaves. Procure o mantenedor.",
+      "conta_vinculada_a_outro": "Esta conta de API está vinculada a outro login. Procure o mantenedor.",
+      "termos_pendentes": "Aceite os termos de uso antes de criar uma chave. Se não houver o aceite nesta página, atualize-a.",
+      "limite_de_chaves": "Você chegou ao limite de chaves. Revogue uma que não usa mais antes de criar outra.",
+      "chave_nao_encontrada": "Chave não encontrada. Atualize a página para ver a lista atual.",
+      "generico": "Não foi possível concluir. Atualize a página e confira a lista de chaves antes de tentar de novo.",
+      "email_nao_verificado": "Seu e-mail ainda não foi confirmado. Abra o link que enviamos para ele (confira também o spam) e depois tente de novo."
+    },
+    "usage": {
+      "title": "Plano e uso de hoje",
+      "plan": "Plano",
+      "requestsToday": "Requisições hoje",
+      "rowsToday": "Linhas hoje",
+      "perMinute": "Limite por minuto",
+      "of": "{used} de {limit}",
+      "perMinuteValue": "{limit} requisições (rajada de {burst})"
+    },
+    "terms": {
+      "title": "Termos de uso",
+      "text": "Para criar chaves, aceite a versão {version} dos termos de uso. Leia o texto antes de aceitar.",
+      "check": "Li e aceito os termos de uso, versão {version}",
+      "accept": "Aceitar os termos",
+      "accepted": "Termos aceitos.",
+      "read": "Ler os termos de uso"
+    },
+    "create": {
+      "title": "Criar chave",
+      "label": "Nome da chave",
+      "hint": "Um nome para você reconhecer onde a chave é usada, como \"Power BI do trabalho\".",
+      "validity": "Validade",
+      "days": "{days} dias",
+      "submit": "Criar chave",
+      "blockedTerms": "Para criar chaves, aceite antes os termos de uso, acima."
+    },
+    "created": {
+      "title": "Chave “{label}” criada",
+      "warning": "Copie a chave agora: ela não será mostrada de novo. Se você a perder, revogue-a e crie outra.",
+      "usage": "Envie a chave no cabeçalho HTTP de cada pedido, nunca no endereço (URL):",
+      "header": "Authorization: Bearer SUA_CHAVE",
+      "expires": "Vence em {date}.",
+      "copy": "Copiar chave",
+      "copied": "Chave copiada",
+      "copyFailed": "Não foi possível copiar. A chave está selecionada: copie com o teclado ou o menu do navegador.",
+      "done": "Já guardei a chave"
+    },
+    "keys": {
+      "title": "Suas chaves",
+      "empty": "Você ainda não tem chaves.",
+      "tableRegion": "Tabela de chaves, com rolagem lateral",
+      "columns": {
+        "label": "Nome",
+        "prefix": "Prefixo",
+        "state": "Situação",
+        "created": "Criada em",
+        "expires": "Vence em",
+        "lastUsed": "Último uso",
+        "action": "Ação"
+      },
+      "states": {
+        "active": "Ativa",
+        "revoked": "Revogada",
+        "expired": "Expirada"
+      },
+      "never": "Nunca",
+      "revoke": "Revogar",
+      "revokeLabel": "Revogar a chave {label} ({prefix})",
+      "confirmText": "Quem usa esta chave perde o acesso na hora. Não dá para desfazer.",
+      "confirm": "Confirmar revogação",
+      "confirmLabel": "Confirmar revogação da chave {label} ({prefix})",
+      "cancel": "Cancelar",
+      "revoked": "Chave {label} revogada.",
+      "revokedOn": "Revogada em {date}"
+    },
+    "signUp": "Criar conta"
+  },
+  "termos": {
+    "navLink": "Termos de uso",
+    "metaTitle": "Termos de uso · Open Data Brasil",
+    "description": "Condições de uso da API do Open Data Brasil.",
+    "title": "Termos de uso",
+    "unavailable": "O texto dos termos de uso não está disponível neste momento.",
+    "source": "Ver o arquivo no GitHub"
+  },
+  "admin": {
+    "metaTitle": "Administração da API · Open Data Brasil",
+    "eyebrow": "Administração local",
+    "title": "Administração da API",
+    "invite": "Entre com uma conta de administração. A entrada pede o segundo fator (código do aplicativo autenticador).",
+    "signIn": "Entrar",
+    "signOut": "Sair",
+    "signedInAs": "Conectado como {username}",
+    "retry": "Tentar de novo",
+    "cancel": "Cancelar",
+    "reason": "Motivo",
+    "sending": "Enviando…",
+    "loading": "Carregando…",
+    "navigation": "Seções da administração",
+    "sections": {
+      "accounts": "Contas",
+      "usage": "Uso",
+      "plans": "Planos",
+      "audit": "Auditoria"
+    },
+    "errors": {
+      "login": "Não foi possível concluir a entrada. Tente entrar de novo.",
+      "expirada": "Sua sessão terminou. Entre de novo para continuar.",
+      "token_invalido": "Sua sessão não é mais válida. Entre de novo para continuar.",
+      "sem_permissao": "Esta conta não tem o papel de administração.",
+      "segundo_fator": "A entrada não passou pelo segundo fator. Entre de novo e informe o código do aplicativo autenticador.",
+      "conta_inexistente": "Conta não encontrada.",
+      "chave_nao_encontrada": "Chave não encontrada. Atualize a página para ver a lista atual.",
+      "conta_existente": "Já existe uma conta com este e-mail.",
+      "plano_invalido": "Plano inválido.",
+      "requisicao_invalida": "Pedido inválido. Confira os campos.",
+      "indisponivel": "A API de administração não respondeu. Confira se o serviço está no ar.",
+      "generico": "Não foi possível concluir. Atualize a página e confira o resultado antes de tentar de novo."
+    },
+    "notices": {
+      "conta_criada": "Conta criada.",
+      "situacao_alterada": "Situação da conta alterada.",
+      "plano_alterado": "Plano alterado.",
+      "chave_revogada": "Chave revogada."
+    },
+    "accounts": {
+      "title": "Contas",
+      "empty": "Não há contas.",
+      "tableRegion": "Tabela de contas, com rolagem lateral",
+      "columns": {
+        "name": "Nome",
+        "email": "E-mail",
+        "plan": "Plano",
+        "status": "Situação",
+        "created": "Criada em",
+        "keys": "Chaves ativas",
+        "action": "Ação"
+      },
+      "states": {
+        "ativa": "Ativa",
+        "suspensa": "Suspensa"
+      }
+    },
+    "create": {
+      "title": "Criar conta",
+      "email": "E-mail",
+      "name": "Nome",
+      "plan": "Plano",
+      "submit": "Criar conta"
+    },
+    "account": {
+      "title": "Conta",
+      "back": "Voltar à lista de contas",
+      "manage": "Plano e situação",
+      "plan": "Novo plano",
+      "changePlan": "Mudar plano"
+    },
+    "suspend": {
+      "open": "Suspender",
+      "context": "a conta {email}",
+      "warning": "As chaves desta conta deixam de funcionar enquanto ela estiver suspensa.",
+      "submit": "Confirmar suspensão"
+    },
+    "reactivate": {
+      "open": "Reativar",
+      "context": "a conta {email}",
+      "warning": "A conta volta a poder usar a API.",
+      "submit": "Confirmar reativação"
+    },
+    "keys": {
+      "title": "Chaves da conta",
+      "empty": "Esta conta não tem chaves.",
+      "tableRegion": "Tabela de chaves, com rolagem lateral",
+      "columns": {
+        "label": "Nome",
+        "prefix": "Prefixo",
+        "state": "Situação",
+        "created": "Criada em",
+        "expires": "Vence em",
+        "lastUsed": "Último uso",
+        "action": "Ação"
+      },
+      "states": {
+        "active": "Ativa",
+        "revoked": "Revogada",
+        "expired": "Expirada"
+      },
+      "never": "Nunca",
+      "revokedOn": "Revogada em {date}"
+    },
+    "revoke": {
+      "open": "Revogar",
+      "context": "a chave {label} ({prefix})",
+      "warning": "Quem usa esta chave perde o acesso na hora. Não dá para desfazer.",
+      "submit": "Confirmar revogação"
+    },
+    "issue": {
+      "title": "Emitir chave",
+      "label": "Nome da chave",
+      "validity": "Validade",
+      "days": "{days} dias",
+      "submit": "Emitir chave",
+      "sending": "Enviando…",
+      "signIn": "Entrar",
+      "blocked": "Conta suspensa: reative-a para emitir uma chave.",
+      "createdTitle": "Chave “{label}” emitida",
+      "warning": "Copie a chave agora e entregue-a à pessoa por um canal seguro: ela não será mostrada de novo.",
+      "expires": "Vence em {date}.",
+      "copy": "Copiar chave",
+      "copied": "Chave copiada",
+      "copyFailed": "Não foi possível copiar. A chave está selecionada: copie com o teclado ou o menu do navegador.",
+      "done": "Já guardei a chave"
+    },
+    "usage": {
+      "title": "Uso nos últimos 30 dias",
+      "accountTitle": "Uso nos últimos 30 dias",
+      "empty": "Não houve uso nos últimos 30 dias.",
+      "tableRegion": "Tabela de uso, com rolagem lateral",
+      "account": "Conta",
+      "day": "Dia",
+      "days": "Dias com uso",
+      "requests": "Requisições",
+      "rows": "Linhas"
+    },
+    "plans": {
+      "title": "Planos e teto global",
+      "perAccount": "Planos",
+      "global": "Teto global",
+      "tableRegion": "Tabela de planos, com rolagem lateral",
+      "columns": {
+        "name": "Plano",
+        "description": "Descrição",
+        "perMinute": "Requisições por minuto",
+        "burst": "Rajada",
+        "perDay": "Requisições por dia",
+        "rowsPerDay": "Linhas por dia"
+      },
+      "expensive": "Consultas pesadas simultâneas"
+    },
+    "audit": {
+      "title": "Auditoria",
+      "limit": "Quantidade de registros",
+      "last": "Últimos {count}",
+      "empty": "Não há registros.",
+      "tableRegion": "Tabela de auditoria, com rolagem lateral",
+      "columns": {
+        "at": "Quando",
+        "actor": "Quem",
+        "action": "Ação",
+        "email": "Conta",
+        "prefix": "Chave",
+        "detail": "Detalhe"
+      }
     }
   }
 }

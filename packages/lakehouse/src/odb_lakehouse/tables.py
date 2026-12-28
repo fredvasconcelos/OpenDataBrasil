@@ -17,12 +17,13 @@ na Fase 3 com benchmarks.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import polars as pl
-from deltalake import CommitProperties, DeltaTable
+import pyarrow as pa
+from deltalake import CommitProperties, DeltaTable, write_deltalake
 
 from odb_common.storage import LakehouseLayout, Layer, StorageError, uri_to_local_path
 from odb_lakehouse.disk import ensure_capacity
@@ -58,6 +59,33 @@ def _check_identifiers(names: Sequence[str], what: str) -> None:
     if bad:
         msg = f"{what} com nome inválido (use snake_case minúsculo): {bad}"
         raise TableWriteError(msg)
+
+
+# Tipo do valor antes e depois da ADR-0053 (D-R1). O vigente é o ``VALUE_DTYPE`` do
+# processamento; aqui só a conversão de leitura, sem depender daquele pacote.
+LEGACY_DECIMAL = pl.Decimal(38, 6)
+CURRENT_DECIMAL = pl.Decimal(38, 13)
+
+
+def _decimal_scales(schema: pa.Schema) -> dict[str, tuple[int, int]]:
+    return {f.name: (f.type.precision, f.type.scale) for f in schema if pa.types.is_decimal(f.type)}
+
+
+def scale_mismatch(table_uri: str, frame: pl.DataFrame | pl.Schema) -> list[str]:
+    """Colunas decimais cuja escala no quadro difere da gravada na tabela (ADR-0053)."""
+    if not DeltaTable.is_deltatable(table_uri):
+        return []
+    stored = _decimal_scales(pa.schema(DeltaTable(table_uri).schema().to_arrow()))
+    schema = frame if isinstance(frame, pl.Schema) else frame.schema
+    out = []
+    for name, dtype in schema.items():
+        if (
+            isinstance(dtype, pl.Decimal)
+            and name in stored
+            and stored[name] != (dtype.precision, dtype.scale)
+        ):
+            out.append(f"{name}: {stored[name]} → ({dtype.precision}, {dtype.scale})")
+    return out
 
 
 class DeltaWriter:
@@ -106,6 +134,118 @@ class DeltaWriter:
             metrics=dict(last.get("operationMetrics", {})),
         )
 
+    def write_batches(
+        self,
+        table_uri: str,
+        frames: Iterable[pl.DataFrame],
+        *,
+        run_id: str,
+        partition_by: Sequence[str] = (),
+    ) -> WriteResult:
+        """Consome lotes sequenciais em um commit, sem abrir todas as fontes juntas."""
+        iterator = iter(frames)
+        first = next(iterator, None)
+        if first is None:
+            raise TableWriteError("Escrita em lotes exige ao menos um quadro com schema")
+        self._preflight(table_uri, first.head(0))
+        _check_identifiers(partition_by, "colunas de partição")
+        expected = first.schema
+        arrow_schema = first.to_arrow().schema
+
+        def batches() -> Iterable[pa.RecordBatch]:
+            yield from first.to_arrow().to_batches()
+            for frame in iterator:
+                if frame.schema != expected:
+                    raise TableWriteError("Schema do lote diverge do primeiro quadro")
+                yield from frame.to_arrow().to_batches()
+
+        with self._lock.hold(table_uri):
+            if DeltaTable.is_deltatable(table_uri):
+                raise TableWriteError("Tabela em fluxo já existe; reutilize sua versão explícita")
+            stream = pa.RecordBatchReader.from_batches(arrow_schema, batches())
+            write_deltalake(
+                table_uri,
+                stream,
+                mode="error",
+                partition_by=list(partition_by),
+                target_file_size=16 * 1024**2,
+                commit_properties=_commit_properties(run_id, "write:error"),
+            )
+            return self._committed(table_uri, "write:error", run_id)
+
+    def rewrite_batches(
+        self,
+        table_uri: str,
+        frames: Iterable[pl.DataFrame],
+        *,
+        run_id: str,
+    ) -> WriteResult:
+        """Regrava a tabela inteira por lotes numa versão nova, com troca de schema.
+
+        Para migrações pedidas pelo operador (ADR-0053: valor com 13 casas). O
+        particionamento continua o mesmo; as versões anteriores seguem legíveis por versão,
+        e os releases que as fixaram não mudam.
+        """
+        iterator = iter(frames)
+        first = next(iterator, None)
+        if first is None:
+            raise TableWriteError("Regravação em lotes exige ao menos um quadro com schema")
+        self._preflight(table_uri, first.head(0))
+        expected = first.schema
+        arrow_schema = first.to_arrow().schema
+
+        def batches() -> Iterable[pa.RecordBatch]:
+            yield from first.to_arrow().to_batches()
+            for frame in iterator:
+                if frame.schema != expected:
+                    raise TableWriteError("Schema do lote diverge do primeiro quadro")
+                yield from frame.to_arrow().to_batches()
+
+        with self._lock.hold(table_uri):
+            if not DeltaTable.is_deltatable(table_uri):
+                raise TableWriteError("Regravação exige tabela existente")
+            current = DeltaTable(table_uri)
+            validate_table(current)
+            parts = list(current.metadata().partition_columns)
+            stream = pa.RecordBatchReader.from_batches(arrow_schema, batches())
+            write_deltalake(
+                table_uri,
+                stream,
+                mode="overwrite",
+                schema_mode="overwrite",
+                partition_by=parts or None,
+                target_file_size=16 * 1024**2,
+                commit_properties=_commit_properties(run_id, "write:rewrite"),
+            )
+            return self._committed(table_uri, "write:rewrite", run_id)
+
+    def write_lazy(
+        self,
+        table_uri: str,
+        frame: pl.LazyFrame,
+        *,
+        run_id: str,
+        partition_by: Sequence[str] = (),
+    ) -> WriteResult:
+        """Cria uma tabela em fluxo, em um commit, sem coletar o quadro inteiro."""
+        schema = frame.collect_schema()
+        self._preflight(table_uri, pl.DataFrame(schema=schema))
+        _check_identifiers(partition_by, "colunas de partição")
+        with self._lock.hold(table_uri):
+            if DeltaTable.is_deltatable(table_uri):
+                raise TableWriteError("Tabela em fluxo já existe; reutilize sua versão explícita")
+            frame.sink_delta(
+                table_uri,
+                mode="error",
+                engine="streaming",
+                delta_write_options={
+                    "partition_by": list(partition_by),
+                    "commit_properties": _commit_properties(run_id, "write:error"),
+                    "target_file_size": 16 * 1024**2,
+                },
+            )
+            return self._committed(table_uri, "write:error", run_id)
+
     def write(
         self,
         table_uri: str,
@@ -135,6 +275,13 @@ class DeltaWriter:
         satisfazer o predicado.
         """
         self._preflight(table_uri, frame)
+        if not overwrite_schema and (changed_scale := scale_mismatch(table_uri, frame)):
+            msg = (
+                f"{table_uri}: escala decimal diferente da gravada ({'; '.join(changed_scale)}). "
+                "Migre a tabela antes (ADR-0053): "
+                "infrastructure/scripts/migrar_valor_13_casas.py"
+            )
+            raise TableWriteError(msg)
         predicate = None
         if replace_where is not None:
             predicate = self._replace_predicate(frame, replace_where, mode)
@@ -273,6 +420,12 @@ class DeltaWriter:
         não aparecem no lote permanecem inalteradas. Não há exclusão por merge.
         """
         self._preflight(table_uri, frame)
+        if changed_scale := scale_mismatch(table_uri, frame):
+            msg = (
+                f"{table_uri}: escala decimal diferente da gravada ({'; '.join(changed_scale)}). "
+                "Migre a tabela antes (ADR-0053)"
+            )
+            raise TableWriteError(msg)
         if not keys:
             msg = "merge exige ao menos uma coluna de chave"
             raise TableWriteError(msg)
@@ -333,11 +486,20 @@ class DeltaReader:
         return True
 
     def scan(self, table_uri: str, version: int) -> pl.LazyFrame:
-        """``LazyFrame`` de uma versão fixada."""
+        """``LazyFrame`` de uma versão fixada, com o valor no tipo vigente.
+
+        Versões gravadas antes da ADR-0053 têm o valor em ``decimal(38, 6)``; a leitura as
+        entrega em ``decimal(38, 13)``, sem perda, para que pipelines e conferências vejam
+        um só tipo. A tabela gravada não muda.
+        """
         if version < 0:
             msg = f"versão inválida: {version}"
             raise ValueError(msg)
-        return pl.scan_delta(table_uri, version=version)
+        lazy = pl.scan_delta(table_uri, version=version)
+        legacy = [n for n, dt in lazy.collect_schema().items() if dt == LEGACY_DECIMAL]
+        if legacy:
+            lazy = lazy.with_columns(pl.col(n).cast(CURRENT_DECIMAL) for n in legacy)
+        return lazy
 
     def history(self, table_uri: str, limit: int | None = None) -> list[dict[str, Any]]:
         """Histórico de commits, do mais recente para o mais antigo."""

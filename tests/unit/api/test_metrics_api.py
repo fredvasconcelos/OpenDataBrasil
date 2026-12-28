@@ -152,7 +152,10 @@ class FakeResolver:
 
 class FakeKpis:
     def serialized(self, ctx: Any) -> tuple[bytes, dict[str, bytes]]:
-        return json.dumps(NAV).encode(), {}
+        raise AssertionError("a página Métricas não pode ler a navegação completa")
+
+    def serialized_index(self, ctx: Any) -> bytes:
+        return json.dumps(NAV).encode()
 
 
 def _client(reader: FakeReader | None) -> TestClient:
@@ -292,3 +295,22 @@ def test_acumulado_desde_a_coleta_supera_um_ano() -> None:
 def test_acumulado_sem_coleta_permanece_indisponivel() -> None:
     with _client(FakeReader(started=None)) as client:
         assert client.get("/api/v1/metrics/summary?period=all").status_code == 404
+
+
+def test_titles_built_once_per_release() -> None:
+    # Release imutável: os títulos são montados uma vez, sem o prazo de 5 minutos, e
+    # pedidos simultâneos esperam a mesma montagem.
+    clock = [0.0]
+    service = MetricsService(FakeReader(), clock=lambda: clock[0], today=lambda: TODAY)  # type: ignore[arg-type]
+    calls: list[str] = []
+
+    def build(rid: str) -> dict[str, tuple[str, str]]:
+        calls.append(rid)
+        return {"pop": ("Pop.", rid)}
+
+    assert service.titles("r1", lambda: build("r1"))["pop"][1] == "r1"
+    clock[0] = 10_000.0
+    service.titles("r1", lambda: build("r1"))
+    assert calls == ["r1"]
+    assert service.titles("r2", lambda: build("r2"))["pop"][1] == "r2"
+    assert calls == ["r1", "r2"]

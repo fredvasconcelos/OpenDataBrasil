@@ -5,11 +5,15 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { ThemeIcon } from "@/components/ThemeIcon";
-import { type CatalogKpi, dimensionsText, periodRange } from "@/lib/catalog";
+import { type CatalogKpi, periodRange } from "@/lib/catalog";
+import { previewOf } from "@/lib/catalogLayers";
 import { themeStyle, themeVisual } from "@/lib/themes";
+import type { KpiIndex } from "@/lib/types";
+import { useThemeDetails } from "@/lib/useCatalog";
+import { License } from "@/components/License";
 
 interface Props {
-  item: CatalogKpi;
+  item: CatalogKpi<KpiIndex>;
   releaseId: string | null;
   onClose: () => void;
 }
@@ -17,12 +21,16 @@ interface Props {
 // Prévia do indicador (pop-up do Início, Design System ODBr v2.3): faixa na cor do tema
 // com caminho e situação, nome, descrição, metadados, limitações e "Abrir no painel".
 // Diálogo modal: foco vai para "Fechar", Esc ou clique no véu fecham, o foco volta ao botão de origem.
+// Catálogo em camadas (ADR-0046, E1): o nome vem da L1; os metadados, do tema (L2), sob demanda.
 export function KpiPreview({ item, releaseId, onClose }: Props) {
   const t = useTranslations();
   const close = useRef<HTMLButtonElement>(null);
-  const { kpi } = item;
+  const details = useThemeDetails(releaseId, [item.theme.theme_id]);
+  const detail = details[item.theme.theme_id] ?? null;
+  const kpi = previewOf(item.kpi, detail);
   const visual = themeVisual(item.theme);
-  const dims = dimensionsText(kpi);
+  const [main, ...others] = kpi.dimensions;
+  const pending = detail ? null : "…";
   const level = (l: string) => (t.has(`levels.${l}`) ? t(`levels.${l}`) : l);
 
   useEffect(() => {
@@ -41,7 +49,7 @@ export function KpiPreview({ item, releaseId, onClose }: Props) {
   return (
     <div className="modal-layer">
       <div className="modal-veil" onClick={onClose} aria-hidden="true" />
-      <div className="kpi-preview" role="dialog" aria-modal="true" aria-labelledby="kpi-preview-title" style={themeStyle(visual.family)}>
+      <div className="kpi-preview" role="dialog" aria-modal="true" aria-labelledby="kpi-preview-title" aria-busy={!detail} style={themeStyle(visual.family)}>
         <div className="kpi-preview-band">
           <ThemeIcon icon={visual.icon} size={20} />
           <span className="kpi-preview-path">
@@ -59,30 +67,30 @@ export function KpiPreview({ item, releaseId, onClose }: Props) {
           <dl className="meta">
             <dt>{t("catalog.source")}</dt>
             <dd>
-              {t("catalog.table", { id: kpi.source.source_table_id })}
-              {kpi.source.reference_url ? (
+              {t("catalog.table", { id: kpi.source_table_id })}
+              {kpi.reference_url ? (
                 <>
                   {" · "}
-                  <a href={kpi.source.reference_url} target="_blank" rel="noopener noreferrer">
+                  <a href={kpi.reference_url} target="_blank" rel="noopener noreferrer">
                     {t("catalog.officialSource")}
                   </a>
                 </>
               ) : null}
             </dd>
             <dt>{t("catalog.mainDimension")}</dt>
-            <dd>{dims.main ?? t("catalog.totalOnly")}</dd>
+            <dd>{pending ?? main ?? t("catalog.totalOnly")}</dd>
             <dt>{t("catalog.otherDimensions")}</dt>
-            <dd>{dims.others ?? "—"}</dd>
+            <dd>{pending ?? (others.length ? others.join("; ") : "—")}</dd>
             <dt>{t("catalog.unit")}</dt>
-            <dd>{kpi.unit || "—"}</dd>
+            <dd>{pending ?? (kpi.unit || "—")}</dd>
             <dt>{t("catalog.periods")}</dt>
-            <dd>{periodRange(kpi.periods)}</dd>
+            <dd>{pending ?? periodRange(kpi.periods)}</dd>
             <dt>{t("catalog.mapLevels")}</dt>
             <dd className="pills">
-              {kpi.map_levels.length ? kpi.map_levels.map((l) => <span key={l}>{level(l)}</span>) : "—"}
+              {pending ?? (kpi.map_levels.length ? kpi.map_levels.map((l) => <span key={l}>{level(l)}</span>) : "—")}
             </dd>
             <dt>{t("catalog.license")}</dt>
-            <dd>{kpi.source.license_id ?? "—"}</dd>
+            <dd>{pending ?? <License id={kpi.license_id} />}</dd>
             {releaseId ? (
               <>
                 <dt>{t("catalog.version")}</dt>
@@ -101,7 +109,7 @@ export function KpiPreview({ item, releaseId, onClose }: Props) {
             </div>
           ) : null}
           <div className="kpi-preview-actions">
-            <Link className="btn-primary" href={`/dashboard?kpi=${encodeURIComponent(kpi.kpi_id)}`}>
+            <Link className="btn-primary" href={`/estatisticas/painel?kpi=${encodeURIComponent(kpi.kpi_id)}`}>
               {t("home.open")}
             </Link>
             <span className="muted small">{t("catalog.escCloses")}</span>

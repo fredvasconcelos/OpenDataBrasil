@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Indicadores
-         * @description Indicadores publicados no release ativo, com busca simples por texto.
+         * @description Indicadores publicados no release ativo, com busca simples por texto e paginação.
          */
         get: operations["indicators_api_v1_indicators_get"];
         put?: never;
@@ -114,6 +114,9 @@ export interface paths {
         /**
          * Árvore temática
          * @description Árvore temática da Gold: grupo → indicador → classificação → categoria.
+         *
+         *     Em ordem de exibição, um pai sempre antes dos filhos. Para navegar sem baixar a árvore
+         *     inteira, peça os grupos (``parent`` ausente, ``depth`` 0) e depois os filhos de cada nó.
          */
         get: operations["tree_api_v1_indicators_tree_get"];
         put?: never;
@@ -711,6 +714,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contas/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportação das contas para BI
+         * @description ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.
+         *
+         *     Use o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários
+         *     por padrão. O agrupamento da tela não altera o grão do arquivo. O código do
+         *     favorecido segue a Gold, com CPF mascarado na fonte.
+         */
+        get: operations["export_api_v1_contas_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contas/favorecidos/{recipient_id}": {
         parameters: {
             query?: never;
@@ -994,6 +1021,11 @@ export interface components {
             partial: boolean;
             /** Period Notes */
             period_notes?: components["schemas"]["PeriodStatusOut"][];
+            /**
+             * Source Components
+             * @description Composição do recorte da tabela quando group_by=value_source, lente A. Valores do release fixado; ausência da lista não significa complemento zero.
+             */
+            source_components?: components["schemas"]["ContasSourceOut"][];
         };
         /**
          * ContasRankingOut
@@ -1057,6 +1089,30 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["SeriesLineOut"][];
             provenance: components["schemas"]["ContasProvenance"];
+        };
+        /**
+         * ContasSourceOut
+         * @description Componente monetário do recorte consultado, com referência e método de conferência.
+         */
+        ContasSourceOut: {
+            /** Source Id */
+            source_id: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: number;
+            /** Value Exact */
+            value_exact: string;
+            /** Periods */
+            periods: string[];
+            /** Reference Url */
+            reference_url?: string | null;
+            /** Download Url */
+            download_url?: string | null;
+            /** License */
+            license?: string | null;
+            /** Instructions */
+            instructions: string;
         };
         /**
          * ContasTableOut
@@ -1343,6 +1399,17 @@ export interface components {
         DimensionOut: {
             /** Classification Id */
             classification_id: string;
+            /**
+             * Sum Categories
+             * @default true
+             */
+            sum_categories: boolean;
+            /**
+             * Total Published
+             * @description False quando a fonte não publica Total (ADR-0053): o KPI é sempre detalhado por esta dimensão e nunca mostra nem soma um Total.
+             * @default true
+             */
+            total_published: boolean;
             /** Label */
             label: string;
             /**
@@ -1381,6 +1448,24 @@ export interface components {
              * @default []
              */
             source_table_ids: string[];
+        };
+        /**
+         * DisplayOut
+         * @description Como o portal exibe os valores do indicador (ADR-0047, D8.2). A API não converte.
+         */
+        DisplayOut: {
+            /** Unit Published */
+            unit_published: string;
+            /** Unit Base */
+            unit_base?: string | null;
+            /** Factor */
+            factor?: number | null;
+            /** Kind */
+            kind: string;
+            /** Abbreviate */
+            abbreviate: boolean;
+            /** Rule Version */
+            rule_version: string;
         };
         /**
          * ErrorBody
@@ -1467,7 +1552,7 @@ export interface components {
              * @default csv
              * @enum {string}
              */
-            format: "csv" | "xlsx" | "parquet" | "json";
+            format: "csv" | "xlsx" | "parquet" | "json" | "bi";
         };
         /**
          * ExportOptionsOut
@@ -1484,6 +1569,36 @@ export interface components {
             };
             /** Max Rows */
             max_rows: number;
+        };
+        /**
+         * FamilyMemberOut
+         * @description Tabela de uma família (ADR-0046): o KPI antigo e as opções que ela publica juntas.
+         */
+        FamilyMemberOut: {
+            /** Table Id */
+            table_id: string;
+            /** Kpi Id */
+            kpi_id: string;
+            /**
+             * Options
+             * @description classification_id das opções do Detalhar por que esta tabela cruza.
+             */
+            options: string[];
+        };
+        /**
+         * FamilyOut
+         * @description Família de tabelas irmãs (ADR-0046): mesma variável e mesmo Total.
+         */
+        FamilyOut: {
+            /** Family Id */
+            family_id: string;
+            /** Base Table Id */
+            base_table_id: string;
+            /**
+             * Members
+             * @description Só se cruzam opções que um mesmo membro publica (D6.2).
+             */
+            members: components["schemas"]["FamilyMemberOut"][];
         };
         /**
          * FilterOut
@@ -1720,6 +1835,12 @@ export interface components {
             time_aggregation?: ("sum" | "mean" | "last" | "compound") | null;
             temporal?: components["schemas"]["TemporalCapabilitiesOut"];
             source: components["schemas"]["KpiSourceOut"];
+            /** Phases */
+            phases?: components["schemas"]["SeriesPhaseOut"][] | null;
+            display?: components["schemas"]["DisplayOut"] | null;
+            value_encoding?: components["schemas"]["NominalEncodingOut"] | null;
+            family?: components["schemas"]["FamilyOut"] | null;
+            universes?: components["schemas"]["UniversesOut"] | null;
         };
         /**
          * KpiSourceOut
@@ -2016,6 +2137,32 @@ export interface components {
             themes: components["schemas"]["ThemeOut"][];
         };
         /**
+         * NominalEncodingOut
+         * @description Dicionário reversível de categorias, sem ordem ou magnitude (ADR-0055).
+         */
+        NominalEncodingOut: {
+            /** Labels */
+            labels: {
+                [key: string]: number;
+            };
+            /** Meanings */
+            meanings?: {
+                [key: string]: string;
+            };
+            /**
+             * Ordered
+             * @default false
+             * @constant
+             */
+            ordered: false;
+            /**
+             * Aggregatable
+             * @default false
+             * @constant
+             */
+            aggregatable: false;
+        };
+        /**
          * OrganTotalOut
          * @description Órgão pagador ou concedente.
          */
@@ -2276,6 +2423,11 @@ export interface components {
             breakdown_label: string;
             /** Value */
             value: number | null;
+            /**
+             * Value Exact
+             * @description Valor decimal exato da Gold, sem conversão para ponto flutuante.
+             */
+            value_exact?: string | null;
             /** Value Status */
             value_status: string;
             /** Unit */
@@ -2505,6 +2657,22 @@ export interface components {
             /** Share Methods */
             share_methods?: ("published_total" | "published_group" | "displayed_sum" | "none")[];
             provenance: components["schemas"]["Provenance"];
+        };
+        /**
+         * SeriesPhaseOut
+         * @description Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos.
+         */
+        SeriesPhaseOut: {
+            /** Table Id */
+            table_id: string;
+            /** First Period */
+            first_period: string;
+            /** Last Period */
+            last_period: string;
+            /** Regime */
+            regime: string;
+            /** Change Note */
+            change_note?: string | null;
         };
         /**
          * SeriesPointOut
@@ -2746,6 +2914,37 @@ export interface components {
             classification_id: string | null;
             /** Category Key */
             category_key: string | null;
+        };
+        /**
+         * UniverseOptionOut
+         * @description Um universo do conceito (ADR-0054): o KPI que o publica, com a tabela de origem.
+         */
+        UniverseOptionOut: {
+            /** Kpi Id */
+            kpi_id: string;
+            /** Label */
+            label: string;
+            /** Full Label */
+            full_label: string;
+            /** Table Ids */
+            table_ids: string[];
+        };
+        /**
+         * UniversesOut
+         * @description Variações de universo de um conceito (ADR-0054), do mais amplo ao mais específico.
+         */
+        UniversesOut: {
+            /** Concept Id */
+            concept_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Note
+             * @description Mudança de metodologia entre edições (ex.: idade mínima).
+             */
+            note?: string | null;
+            /** Options */
+            options: components["schemas"]["UniverseOptionOut"][];
         };
     };
     responses: never;
@@ -3023,6 +3222,10 @@ export interface operations {
             query?: {
                 /** @description Texto no nome ou descrição. */
                 q?: string | null;
+                /** @description Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count. */
+                limit?: number | null;
+                /** @description Itens a pular. */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -3088,7 +3291,14 @@ export interface operations {
     };
     tree_api_v1_indicators_tree_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Só os filhos diretos deste node_key. */
+                parent?: string | null;
+                /** @description Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count. */
+                limit?: number | null;
+                /** @description Nós a pular. */
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5266,6 +5476,92 @@ export interface operations {
             };
             /** @description Recurso inexistente no release */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Regra semântica ou parâmetro inválido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Limite de requisições */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Sem release ativo ou motor ocupado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Tempo de consulta excedido */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    export_api_v1_contas_export_get: {
+        parameters: {
+            query?: {
+                format?: "bi";
+                /** @description Território, ex.: uf:25. */
+                geography_key?: string;
+                /** @description A: transferências; B: favorecidos. */
+                lens?: "A" | "B";
+                group_by?: string;
+                /** @description dimensão:código (repetível), ex.: function:10. Até 10. */
+                filter?: string[] | null;
+                include_intermediaries?: boolean;
+                /** @description Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026). */
+                periods?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Recurso inexistente no release */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Exportação acima do limite de linhas */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

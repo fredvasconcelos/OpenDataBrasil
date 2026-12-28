@@ -42,7 +42,7 @@ def _catalog(levels: tuple[str, ...] = ("regiao",)) -> Any:
 
 def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return pl.DataFrame(
-        rows, schema_overrides={"value": pl.Decimal(38, 6), "flags": pl.List(pl.String)}
+        rows, schema_overrides={"value": pl.Decimal(38, 13), "flags": pl.List(pl.String)}
     )
 
 
@@ -119,7 +119,7 @@ def test_sigilo_preservado_com_soma_parcial_das_ufs_publicadas() -> None:
     region = out.filter(pl.col("level_id") == "regiao").row(0, named=True)
     assert region["value"] == 50
     assert region["value_status"] == "partial_sum"
-    assert region["value_raw"] == "50.000000"
+    assert region["value_raw"] == "50"
     assert "contains_suppressed" in region["flags"]
     assert out.filter(pl.col("geography_key") == "uf:41")["value_status"][0] == "suppressed"
 

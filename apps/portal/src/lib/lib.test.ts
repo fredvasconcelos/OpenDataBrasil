@@ -7,9 +7,30 @@ import { rewindForD3 } from "./geo";
 import { MISSING_COLOR, ZERO_COLOR, nextNice, niceCuts, quantileScale, snapNice } from "./scale";
 import { indexTitle, unitShort } from "./format";
 import { navFixture } from "./fixtures";
-import { allKpis, canAccumulate, canCross, grainPeriods, periodQuery, readState, writeState } from "./state";
+import { allKpis, canAccumulate, canCross, detailDimensions, grainPeriods, periodQuery, readState, writeState } from "./state";
 import { fitView, levelOf, nextLevel, previousLevel, validFocus, zoomDecision, zoomLadder } from "./zoom";
 import type { GeoCollection, Kpi, Navigation } from "./types";
+
+it("oculta abrangência única e normaliza links antigos sem apagar a dimensão da ficha", () => {
+  const original = allKpis<Kpi>(navFixture)[0]!;
+  const scope = {
+    ...original.dimensions[0]!,
+    classification_id: "abrangsinesp",
+    label: "Abrangência",
+    categories: [{ category_key: "abrangsinesp:estadual", category_id: "estadual", name: "Estadual", full_name: "Estadual", depth: 0 }],
+    explorable_categories: [],
+  };
+  const kpi = { ...original, dimensions: [scope] } as Kpi;
+  const nav = { ...navFixture, dimension_order: [...navFixture.dimension_order, "abrangsinesp"] };
+  const params = new URLSearchParams({ kpi: kpi.kpi_id, dim: "abrangsinesp", cat: "abrangsinesp:estadual" });
+  expect(detailDimensions(kpi)).toEqual([]);
+  expect(readState(params, nav, kpi).dimensions).toEqual([]);
+  expect(readState(params, nav, kpi).categories).toEqual([]);
+  expect(kpi.dimensions).toHaveLength(1);
+  const mixed = { ...kpi, dimensions: [{ ...scope, categories: [...scope.categories, { category_key: "abrangsinesp:policia-federal", category_id: "policia-federal", name: "Polícia Federal", full_name: "Polícia Federal", depth: 0 }] }] } as Kpi;
+  expect(detailDimensions(mixed)).toHaveLength(1);
+  expect(readState(params, nav, mixed).dimensions).toEqual(["abrangsinesp"]);
+});
 
 describe("format", () => {
   it("formata em pt-BR e nunca transforma ausência em zero", () => {
@@ -176,7 +197,7 @@ describe("state", () => {
     periods,
     levels,
     map_levels: levels.filter((l) => l !== "terra_indigena"),
-    dimensions: dims.map((d) => ({ classification_id: d, label: d, full_label: d, partition_id: d, total_category_key: `${d}:0`, categories: [], levels: [] as string[], source_table_ids: [] as string[] })),
+    dimensions: dims.map((d) => ({ classification_id: d, sum_categories: true, total_published: true, label: d, full_label: d, partition_id: d, total_category_key: `${d}:0`, categories: [], levels: [] as string[], source_table_ids: [] as string[] })),
     exclusive_dimensions: false,
     crossed: [],
     crossed_levels: [],
@@ -512,4 +533,41 @@ describe("periodQuery (ADR-0026)", () => {
     expect(writeState(s)).toContain("acumular=1");
     expect(canAccumulate({ ...flow, time_aggregation: "mean" } as Kpi)).toBe(false);
   });
+});
+
+
+it("preserva divisões nativas na URL e mantém o mapa no Total quando não pode somar", async () => {
+  const { dimensionCategories, normalizeCategories, mapCategories } = await import("./state");
+  const dimension = {
+    classification_id: "c12762", sum_categories: false,
+    categories: [{ category_key: "c12762:B", name: "B", parent_category_key: "c12762:total" }],
+    explorable_categories: [{ category_key: "c12762:05", name: "05", parent_category_key: "c12762:B" }],
+  } as Parameters<typeof dimensionCategories>[0];
+  const kpi = { dimensions: [dimension] } as Parameters<typeof mapCategories>[0];
+  expect(dimensionCategories(dimension).map((c) => c.category_key)).toEqual(["c12762:B", "c12762:05"]);
+  expect(normalizeCategories(kpi, ["c12762"], ["c12762:B", "c12762:05"])).toEqual(["c12762:B", "c12762:05"]);
+  expect(mapCategories(kpi, ["c12762:B", "c12762:05"])).toEqual([]);
+  expect(mapCategories(kpi, ["c12762:05"])).toEqual(["c12762:05"]);
+});
+
+it("sem Total publicado (ADR-0053): sempre detalhado e o mapa mostra uma categoria nomeada", async () => {
+  const { mapCategories, mapCategoryNames, requiredDimensions } = await import("./state");
+  const sexo = {
+    classification_id: "t9651c2", sum_categories: false, total_published: false,
+    categories: [
+      { category_key: "t9651c2:4", name: "Homens", parent_category_key: "t9651c2:semtotal" },
+      { category_key: "t9651c2:5", name: "Mulheres", parent_category_key: "t9651c2:semtotal" },
+    ],
+  };
+  const kpi = { dimensions: [sexo] } as unknown as Parameters<typeof mapCategories>[0];
+  expect(requiredDimensions(kpi)).toEqual(["t9651c2"]);
+  // Sem escolha, o mapa mostra a primeira categoria publicada, e diz qual.
+  expect(mapCategories(kpi, [])).toEqual([]);
+  expect(mapCategoryNames(kpi, [])).toEqual(["Homens"]);
+  // Com várias escolhidas, o mapa mostra a primeira escolhida; nada é somado.
+  expect(mapCategories(kpi, ["t9651c2:5", "t9651c2:4"])).toEqual(["t9651c2:5"]);
+  expect(mapCategoryNames(kpi, ["t9651c2:5", "t9651c2:4"])).toEqual(["Mulheres"]);
+  const comTotal = { dimensions: [{ ...sexo, total_published: true }] } as unknown as Parameters<typeof mapCategories>[0];
+  expect(requiredDimensions(comTotal)).toEqual([]);
+  expect(mapCategoryNames(comTotal, [])).toEqual([]);
 });

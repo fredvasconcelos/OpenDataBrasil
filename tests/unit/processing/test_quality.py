@@ -73,7 +73,7 @@ def test_divergence_is_warning_with_details() -> None:
     )
     warn = results["reconciliation.9324.n3_n1"]
     assert warn.status is CheckStatus.WARN
-    assert warn.details["divergent"][0]["difference"] == "11968.000000"
+    assert warn.details["divergent"][0]["difference"] == "11968"
     assert results["reconciliation.9324.n3_n2"].status is CheckStatus.WARN
     assert not blocking(list(results.values()))
 

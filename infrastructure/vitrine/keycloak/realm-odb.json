@@ -1,0 +1,210 @@
+{
+  "realm": "odb",
+  "displayName": "OpenDataBrasil",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "resetPasswordAllowed": true,
+  "verifyEmail": true,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60,
+  "passwordPolicy": "length(12) and maxLength(128) and notUsername and notEmail and passwordHistory(3)",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["pt-BR", "en", "es"],
+  "defaultLocale": "pt-BR",
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR", "LOGOUT", "CODE_TO_TOKEN", "CODE_TO_TOKEN_ERROR", "UPDATE_PASSWORD", "UPDATE_TOTP", "REMOVE_TOTP"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "smtpServer": {
+    "host": "${ODB_KC_SMTP_HOST}",
+    "port": "${ODB_KC_SMTP_PORT}",
+    "from": "${ODB_KC_SMTP_FROM}",
+    "fromDisplayName": "${ODB_KC_SMTP_FROM_DISPLAY_NAME}",
+    "auth": "${ODB_KC_SMTP_AUTH}",
+    "user": "${ODB_KC_SMTP_USER}",
+    "password": "${ODB_KC_SMTP_PASSWORD}",
+    "starttls": "${ODB_KC_SMTP_STARTTLS}",
+    "ssl": "${ODB_KC_SMTP_SSL}"
+  },
+  "attributes": {
+    "acr.loa.map": "{\"senha\":1,\"otp\":2}"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "odb-admin",
+        "description": "Administração de contas, chaves e quotas da API externa (ADR-0066). Só pela rede local, com TOTP (E4d)."
+      }
+    ]
+  },
+  "scopeMappings": [
+    {
+      "client": "odb-admin",
+      "roles": ["odb-admin"]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "TOTP a cada login administrativo",
+      "config": {
+        "loa-condition-level": "2",
+        "loa-max-age": "0"
+      }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "id": "8510ab14-2f03-4001-8423-d30ad1c39a91",
+      "alias": "Administração ODB",
+      "description": "Exige senha e TOTP em cada login do cliente administrativo.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10
+        },
+        {
+          "flowAlias": "Administração ODB - segundo fator",
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20
+        }
+      ]
+    },
+    {
+      "alias": "Administração ODB - segundo fator",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorConfig": "TOTP a cada login administrativo",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "odb-portal",
+      "name": "Portal OpenDataBrasil: Minhas chaves",
+      "description": "Login das pessoas cadastradas para emitir e revogar as próprias chaves de API.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": false,
+      "consentRequired": false,
+      "redirectUris": ["${ODB_KC_PORTAL_URL}/conta/retorno"],
+      "webOrigins": ["${ODB_KC_PORTAL_URL}"],
+      "defaultClientScopes": ["acr", "email", "profile", "roles", "web-origins", "basic"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${ODB_KC_PORTAL_URL}/",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      }
+    },
+    {
+      "clientId": "odb-admin",
+      "name": "Administração da API externa",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "consentRequired": false,
+      "redirectUris": ["http://127.0.0.1:3002/admin/retorno"],
+      "webOrigins": ["http://127.0.0.1:3002"],
+      "defaultClientScopes": ["acr", "email", "profile", "roles", "basic"],
+      "optionalClientScopes": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:3002/admin",
+        "minimum.acr.value": "otp",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "authenticationFlowBindingOverrides": {
+        "browser": "8510ab14-2f03-4001-8423-d30ad1c39a91"
+      },
+      "protocolMappers": [
+        {
+          "name": "Audiência da API administrativa",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "odb-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "odb-admin-api",
+      "name": "Introspecção da API administrativa",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${ODB_KEYCLOAK_ADMIN_API_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "defaultClientScopes": [],
+      "optionalClientScopes": [],
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      }
+    }
+  ]
+}

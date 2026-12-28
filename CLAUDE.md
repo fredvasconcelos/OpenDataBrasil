@@ -459,6 +459,17 @@ A automação de navegador será utilizada somente quando não houver alternativ
 
 Não contornar autenticação, CAPTCHA, mecanismos de bloqueio ou restrições estabelecidas pela fonte.
 
+**Exceção aprovada pelo mantenedor (07/12/2026): download pelo navegador.** Quando uma
+fonte oficial pública recusar o download automatizado (por exemplo, 403 com desafio
+anti-robô), o agente pode obter o arquivo pelo plugin do navegador do mantenedor (Claude in
+Chrome). Limites:
+- só páginas públicas e oficiais;
+- sem resolver CAPTCHA, sem login e sem contornar paywall ou limite de volume;
+- se o navegador também for barrado, parar e avisar;
+- poucos arquivos, em sequência, nunca varredura em massa;
+- cada arquivo guardado com URL, data e hora, SHA-256 e a indicação de que veio pelo
+  navegador.
+
 ## 7.4. Robustez
 
 Implementar:

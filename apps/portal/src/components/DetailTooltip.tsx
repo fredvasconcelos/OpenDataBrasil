@@ -2,14 +2,19 @@
 
 import { AgroIcon } from "@/components/agroIcons";
 import { categoryIcon } from "@/components/agroIconMap";
+import { FaIcon } from "@/components/FaIcon";
+import { FA } from "@/lib/faIcons";
 import { useTranslations } from "next-intl";
-import { useLayoutEffect, useRef } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef } from "react";
 
-import { formatCompact, formatPeriod, formatShare, formatValue, unitSuffix } from "@/lib/format";
+import { formatPublished, formatScaled, isConverted, nounAfter, type UnitDisplay } from "@/lib/displayUnits";
+import { formatPeriod, formatShare, unitSuffix } from "@/lib/format";
 import { SERIES } from "@/lib/theme";
 import type { Detail, DetailNode } from "@/lib/types";
 
 interface Props {
+  /** Escala da unidade (ADR-0047, D7): valores na forma longa e nota única no rodapé. */
+  valueDisplay?: UnitDisplay | null;
   name: string;
   detail: Detail | null;
   loading: boolean;
@@ -55,6 +60,10 @@ const WOMEN = "var(--odbr-series-2)";
 
 type Sex = "m" | "f";
 
+type ValueFormatter = (value: number | null | undefined, status?: string) => string;
+/** Formatação dos valores do tooltip: a da unidade (ADR-0047) quando houver, senão a comum. */
+const ValueFormat = createContext<ValueFormatter>(formatPublished);
+
 function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 }
@@ -73,10 +82,23 @@ function sexPair(nodes: readonly DetailNode[]): [DetailNode, DetailNode] | null 
   return m && f ? [m, f] : null;
 }
 
+/** Reconhece também seleções parciais e sexo com outras dimensões aninhadas. */
+function sexBreakdown(nodes: readonly DetailNode[]): DetailNode[] | null {
+  if (!nodes.length || nodes.length > 3) return null;
+  const known = nodes.some((n) => sexOf(n) !== null);
+  const kind = (n: DetailNode) => sexOf(n) ?? (
+    /^(nao informado|ignorado|sexo nao informado|sexo ignorado)$/.test(normalize(n.label)) &&
+    (known || n.classification_id === "sexosinesp" || n.classification_id === "sexosim") ? "unknown" : null
+  );
+  const kinds = nodes.map(kind);
+  if (kinds.some((k) => k === null) || new Set(kinds).size !== nodes.length) return null;
+  return [...nodes].sort((a, b) => ["m", "f", "unknown"].indexOf(kind(a)!) - ["m", "f", "unknown"].indexOf(kind(b)!));
+}
+
 const childrenOf = (node: DetailNode): DetailNode[] => node.children ?? [];
 const clamp = (share: number | null | undefined) => (share === null || share === undefined ? 0 : Math.max(0, Math.min(100, share)));
 const byValue = (a: DetailNode, b: DetailNode) => (b.value ?? -Infinity) - (a.value ?? -Infinity);
-const shareOrValue = (n: DetailNode) => (n.value === null ? formatValue(n.value, n.status) : formatShare(n.share_pct));
+const shareOrValue = (n: DetailNode) => (n.value === null ? formatPublished(n.value, n.status) : formatShare(n.share_pct));
 const keyOf = (n: DetailNode) => n.category_key ?? n.label;
 
 function hasShare(node: DetailNode): boolean {
@@ -132,6 +154,7 @@ function PairLine({ pair, color }: { pair: [DetailNode, DetailNode]; color: stri
 /** Segundo nível (ex.: produtos de um grupo de lavoura): valor, % do pai e barra na cor dele.
  * Compacto (forma agrupada): os filhos com zero ou sem dado viram uma linha de resumo. */
 function SubList({ nodes, color, compact = false }: { nodes: DetailNode[]; color: string; compact?: boolean }) {
+  const fv = useContext(ValueFormat);
   const t = useTranslations("dashboard");
   const sorted = [...nodes].sort(byValue);
   const shown = compact ? sorted.filter((n) => !emptyChild(n)) : sorted;
@@ -141,7 +164,7 @@ function SubList({ nodes, color, compact = false }: { nodes: DetailNode[]; color
       {shown.map((n) => (
         <li key={keyOf(n)}>
           <span>{n.label}</span>
-          <span>{formatValue(n.value, n.status)}</span>
+          <span>{fv(n.value, n.status)}</span>
           <span>{formatShare(n.share_pct)}</span>
           {n.share_pct !== null && n.share_pct !== undefined ? (
             <span className="tt-sub-bar" aria-hidden="true">
@@ -156,6 +179,7 @@ function SubList({ nodes, color, compact = false }: { nodes: DetailNode[]; color
 }
 
 function Categories({ nodes, compact = false }: { nodes: DetailNode[]; compact?: boolean }) {
+  const fv = useContext(ValueFormat);
   const sorted = [...nodes].sort(byValue);
   const firstPair = sorted.map((n) => sexPair(childrenOf(n))).find(Boolean) ?? null;
   return (
@@ -192,7 +216,7 @@ function Categories({ nodes, compact = false }: { nodes: DetailNode[]; compact?:
                   <CategoryIcon category={n.category_key} />
                   {n.label}
                 </span>
-                <span className="tt-value">{formatValue(n.value, n.status)}</span>
+                <span className="tt-value">{fv(n.value, n.status)}</span>
                 <span className="tt-share">{formatShare(n.share_pct)}</span>
               </div>
               <div className="tt-bar" aria-hidden="true">
@@ -272,8 +296,9 @@ export function matrixWidth(columns: number, vw: number): { width: number; side:
 }
 
 function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolean; sharesNote: string }) {
+  const fv = useContext(ValueFormat);
   const t = useTranslations("dashboard");
-  const baseLabel = (value: number) => t("groupBase", { value: formatValue(value) });
+  const baseLabel = (value: number) => t("groupBase", { value: fv(value) });
   const sorted = [...nodes].sort(byValue);
   const labels = sharedChildren(sorted) ?? [];
   const withShare = sorted.some((n) => n.share_pct !== null);
@@ -293,7 +318,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
                   <CategoryIcon category={n.category_key} />
                   {n.label}
                 </span>
-              <span className="tt-value">{formatValue(n.value, n.status)}</span>
+              <span className="tt-value">{fv(n.value, n.status)}</span>
               {withShare ? <span className="tt-share">{formatShare(n.share_pct)}</span> : null}
               <span className="tt-bar" aria-hidden="true">
                 <span style={{ width: `${barOf(n)}%`, background: color }} />
@@ -340,8 +365,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
                       title={sorted[i]?.children_share_base_value != null ?
                         baseLabel(sorted[i]!.children_share_base_value!) : undefined}
                     >
-                      {c.value === null || c.status === "partial_sum"
-                        ? formatValue(c.value, c.status) : formatCompact(c.value)}
+                      {fv(c.value, c.status)}
                       {c.share_pct !== null && c.share_pct !== undefined ? (
                         <span className="tt-grid-share">({formatShare(c.share_pct)})</span>
                       ) : null}
@@ -358,6 +382,7 @@ function Matrix({ nodes, side, sharesNote }: { nodes: DetailNode[]; side: boolea
 }
 
 function Columns({ nodes }: { nodes: DetailNode[] }) {
+  const fv = useContext(ValueFormat);
   const sorted = [...nodes].sort(byValue);
   return (
     <>
@@ -374,7 +399,7 @@ function Columns({ nodes }: { nodes: DetailNode[] }) {
                   <CategoryIcon category={n.category_key} />
                   {n.label}
                 </span>
-            <span className="tt-value">{formatValue(n.value, n.status)}</span>
+            <span className="tt-value">{fv(n.value, n.status)}</span>
             <span className="tt-share">{formatShare(n.share_pct)}</span>
           </li>
         ))}
@@ -383,62 +408,90 @@ function Columns({ nodes }: { nodes: DetailNode[] }) {
   );
 }
 
-function SexOnly({ pair, note }: { pair: [DetailNode, DetailNode]; note: string }) {
-  const [m, f] = pair;
-  const share = menShare(m, f);
-  const known = m.share_pct !== null || f.share_pct !== null;
+function SexOnly({ nodes, note }: { nodes: DetailNode[]; note: string }) {
+  const fv = useContext(ValueFormat);
+  const m = nodes.find((n) => sexOf(n) === "m");
+  const f = nodes.find((n) => sexOf(n) === "f");
+  const unknown = nodes.find((n) => sexOf(n) === null);
+  const pair = m && f ? [m, f] : null;
+  // Seleção parcial não autoriza completar categorias ou percentuais por diferença.
+  const complete = nodes.every((n) => n.value !== null && n.share_pct != null);
+  const binary = !!pair && !unknown;
+  const known = binary ? m!.share_pct !== null || f!.share_pct !== null
+    : complete && Math.abs(nodes.reduce((sum, n) => sum + (n.share_pct ?? 0), 0) - 100) <= 0.05;
+  const share = binary ? menShare(m!, f!) : clamp(m?.share_pct);
   const menFigures = Math.round(share / 10);
+  const knownFigures = binary ? 10 : Math.round((clamp(m?.share_pct) + clamp(f?.share_pct)) / 10);
+  const cards = pair ? [m!, f!] : nodes;
+  const colorOf = (n: DetailNode) => sexOf(n) === "m" ? MEN : sexOf(n) === "f" ? WOMEN : "var(--odbr-text-muted)";
   return (
     <>
       {known ? (
         <>
-          <div className="tt-figures" role="img" aria-label={`${m.label} ${shareOrValue(m)}, ${f.label} ${shareOrValue(f)}`}>
+          <div className="tt-figures" role="img" aria-label={nodes.map((n) => `${n.label} ${shareOrValue(n)}`).join(", ")}>
             {Array.from({ length: 10 }, (_, i) =>
-              i < menFigures ? <Figure key={i} sex="m" size={26} color={MEN} /> : <Figure key={i} sex="f" size={26} color={WOMEN} />,
+              i < menFigures ? <Figure key={i} sex="m" size={26} color={MEN} /> : i < knownFigures ? <Figure key={i} sex="f" size={26} color={WOMEN} /> : <span key={i} style={{ color: "var(--odbr-text-muted)" }}><FaIcon icon={FA.pessoa} size={26} /></span>,
             )}
           </div>
           <div className="tt-split" aria-hidden="true">
-            <span style={{ width: `${share}%`, background: MEN }} />
-            <span style={{ background: WOMEN }} />
+            {binary ? <><span style={{ width: `${share}%`, background: MEN }} /><span style={{ background: WOMEN }} /></> : nodes.map((n) => <span key={keyOf(n)} style={{ width: `${clamp(n.share_pct)}%`, background: colorOf(n) }} />)}
           </div>
         </>
       ) : null}
       <div className="tt-sexes">
-        <div>
-          <span className="tt-sex-label">
-            <span className="tt-dot" style={{ background: MEN }} aria-hidden="true" />
-            {m.label}
-          </span>
-          <span className="tt-sex-share" style={{ color: MEN }}>
-            {shareOrValue(m)}
-          </span>
-          <span className="tt-sex-value">{formatValue(m.value, m.status)}</span>
-        </div>
-        <div className="end">
-          <span className="tt-sex-label">
-            {f.label}
-            <span className="tt-dot" style={{ background: WOMEN }} aria-hidden="true" />
-          </span>
-          <span className="tt-sex-share" style={{ color: WOMEN }}>
-            {shareOrValue(f)}
-          </span>
-          <span className="tt-sex-value">{formatValue(f.value, f.status)}</span>
-        </div>
+        {cards.map((n, i) => <div key={keyOf(n)} className={i === 1 ? "end" : undefined}>
+          <span className="tt-sex-label"><span className="tt-dot" style={{ background: colorOf(n) }} aria-hidden="true" />{n.label}</span>
+          <span className="tt-sex-share" style={{ color: colorOf(n) }}>{shareOrValue(n)}</span>
+          <span className="tt-sex-value">{fv(n.value, n.status)}</span>
+        </div>)}
       </div>
+      {pair && unknown ? <SubList nodes={[unknown]} color="var(--odbr-text-muted)" /> : null}
       {known ? <p className="tt-caption">{note}</p> : null}
     </>
   );
 }
 
-export function DetailTooltip({ name, detail, loading, error = false, x, y }: Props) {
+/** Linhas publicadas do segundo eixo; o terceiro eixo ocupa subcolunas por sexo. */
+function sexCrossColumns(nodes: DetailNode[]): { key: string; label: string }[] {
+  const columns = new Map<string, string>();
+  for (const n of nodes) for (const child of childrenOf(n)) for (const leaf of childrenOf(child)) columns.set(keyOf(leaf), leaf.label);
+  return [...columns].map(([key, label]) => ({ key, label }));
+}
+
+function SexCross({ nodes, totalLabel }: { nodes: DetailNode[]; totalLabel: string }) {
+  const fv = useContext(ValueFormat);
+  const rows = new Map<string, string>();
+  for (const n of nodes) for (const child of childrenOf(n)) rows.set(keyOf(child), child.label);
+  const columns = [{ key: "", label: totalLabel }, ...sexCrossColumns(nodes)];
+  return <table className="tt-grid tt-sex-grid">
+    <thead><tr><th scope="col" />{nodes.map((n) => <th key={keyOf(n)} scope="colgroup" colSpan={columns.length}>{n.label}</th>)}</tr>
+      {columns.length > 1 ? <tr><th scope="col" />{nodes.flatMap((n) => columns.map((col) => <th scope="col" key={`${keyOf(n)}/${col.key}`}>{col.label}</th>))}</tr> : null}
+    </thead>
+    <tbody>{[...rows].map(([key, label]) => <tr key={key}><th scope="row">{label}</th>{nodes.flatMap((n) => {
+      const child = childrenOf(n).find((c) => keyOf(c) === key);
+      return columns.map((col) => {
+        const cell = col.key ? child?.children?.find((c) => keyOf(c) === col.key) : child;
+        return <td key={`${keyOf(n)}/${col.key}`} data-detail-key={[keyOf(n), key, col.key].filter(Boolean).join("/")}>{fv(cell?.value, cell?.status ?? "absent")}{cell?.share_pct != null ? <span className="tt-grid-share">({formatShare(cell.share_pct)})</span> : null}</td>;
+      });
+    })}</tr>)}</tbody>
+  </table>;
+}
+
+export function DetailTooltip({ valueDisplay = null, name, detail, loading, error = false, x, y }: Props) {
   const t = useTranslations("dashboard");
+  const fv = useMemo<ValueFormatter>(
+    () => (valueDisplay ? (v, status = "valid") => formatScaled(v, status, valueDisplay) : formatPublished),
+    [valueDisplay],
+  );
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const root = detail?.root ?? null;
   const kids = root ? childrenOf(root) : [];
-  const onlySex = sexPair(kids);
+  const onlySex = sexBreakdown(kids);
   const mode = tooltipMode(kids);
-  const wide = mode === "matrix" ? matrixWidth(kids.length, vw) : null;
+  const sexColumns = onlySex?.some((n) => childrenOf(n).length) ? onlySex.length * (1 + sexCrossColumns(onlySex).length) : 0;
+  const wide = sexColumns ? matrixWidth(sexColumns, vw) : !onlySex && mode === "matrix" ? matrixWidth(kids.length, vw) : null;
+  const crossFits = 176 + sexColumns * 62 + 36 <= vw - 2 * EDGE;
   const grouped = mode === "grouped" ? groupedLayout(kids, vw) : null;
   const width = wide
     ? wide.width
@@ -492,21 +545,26 @@ export function DetailTooltip({ name, detail, loading, error = false, x, y }: Pr
           </div>
         ) : null}
         {detail && root ? (
-          <>
+          <ValueFormat.Provider value={fv}>
             <div className="tt-total">
-              <span className="tt-total-value">{formatValue(root.value, root.status)}</span>
-              <span className="tt-unit">{unitSuffix(detail.unit)}</span>
+              <span className="tt-total-value">{fv(root.value, root.status)}</span>
+              <span className="tt-unit">
+                {valueDisplay ? nounAfter(fv(root.value, root.status), valueDisplay) : unitSuffix(detail.unit)}
+              </span>
               {root.share_pct !== null && root.share_pct !== undefined ? (
                 <span className="tt-total-share">({formatShare(root.share_pct)})</span>
               ) : null}
             </div>
             {(root.children_share_basis === "displayed_sum" || root.children_share_basis === "published_group") && root.children_share_base_value != null && root.children_share_base_value > 0 ? (
               <p className="tt-composition-base">
-                {t(root.children_share_basis === "published_group" ? "groupBase" : "compositionBase", { value: formatValue(root.children_share_base_value) })} ({formatShare(100)})
+                {t(root.children_share_basis === "published_group" ? "groupBase" : "compositionBase", { value: fv(root.children_share_base_value) })} ({formatShare(100)})
               </p>
             ) : null}
             {onlySex ? (
-              <SexOnly pair={onlySex} note={t("figureNote")} />
+              <div className={sexColumns && wide?.side ? "tt-matrix side" : "tt-matrix"}>
+                <div className="tt-matrix"><SexOnly nodes={onlySex} note={t("figureNote")} /></div>
+                {sexColumns ? crossFits ? <SexCross nodes={onlySex} totalLabel={root.label} /> : <p className="tt-caption">{t("crossDetailsTable")}</p> : null}
+              </div>
             ) : mode === "matrix" ? (
               <Matrix nodes={kids} side={wide?.side ?? false} sharesNote={t("relativeNote")} />
             ) : mode === "columns" ? (
@@ -515,12 +573,14 @@ export function DetailTooltip({ name, detail, loading, error = false, x, y }: Pr
               <Categories nodes={kids} compact={mode === "grouped"} />
             ) : null}
             <p className="tt-note">
-              {unitSuffix(detail.unit)}
+              {valueDisplay && isConverted(root.value, valueDisplay)
+                ? t("abbreviatedNote", { unit: detail.unit.toLowerCase() })
+                : unitSuffix(detail.unit)}
               {hasShare(root) ? ` · ${t("derivedNote")}` : ""}
               {hasComposition(root) ? ` · ${t("compositionNote")}` : ""}
               {hasGroupBase(root) ? ` · ${t("groupBaseNote")}` : ""}
             </p>
-          </>
+          </ValueFormat.Provider>
         ) : null}
       </div>
     </div>

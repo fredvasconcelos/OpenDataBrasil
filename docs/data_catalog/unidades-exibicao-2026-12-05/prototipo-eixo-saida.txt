@@ -1,0 +1,8 @@
+População (pessoas)        → escala 'milhões', 0 casa(s): 0 · 50 · 100 · 150 · 200
+PIB (R$)                   → escala 'trilhões', 1 casa(s): 0,0 · 0,5 · 1,0 · 1,5 · 2,0
+Faixa estreita (R$)        → escala 'milhões', 0 casa(s): 1.200 · 1.250 · 1.300 · 1.350
+Cruza o milhão (pessoas)   → escala 'milhões', 1 casa(s): 0,8 · 0,9 · 1,0 · 1,1
+Mil pessoas → pessoas      → escala 'milhões', 0 casa(s): 0 · 5 · 10 · 15
+Pequeno (pessoas)          → escala 'unidade', 0 casa(s): 0 · 2.000 · 4.000 · 6.000 · 8.000
+Saldo negativo (R$)        → escala 'bilhões', 0 casa(s): -2 · -1 · 0 · 1 · 2
+Teto em 1 trilhão          → escala 'bilhões', 0 casa(s): 0 · 250 · 500 · 750 · 1.000

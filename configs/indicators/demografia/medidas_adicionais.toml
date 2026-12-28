@@ -39,6 +39,36 @@ categories = ["47976", "47977"]
 exhaustive = false
 summable = false
 
+[[classifications]]
+id = "c12762ma"
+name = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+silver_dimension = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+total = "117897"
+datasets = ["ibge-medida-t10457-v631", "ibge-medida-t10457-v673", "ibge-medida-t10457-v811", "ibge-medida-t10457-v2086", "ibge-medida-t10457-v834", "ibge-medida-t10457-v835", "ibge-medida-t10457-v836", "ibge-medida-t10457-v837", "ibge-medida-t10457-v838", "ibge-medida-t10457-v839", "ibge-medida-t10457-v840", "ibge-medida-t10457-v810"]
+
+[[classifications.partitions]]
+id = "p116880"
+label = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+parent = "116880"
+categories = ["116881", "116884", "116887", "116897", "116905"]
+exhaustive = false
+summable = false
+
+[[classifications.partitions]]
+id = "p116910"
+label = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+parent = "116910"
+categories = ["116911", "116952", "116960", "116965", "116985", "116994", "117007", "117015", "117029", "117039", "117048", "117082", "117089", "117099", "117116", "117136", "117159", "117179", "117196", "117229", "117245", "117261", "117267", "117283"]
+exhaustive = false
+summable = false
+
+[[classifications.partitions]]
+id = "p117897"
+label = "Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+categories = ["116880", "116910"]
+exhaustive = false
+summable = false
+
 [[facts]]
 id = "fact_medida_t9515_v8845"
 dataset = "ibge-medida-t9515-v8845"
@@ -804,23 +834,26 @@ fixed_categories = {}
 [[facts]]
 id = "fact_medida_t10457_v631"
 dataset = "ibge-medida-t10457-v631"
-grain = "território x ano"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
 description = "Pessoal ocupado em 31/12"
-fixed_categories = { "Classificação Nacional de Atividades Econômicas (CNAE 2.0)" = "117897" }
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
 
 [[facts]]
 id = "fact_medida_t10457_v673"
 dataset = "ibge-medida-t10457-v673"
-grain = "território x ano"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
 description = "Salários, retiradas e outras remunerações"
-fixed_categories = { "Classificação Nacional de Atividades Econômicas (CNAE 2.0)" = "117897" }
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
 
 [[facts]]
 id = "fact_medida_t10457_v811"
 dataset = "ibge-medida-t10457-v811"
-grain = "território x ano"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
 description = "Valor da transformação industrial"
-fixed_categories = { "Classificação Nacional de Atividades Econômicas (CNAE 2.0)" = "117897" }
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
 
 [[facts]]
 id = "fact_medida_t10646_v310"
@@ -1038,6 +1071,78 @@ dataset = "ibge-medida-t6904-v10008"
 grain = "território x mês"
 description = "IPP - Número-índice (dezembro de 2018 = 100)"
 fixed_categories = { "Grandes categorias econômicas" = "33586" }
+
+[[facts]]
+id = "fact_medida_t10457_v2086"
+dataset = "ibge-medida-t10457-v2086"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Número de empresas com 5 ou mais pessoas ocupadas"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v834"
+dataset = "ibge-medida-t10457-v834"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Encargos sociais e trabalhistas, indenizações e benefícios"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v835"
+dataset = "ibge-medida-t10457-v835"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Total de receitas líquidas de vendas"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v836"
+dataset = "ibge-medida-t10457-v836"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Receita líquida de vendas de atividades industriais"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v837"
+dataset = "ibge-medida-t10457-v837"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Receita líquida de vendas de atividades não industriais"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v838"
+dataset = "ibge-medida-t10457-v838"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Total de custos e despesas"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v839"
+dataset = "ibge-medida-t10457-v839"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Total de custos das operações industriais"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v840"
+dataset = "ibge-medida-t10457-v840"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Custos com consumo de matérias-primas, materiais auxiliares e componentes"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
+
+[[facts]]
+id = "fact_medida_t10457_v810"
+dataset = "ibge-medida-t10457-v810"
+grain = "território x ano x Classificação Nacional de Atividades Econômicas (CNAE 2.0)"
+description = "Valor bruto da produção industrial"
+fixed_categories = {}
+classifications = { "c12762ma" = "c12762ma_category_key" }
 
 [[indicators]]
 id = "razao_sexo"
@@ -2563,7 +2668,7 @@ unit = "Pessoas"
 additivity = "non_additive"
 concept = "industria_uf_v631"
 path = ["Indústria", "Estrutura e peso da indústria"]
-caveats = ["Medida nativa da tabela SIDRA 10457, variável 631, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 631, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
 
 [[indicators]]
 id = "industria_uf_v673"
@@ -2577,7 +2682,7 @@ unit = "Mil Reais"
 additivity = "non_additive"
 concept = "industria_uf_v673"
 path = ["Indústria", "Estrutura e peso da indústria"]
-caveats = ["Medida nativa da tabela SIDRA 10457, variável 673, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 673, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
 
 [[indicators]]
 id = "industria_uf_v811"
@@ -2591,7 +2696,7 @@ unit = "Mil Reais"
 additivity = "non_additive"
 concept = "industria_uf_v811"
 path = ["Indústria", "Estrutura e peso da indústria"]
-caveats = ["Medida nativa da tabela SIDRA 10457, variável 811, no Total das classificações. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 811, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "Pesquisa Industrial Anual - Empresa, 2024: unidades locais industriais no recorte nativo de UF. Não se deriva Brasil ou Grandes Regiões pela soma das UFs.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
 
 [[indicators]]
 id = "empresas_comerciais_v310"
@@ -3026,3 +3131,129 @@ additivity = "non_additive"
 concept = "ipp_v10008"
 path = ["Preços", "Preços ao produtor"]
 caveats = ["Medida nativa da tabela SIDRA 6904, variável 10008, na referência Grandes categorias econômicas: Indústria geral (c543=33586). Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "IPP da indústria geral, referência nativa c543=33586. Índice com base dezembro de 2018=100 e variações oficiais com calendários próprios. Não se somam setores nem acumulados mensais e não se aplica correção monetária às novas variantes."]
+
+[[indicators]]
+id = "industria_uf_v2086"
+name = "Número de empresas com 5 ou mais pessoas ocupadas"
+description = "Número de empresas com 5 ou mais pessoas ocupadas"
+dataset = "ibge-medida-t10457-v2086"
+variable = "2086"
+fact = "fact_medida_t10457_v2086"
+column = "valor"
+unit = "Unidades"
+additivity = "non_additive"
+concept = "industria_uf_v2086"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 2086, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v834"
+name = "Encargos sociais e trabalhistas, indenizações e benefícios"
+description = "Encargos sociais e trabalhistas, indenizações e benefícios"
+dataset = "ibge-medida-t10457-v834"
+variable = "834"
+fact = "fact_medida_t10457_v834"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v834"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 834, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v835"
+name = "Total de receitas líquidas de vendas"
+description = "Total de receitas líquidas de vendas"
+dataset = "ibge-medida-t10457-v835"
+variable = "835"
+fact = "fact_medida_t10457_v835"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v835"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 835, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v836"
+name = "Receita líquida de vendas de atividades industriais"
+description = "Receita líquida de vendas de atividades industriais"
+dataset = "ibge-medida-t10457-v836"
+variable = "836"
+fact = "fact_medida_t10457_v836"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v836"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 836, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v837"
+name = "Receita líquida de vendas de atividades não industriais"
+description = "Receita líquida de vendas de atividades não industriais"
+dataset = "ibge-medida-t10457-v837"
+variable = "837"
+fact = "fact_medida_t10457_v837"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v837"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 837, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v838"
+name = "Total de custos e despesas"
+description = "Total de custos e despesas"
+dataset = "ibge-medida-t10457-v838"
+variable = "838"
+fact = "fact_medida_t10457_v838"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v838"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 838, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v839"
+name = "Total de custos das operações industriais"
+description = "Total de custos das operações industriais"
+dataset = "ibge-medida-t10457-v839"
+variable = "839"
+fact = "fact_medida_t10457_v839"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v839"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 839, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v840"
+name = "Custos com consumo de matérias-primas, materiais auxiliares e componentes"
+description = "Custos com consumo de matérias-primas, materiais auxiliares e componentes"
+dataset = "ibge-medida-t10457-v840"
+variable = "840"
+fact = "fact_medida_t10457_v840"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v840"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 840, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]
+
+[[indicators]]
+id = "industria_uf_v810"
+name = "Valor bruto da produção industrial"
+description = "Valor bruto da produção industrial"
+dataset = "ibge-medida-t10457-v810"
+variable = "810"
+fact = "fact_medida_t10457_v810"
+column = "valor"
+unit = "Mil Reais"
+additivity = "non_additive"
+concept = "industria_uf_v810"
+path = ["Indústria", "Estrutura e peso da indústria"]
+caveats = ["Medida nativa da tabela SIDRA 10457, variável 810, nas categorias nativas de Classificação Nacional de Atividades Econômicas (CNAE 2.0); demais classificações no Total. Não herda cruzamentos ou detalhamentos de outras tabelas.", "Médias, razões, taxas e limites de confiança mantêm os valores oficiais; não são obtidos pela soma de municípios, UFs ou categorias.", "PIA-Empresa, 2024: recorte nativo de UF e categorias CNAE 2.0. Totais são células oficiais; não se somam categorias, UFs ou períodos. Valores monetários permanecem em mil reais correntes.", "1 - Exclusive as variações monetárias passivas, as despesas financeiras, os resultados negativos de participações societárias e em sociedades em cota de paraticipação e as despesas não-operacionais.", "2 - Para a variável Número de empresas: cada empresa é contada uma vez em cada abertura. Por isso, os totais de grupos, divisões e do Brasil podem ser menores que a soma de suas categorias."]

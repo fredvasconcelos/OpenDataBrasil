@@ -1,0 +1,28 @@
+# Temas curados (panorama beta) dentro dos macrotemas, no release combinado com a carga
+# integral do SIDRA (plano-merge-sidra-integral.md, D-8 e D-11). Chave: id do tema curado.
+# O tema curado mantém o rótulo e vem primeiro no bloco do macrotema.
+versao = 1
+
+temas = [
+  { tema = "populacao", macrotema = "populacao" },
+  { tema = "demografia", macrotema = "populacao" },
+  { tema = "registro_civil", macrotema = "registro_civil" },
+  { tema = "domicilios", macrotema = "domicilios" },
+  { tema = "saneamento", macrotema = "saneamento" },
+  { tema = "educacao", macrotema = "educacao" },
+  { tema = "trabalho_rendimento", macrotema = "trabalho" },
+  { tema = "saude", macrotema = "saude" },
+  { tema = "consumo_familias", macrotema = "consumo" },
+  { tema = "tecnologia", macrotema = "tecnologia" },
+  { tema = "seguranca", macrotema = "seguranca" },
+  { tema = "agropecuaria", macrotema = "agro" },
+  { tema = "industria", macrotema = "industria" },
+  { tema = "construcao", macrotema = "construcao" },
+  { tema = "comercio", macrotema = "comercio" },
+  { tema = "servicos", macrotema = "servicos" },
+  { tema = "empresas", macrotema = "empresas" },
+  { tema = "precos", macrotema = "precos" },
+  { tema = "contas_nacionais", macrotema = "contas" },
+  { tema = "meio_ambiente", macrotema = "meio_ambiente" },
+  { tema = "gestao_municipal", macrotema = "gestao" },
+]

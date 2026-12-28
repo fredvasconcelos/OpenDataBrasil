@@ -58,4 +58,14 @@ describe("defaultPivotLayout (DS 2.18)", () => {
   it("com três, o de mais categorias vai para as linhas", () => {
     expect(defaultPivotLayout(["c86", "c2", "c287"], catalog)).toEqual({ rows: ["territorio", "c287"], cols: ["periodo", "c86", "c2"] });
   });
+  it.each([4, 5, 6])("conserva os %i detalhes selecionados, uma vez cada", (count) => {
+    const dims = Array.from({ length: count }, (_, i) => `c${i + 1}`);
+    const metadata = dims.map((id, i) => ({ classification_id: id, categories: Array(i + 2) }));
+    const layout = defaultPivotLayout(dims, metadata);
+    const fields = [...layout.rows, ...layout.cols];
+    expect(fields).toHaveLength(count + 2);
+    expect(new Set(fields)).toEqual(new Set(["territorio", "periodo", ...dims]));
+    expect(layout.cols).toHaveLength(3);
+    expect(layout.rows).toHaveLength(count - 1);
+  });
 });

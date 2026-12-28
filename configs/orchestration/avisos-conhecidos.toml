@@ -1,0 +1,13 @@
+# Avisos aceitos pelo orquestrador da inserção (ADR-0061, item 4).
+#
+# Uma checagem com resultado "warn" só deixa a candidata passar se o id estiver aqui,
+# com o motivo e a data em que o aviso passou a ser aceito. Um aviso fora desta lista
+# bloqueia a candidata. Acrescentar um aviso é decisão do mantenedor, nunca do agente.
+
+[[aviso]]
+id = "registro.merge.pares_d3"
+motivo = """Decisão D-3 do merge SIDRA: nos pares curado × nativo (mesma tabela e variável), \
+o curado vence e o nativo vira alias. Alguns pares têm diferença de safra nos períodos \
+recentes; o valor publicado é o do curado. Aviso presente em todos os releases \
+integrados desde a M1 (cd353a97)."""
+desde = "2026-12-06"

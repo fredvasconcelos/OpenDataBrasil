@@ -137,9 +137,9 @@ def suppress(places: Sequence[_Place]) -> list[MetricsGeoItemOut]:
     return items
 
 
-def kpi_titles(navigation_json: bytes) -> dict[str, tuple[str, str]]:
-    """``kpi_id`` → (título, tema), da navegação serializada do release ativo."""
-    nav: dict[str, Any] = json.loads(navigation_json)
+def kpi_titles(index_json: bytes) -> dict[str, tuple[str, str]]:
+    """``kpi_id`` → (título, tema), do índice leve (ou da navegação) do release ativo."""
+    nav: dict[str, Any] = json.loads(index_json)
     out: dict[str, tuple[str, str]] = {}
     for theme in nav.get("themes", []):
         for sub in theme.get("subthemes", []):
@@ -194,6 +194,8 @@ class MetricsService:
         self._today = today or (lambda: datetime.now(TZ).date())
         self._cache: dict[tuple[object, ...], tuple[float, object]] = {}
         self._lock = threading.Lock()
+        self._titles: tuple[str, dict[str, tuple[str, str]]] | None = None
+        self._titles_lock = threading.Lock()
 
     def _cached(self, key: tuple[object, ...], build: Callable[[], object]) -> object:
         now = self._clock()
@@ -212,10 +214,20 @@ class MetricsService:
     def titles(
         self, release_id: str, build: Callable[[], dict[str, tuple[str, str]]]
     ) -> dict[str, tuple[str, str]]:
-        """Títulos e temas dos indicadores do release (montados uma vez por ciclo)."""
-        found = self._cached(("titles", release_id), build)
-        assert isinstance(found, dict)  # noqa: S101
-        return found
+        """Títulos e temas dos indicadores, montados uma única vez por release.
+
+        O release é imutável, então não há prazo de 5 minutos aqui. A trava faz os pedidos
+        simultâneos (a página pede aberturas e downloads juntos) esperarem uma só montagem.
+        """
+        found = self._titles
+        if found is not None and found[0] == release_id:
+            return found[1]
+        with self._titles_lock:
+            found = self._titles
+            if found is None or found[0] != release_id:
+                found = (release_id, build())
+                self._titles = found
+        return found[1]
 
     def accumulated_period(self) -> Period:
         """Intervalo desde o primeiro dia real de coleta até hoje em Brasília."""

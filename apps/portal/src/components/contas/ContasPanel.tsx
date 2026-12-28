@@ -88,9 +88,10 @@ export function ContasSidebar({ trail = [], territories = [], periods = [], peri
   );
 }
 
-/** Moldura da área central: título, destaques e as seções na ordem da pergunta.
+/** Moldura da área central (DS 2.26, "siga o dinheiro"): título, destaques e o caminho
+ *  numerado Onde chegou → Em que área → Quem recebeu, com a evolução sob os dois últimos.
  *  Cada seção tem um botão i com as notas de origem e de uso (mesmo padrão das Estatísticas). */
-export function ContasPanel({ crumb, title, status, highlights, map, how, when, who, foot, info, scope }: {
+export function ContasPanel({ crumb, title, status, highlights, map, how, when, who, foot, info, scope, onHome }: {
   crumb: string;
   title: string;
   status: ReactNode;
@@ -100,36 +101,39 @@ export function ContasPanel({ crumb, title, status, highlights, map, how, when, 
   when: ReactNode;
   who: ReactNode;
   foot: ReactNode;
-  info: { map: ReactNode; how: ReactNode; when: ReactNode };
-  /** Recorte de área, repetido no título das seções filtradas (ex.: "Saúde"). */
-  scope?: string | null;
+  info: { map: ReactNode; how: ReactNode; when: ReactNode; who: ReactNode };
+  /** Recorte de território e área, repetido no título das seções (ex.: "Paraíba · Saúde"). */
+  scope?: { territory: string; area?: string | null };
+  /** Volta ao Brasil sem área; ausente quando o recorte já é o Brasil inteiro. */
+  onHome?: () => void;
 }) {
   const t = useTranslations("contas");
-  // A lista de áreas mostra sempre todas as áreas: só mapa, evolução e recebedores levam o recorte no título.
-  const head = (id: string, icon: Parameters<typeof FaIcon>[0]["icon"], label: string, body: ReactNode, about: string, scoped = true) => (
-    <ContasInfo label={about} title={<h2 id={id} className="contas-section-title"><FaIcon icon={icon} size={16} />{label}{scoped && scope ? <span className="contas-section-scope"> · {scope}</span> : null}</h2>}>
+  const label = (withArea: boolean) => scope ? <span className="contas-section-scope"> · {scope.territory}{withArea && scope.area ? ` · ${scope.area}` : ""}</span> : null;
+  // A lista de áreas mostra sempre todas as áreas; mapa, evolução e recebedores levam a área no título.
+  const head = (id: string, step: number | null, icon: Parameters<typeof FaIcon>[0]["icon"], text: string, body: ReactNode, about: string, withArea: boolean) => (
+    <ContasInfo label={about} title={<h2 id={id} className="contas-section-title">{step ? <span className="contas-step" aria-hidden="true">{step}</span> : null}<FaIcon icon={icon} size={16} />{text}{label(withArea)}</h2>}>
       {body}
     </ContasInfo>
   );
   return (
-    <div className="contas-grid">
-      <ContasPanelHead crumb={crumb} title={title} status={status} />
+    <div className="contas-grid contas-flow">
+      <ContasPanelHead crumb={crumb} title={title} status={<div className="contas-head-side">{onHome ? <button type="button" className="contas-home" onClick={onHome}>{t("backToBrazil")}</button> : null}{status}</div>} />
       {highlights}
       <section className="contas-section card contas-where" aria-labelledby="onde">
-        {head("onde", FA.municipio, t("map.title"), info.map, t("info.map"))}
+        {head("onde", 1, FA.municipio, t("map.title"), info.map, t("info.map"), true)}
         {map}
       </section>
       <section className="contas-section card contas-how-card" aria-labelledby="como">
-        {head("como", FA.transferidos, t("how.title"), info.how, t("info.how"), false)}
+        {head("como", 2, FA.transferidos, t("how.title"), info.how, t("info.how"), false)}
         {how}
       </section>
-      <section className="contas-section card contas-when" aria-labelledby="quando">
-        {head("quando", FA.contasNacionais, t("when.title"), info.when, t("info.when"))}
-        {when}
-      </section>
       <section className="contas-section card contas-who" aria-labelledby="quem">
-        <h2 id="quem" className="contas-section-title"><FaIcon icon={FA.recebimento} size={16} />{t("who.title")}{scope ? <span className="contas-section-scope"> · {scope}</span> : null}</h2>
+        {head("quem", 3, FA.recebimento, t("who.title"), info.who, t("who.about"), true)}
         {who}
+      </section>
+      <section className="contas-section card contas-when" aria-labelledby="quando">
+        {head("quando", null, FA.contasNacionais, t("when.title"), info.when, t("info.when"), true)}
+        {when}
       </section>
       <div className="area-meta contas-foot">{foot}</div>
     </div>

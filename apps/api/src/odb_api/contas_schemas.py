@@ -30,6 +30,20 @@ class PeriodStatusOut(_Out):
     missing_actions: list[str] = Field(default_factory=list)
 
 
+class ContasSourceOut(_Out):
+    """Componente monetário do recorte consultado, com referência e método de conferência."""
+
+    source_id: str
+    label: str
+    value: float
+    value_exact: str
+    periods: list[str]
+    reference_url: str | None = None
+    download_url: str | None = None
+    license: str | None = None
+    instructions: str
+
+
 class ContasProvenance(_Out):
     """Release, tabelas e meses usados; ``partial`` quando algum mês não está fechado."""
 
@@ -38,6 +52,11 @@ class ContasProvenance(_Out):
     periods: list[str]
     partial: bool
     period_notes: list[PeriodStatusOut] = Field(default_factory=list)
+    source_components: list[ContasSourceOut] = Field(
+        default_factory=list,
+        description="Composição do recorte da tabela quando group_by=value_source, lente A. "
+        "Valores do release fixado; ausência da lista não significa complemento zero.",
+    )
 
 
 class ContasDimensionOut(_Out):

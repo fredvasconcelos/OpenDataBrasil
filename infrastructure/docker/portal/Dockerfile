@@ -35,10 +35,16 @@ ENV NEXT_PUBLIC_BANK_NAME=${NEXT_PUBLIC_BANK_NAME} NEXT_PUBLIC_BANK_RECIPIENT=${
     NEXT_PUBLIC_BANK_BRANCH=${NEXT_PUBLIC_BANK_BRANCH} NEXT_PUBLIC_BANK_OPERATION=${NEXT_PUBLIC_BANK_OPERATION} \
     NEXT_PUBLIC_BANK_ACCOUNT=${NEXT_PUBLIC_BANK_ACCOUNT}
 COPY apps/portal/ ./
+# Documentos públicos lidos no build pelas páginas do projeto (ADR-0049), fonte única no GitHub.
+COPY ROADMAP.md DEVLOG.md COLABORADORES.md TERMOS-DE-USO.md ./content/
 RUN npm run build
 
 # Testes do portal (tipos, lint e componentes), sem servidor.
 FROM build AS test
+# Fontes que os testes comparam com o portal, no caminho ../../ a partir de /app.
+COPY configs/sources /configs/sources
+COPY configs/catalog/unidades.toml /configs/catalog/unidades.toml
+COPY DEVLOG.md /DEVLOG.md
 CMD ["sh", "-c", "npx tsc --noEmit && npx eslint . && npx vitest run"]
 
 FROM ${NODE_IMAGE} AS runtime

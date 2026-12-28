@@ -19,8 +19,9 @@ Regras aplicadas:
    e traz os alertas do indicador.
 6. ``grain`` (trimestre, semestre ou ano a partir dos meses, ADR-0013) só vale para
    fluxos (``time_aggregation = "sum"``). O período maior é a soma das partes e só
-   tem valor quando todas as partes têm valor; senão fica ``incomplete_period``,
-   sem valor. Também é derivado, e não se combina com ``sum_to``.
+   soma os valores disponíveis e sinaliza ``partial_sum`` quando há lacunas
+   (correção do mantenedor em 18/12/2026, ADR-0060). Também é derivado,
+   e não se combina com ``sum_to``.
 """
 
 from __future__ import annotations
@@ -74,6 +75,8 @@ class IndicatorMeta:
     time_grains: tuple[str, ...] = ()
     # "sum", "mean" ou "last" (ADR-0017); None: só o grão publicado.
     time_aggregation: str | None = None
+    # Somente artefatos da fábrica nativa: poda redundante da dimensão de cruzamentos.
+    native_breakdown_prefix: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,9 +218,14 @@ def _check_time(query: IndicatorQuery, selected: Sequence[IndicatorMeta]) -> str
         msg = f"indicadores com agregações no tempo diferentes na mesma consulta: {listed}"
         raise SemanticError(msg)
     how = TIME_AGGREGATION_LABELS.get(next(iter(rules), None) or "sum", "somados")
+    gap_note = (
+        "Lacunas preservadas: soma dos valores disponíveis, identificada como parcial."
+        if next(iter(rules), None) in (None, "sum")
+        else "Período incompleto fica sem valor."
+    )
     return (
-        f"valores por {label} {how} a partir dos períodos publicados: resultado "
-        "derivado. Período incompleto fica sem valor."
+        f"valores por {label} {how} a partir dos períodos publicados: "
+        f"resultado derivado. {gap_note}"
     )
 
 
@@ -304,7 +312,34 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
     warnings = check_semantics(query, meta)
     params: dict[str, Any] = {}
     by_time = aggregates_time(query, meta)
-    where = " AND ".join(_filters(query, params, "p.ancestor_period" if by_time else "o.period"))
+    filters = _filters(query, params, "p.ancestor_period" if by_time else "o.period")
+    prefixes = {meta[i].native_breakdown_prefix for i in query.indicators}
+    native_breakdowns: str | None = None
+    if prefixes and all(p is not None and re.fullmatch(r"t[0-9]+c", p) for p in prefixes):
+        # Recortes nativos: a dim_breakdown entra no join já restrita a "none" e à faixa
+        # "t<tabela>c…" de cada indicador, um ramo de UNION ALL por faixa. Com o filtro
+        # "b.breakdown_key = 'none' OR (faixa)" no WHERE, o DuckDB não podava os arquivos
+        # da dim_breakdown (29,6 milhões de chaves) e lia a tabela inteira em toda consulta
+        # do painel nativo: 0,55 s → 0,2 s por consulta em 07/12/2026, com o mesmo resultado.
+        branches = ["SELECT * FROM {{brk}} WHERE breakdown_key = 'none'"]
+        for n, prefix in enumerate(sorted(p for p in prefixes if p is not None)):
+            low, high = f"native_breakdown_low_{n}", f"native_breakdown_high_{n}"
+            params[low], params[high] = prefix, prefix[:-1] + "d"
+            branches.append(
+                f"SELECT * FROM {{{{brk}}}} WHERE breakdown_key >= ${low} "
+                f"AND breakdown_key < ${high}"
+            )
+        native_breakdowns = "(" + " UNION ALL ".join(branches) + ")"
+    elif all(
+        not re.match(r"t[0-9]", c) for i in query.indicators for c in meta[i].classification_ids
+    ):
+        # Nenhuma classificação no espaço "t<dígito>", reservado aos recortes nativos
+        # ("t<tabela>c…", 29,6 milhões no release combinado). Como toda chave de recorte
+        # começa por uma classificação do indicador, nenhuma linha dele cai nessa faixa, e
+        # o DuckDB poda os arquivos dela pelas estatísticas (mapa: 1,4 s → 0,2 s em
+        # 06/12/2026). A combinação da Gold recusa chave curada nesse espaço.
+        filters.append("(b.breakdown_key < 't0' OR b.breakdown_key >= 't:')")
+    where = " AND ".join(filters)
     order = "ORDER BY indicator_id, period, geography_key, breakdown_key"
     # O SQL é composto só de fragmentos fixos deste módulo; valores entram como $parâmetros.
     if by_time:
@@ -313,16 +348,20 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
         complete = "count(o.value) = any_value(p.parts)"
         rule = time_aggregation(query, meta)
         value, status = TIME_AGGREGATION_SQL[rule], TIME_AGGREGATION_STATUS[rule]
+        available = "count(o.value) > 0 AND NOT bool_or(o.value_status = 'suppressed')"
+        partial_value = f"WHEN {available} THEN {value} " if rule == "sum" else ""
+        partial_status = f"WHEN {available} THEN 'partial_sum' " if rule == "sum" else ""
         sql = (
             "SELECT o.indicator_id, o.geography_key, g.name AS territory_name, o.level_id, "
             "p.ancestor_period AS period, o.breakdown_key, b.label AS breakdown_label, "
             f"CASE WHEN {complete} THEN {value} "
-            f"WHEN p.ancestor_period = $partial THEN {value} END AS value, "
+            f"WHEN p.ancestor_period = $partial THEN {value} "
+            f"{partial_value}END AS value, "
             f"CASE WHEN ({complete} OR p.ancestor_period = $partial) "
             "AND bool_or(o.value_status = 'partial_sum') THEN 'partial_sum' "
             f"WHEN {complete} THEN '{status}' "
             "WHEN p.ancestor_period = $partial THEN 'partial_period' "
-            "ELSE 'incomplete_period' END "
+            f"{partial_status}ELSE 'incomplete_period' END "
             "AS value_status, any_value(o.unit) AS unit, count(o.value) AS parts_with_value, "
             "any_value(p.parts) AS parts_expected, "
             "min(o.source_table_id) AS source_table_id FROM {{obs}} AS o "
@@ -369,6 +408,12 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
         aliases = {a: TABLE_ALIASES[a] for a in ("obs", "geo", "brk", "anc")}
     if query.within is not None:
         aliases["anc"] = ANCESTOR_TABLE
+    if native_breakdowns is not None:
+        joined = "JOIN {{brk}} AS b ON"
+        if sql.count(joined) != 1:  # pragma: no cover - todos os modelos acima têm um join
+            msg = "plano nativo sem o join da dim_breakdown"
+            raise SemanticError(msg)
+        sql = sql.replace(joined, f"JOIN {native_breakdowns} AS b ON")
     return QueryPlan(
         sql_template=sql,
         params=params,
@@ -382,6 +427,19 @@ def meta_from_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, IndicatorMeta
     """``IndicatorMeta`` a partir das linhas de ``dim_indicator``."""
     out: dict[str, IndicatorMeta] = {}
     for r in rows:
+        table = str(r.get("source_table_id") or "")
+        prefix = f"t{table}c"
+        native = (
+            re.fullmatch(r"[0-9]+", table)
+            and (r.get("dataset_id"), r.get("fact_table"))
+            in (
+                (f"ibge-onda-t{table}", f"fact_onda_t{table}"),
+                (f"ibge-onda-t{table}-percentuais", f"fact_onda_t{table}_percentuais"),
+                (f"ibge-onda-t{table}-nominais", f"fact_onda_t{table}_nominais"),
+            )
+            and re.fullmatch(rf"sidra_t{table}_v[0-9]+", str(r["indicator_id"]))
+            and all(re.fullmatch(rf"{prefix}[0-9]+", c) for c in r["classification_ids"] or ())
+        )
         out[str(r["indicator_id"])] = IndicatorMeta(
             indicator_id=str(r["indicator_id"]),
             name=str(r["name"]),
@@ -397,5 +455,6 @@ def meta_from_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, IndicatorMeta
             },
             time_grains=tuple(r.get("time_grains") or ()),
             time_aggregation=r.get("time_aggregation"),
+            native_breakdown_prefix=prefix if native else None,
         )
     return out

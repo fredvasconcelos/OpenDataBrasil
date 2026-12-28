@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     metrics_database: str = "odb_metrics"
     metrics_writer_password: SecretStr = SecretStr("")
     metrics_reader_password: SecretStr = SecretStr("")
+    # API externa (ADR-0066): banco odb_access da Vitrine, no mesmo servidor PostgreSQL.
+    # A CLI `odb api-clients` e a página de administração usam o papel admin; o serviço
+    # api-externa, o papel api. Senha vazia: identidade desligada.
+    access_database: str = "odb_access"
+    access_admin_password: SecretStr = SecretStr("")
+    access_api_password: SecretStr = SecretStr("")
+    # Planos de uso (quotas) da API externa.
+    api_plans_path: str = "configs/api_externa/planos.toml"
 
     # DuckDB (motor de consulta, somente leitura)
     duckdb_memory_limit: str = "4GB"

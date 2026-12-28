@@ -167,6 +167,14 @@ class DimensionOut(_Out):
     """Dimensão exposta de um KPI."""
 
     classification_id: str
+    sum_categories: bool = True
+    total_published: bool = Field(
+        True,
+        description=(
+            "False quando a fonte não publica Total (ADR-0053): o KPI é sempre detalhado "
+            "por esta dimensão e nunca mostra nem soma um Total."
+        ),
+    )
     label: str
     full_label: str = Field(
         "", description="Nome oficial completo (o rótulo pode ser o curto, DS 2.3.11)."
@@ -207,6 +215,18 @@ class SourceTableOut(_Out):
     periods: list[str] = []
 
 
+class SeriesPhaseOut(_Out):
+    """Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos."""
+
+    table_id: str
+    first_period: str
+    last_period: str
+    # Lista, base, definição ou questionário da fase (ex.: "Prodlist-Indústria 2013").
+    regime: str
+    # O que muda ao entrar nesta fase; vazio na primeira.
+    change_note: str | None = None
+
+
 class KpiSourceOut(_Out):
     """Fonte oficial do KPI."""
 
@@ -245,6 +265,66 @@ class TemporalCapabilitiesOut(_Out):
     accumulation_rule: Literal["sum", "compound"] | None = None
 
 
+class DisplayOut(_Out):
+    """Como o portal exibe os valores do indicador (ADR-0047, D8.2). A API não converte."""
+
+    unit_published: str
+    unit_base: str | None = None
+    factor: int | None = None
+    kind: str
+    abbreviate: bool
+    rule_version: str
+
+
+class FamilyMemberOut(_Out):
+    """Tabela de uma família (ADR-0046): o KPI antigo e as opções que ela publica juntas."""
+
+    table_id: str
+    kpi_id: str
+    options: list[str] = Field(
+        description="classification_id das opções do Detalhar por que esta tabela cruza."
+    )
+
+
+class FamilyOut(_Out):
+    """Família de tabelas irmãs (ADR-0046): mesma variável e mesmo Total."""
+
+    family_id: str
+    base_table_id: str
+    members: list[FamilyMemberOut] = Field(
+        description="Só se cruzam opções que um mesmo membro publica (D6.2)."
+    )
+
+
+class UniverseOptionOut(_Out):
+    """Um universo do conceito (ADR-0054): o KPI que o publica, com a tabela de origem."""
+
+    kpi_id: str
+    label: str
+    full_label: str
+    table_ids: list[str]
+
+
+class UniversesOut(_Out):
+    """Variações de universo de um conceito (ADR-0054), do mais amplo ao mais específico."""
+
+    concept_id: str
+    label: str
+    note: str | None = Field(
+        None, description="Mudança de metodologia entre edições (ex.: idade mínima)."
+    )
+    options: list[UniverseOptionOut]
+
+
+class NominalEncodingOut(_Out):
+    """Dicionário reversível de categorias, sem ordem ou magnitude (ADR-0055)."""
+
+    labels: dict[str, int]
+    meanings: dict[str, str] = Field(default_factory=dict)
+    ordered: Literal[False] = False
+    aggregatable: Literal[False] = False
+
+
 class KpiOut(_Out):
     """KPI do portal com os metadados do indicador no release."""
 
@@ -279,6 +359,18 @@ class KpiOut(_Out):
     time_aggregation: Literal["sum", "mean", "last", "compound"] | None = None
     temporal: TemporalCapabilitiesOut = Field(default_factory=TemporalCapabilitiesOut)
     source: KpiSourceOut
+    # Série unificada (ADR-0052): fases em ordem; None fora de série. A quebra entre
+    # fases é mostrada no gráfico, no tooltip e no ⓘ.
+    phases: list[SeriesPhaseOut] | None = None
+    # Escala de exibição da unidade (ADR-0047, D8.2); None sem entrada na tabela.
+    display: DisplayOut | None = None
+    # Códigos nominais: a tabela conserva o código e apresenta o dicionário.
+    value_encoding: NominalEncodingOut | None = None
+    # Família de tabelas irmãs (ADR-0046); None num KPI de uma tabela só.
+    family: FamilyOut | None = None
+    # Variações de universo do conceito (ADR-0054); None fora de conceito. Cada universo
+    # é o próprio KPI: nada é somado nem convertido.
+    universes: UniversesOut | None = None
 
 
 class FilterOut(_Out):
@@ -614,6 +706,10 @@ class TableOut(_Out):
     provenance: Provenance
 
 
+# Teto do deslocamento de página (V6).
+MAX_OFFSET = 100_000
+
+
 class QueryIn(BaseModel):
     """Consulta estruturada sobre indicadores (sem SQL)."""
 
@@ -625,7 +721,9 @@ class QueryIn(BaseModel):
     periods: list[str] = Field(default_factory=list, max_length=50)
     breakdown: dict[str, list[str] | None] = Field(default_factory=dict, max_length=6)
     sum_to: str | None = Field(default=None, pattern=ID)
-    offset: int = Field(default=0, ge=0)
+    # V6 (relatório de 13/12/2026): OFFSET relê as linhas anteriores; um valor enorme é
+    # um jeito barato de gerar consulta cara. A paginação por cursor virá na api-externa.
+    offset: int = Field(default=0, ge=0, le=MAX_OFFSET)
     limit: int = Field(default=1000, ge=1)
 
 
@@ -640,6 +738,9 @@ class QueryRowOut(_Out):
     breakdown_key: str
     breakdown_label: str
     value: float | None
+    value_exact: str | None = Field(
+        default=None, description="Valor decimal exato da Gold, sem conversão para ponto flutuante."
+    )
     value_status: str
     unit: str
 
@@ -656,7 +757,7 @@ class QueryOut(_Out):
     provenance: Provenance
 
 
-ExportFormat = Literal["csv", "xlsx", "parquet", "json"]
+ExportFormat = Literal["csv", "xlsx", "parquet", "json", "bi"]
 
 
 class ExportIn(BaseModel):

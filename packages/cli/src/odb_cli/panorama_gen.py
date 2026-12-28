@@ -2071,6 +2071,8 @@ def render_portal(gen: Generated, scope: str) -> str:
                 else d
                 for d in dims
             ]
+            if not kpi.soma_categorias:
+                dims = [{**d, "sum_categories": False} for d in dims]
             lines.append(f"dimensions = [{', '.join(_value(d) for d in dims)}]")
             if len(dims) > 1:
                 lines.append("exclusive_dimensions = true")

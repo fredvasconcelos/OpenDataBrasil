@@ -49,7 +49,7 @@ test("contas reais: filtros na URL, valores da API, ranking e ficha sem identifi
   await expect(page.locator(".map-context path.territory")).toHaveCount(26);
   // A faixa da fonte segue a das Estatísticas: os dicionários ficam em "Notas e proveniência".
   await page.locator(".contas-foot .meta-more > summary").click();
-  const panelReferences = page.locator(".contas-foot .contas-references");
+  const panelReferences = page.locator(".contas-foot .meta-more .contas-references");
   await panelReferences.getByText("Dicionários e glossário oficiais", { exact: true }).click();
   await expect(panelReferences.getByRole("link", { name: "Recursos transferidos (abre em nova aba)", exact: true })).toHaveAttribute("href", "https://portaldatransparencia.gov.br/dicionario-de-dados/recursos-transferidos");
   await expect(panelReferences.getByRole("link", { name: "Execução da despesa (abre em nova aba)", exact: true })).toHaveAttribute("href", "https://portaldatransparencia.gov.br/dicionario-de-dados/execucao-despesa");
@@ -100,16 +100,16 @@ for (const width of [1920, 390]) {
     await page.goto("/contas/painel?geography=uf%3A25&period=2025");
     await expect(page.locator(".contas-highlights")).toBeVisible({ timeout: 30_000 });
     await page.locator(".contas-foot .meta-more > summary").click();
-    await page.locator(".contas-references summary").focus();
+    await page.locator(".meta-more .contas-references summary").focus();
     await page.keyboard.press("Enter");
-    await expect(page.locator(".contas-references")).toHaveAttribute("open", "");
+    await expect(page.locator(".meta-more .contas-references")).toHaveAttribute("open", "");
     const compositionFits = await page.locator(".contas-how-card").evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
     expect(compositionFits).toBe(true);
     for (const theme of ["light", "dark"]) {
       await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.screenshot({ path: `test-results/cp5-${width}-${theme}.png`, fullPage: true, animations: "disabled" });
-      await page.locator(".contas-references").screenshot({ path: `test-results/contas-dicionarios-${width}-${theme}.png`, animations: "disabled" });
+      await page.locator(".meta-more .contas-references").screenshot({ path: `test-results/contas-dicionarios-${width}-${theme}.png`, animations: "disabled" });
     }
     if (width < 992) {
       await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
@@ -126,7 +126,7 @@ test("acessibilidade automática das contas, nos dois temas", async ({ page }) =
   await page.goto("/contas/painel?geography=uf%3A25&period=2025");
   await expect(page.locator(".contas-highlights")).toBeVisible({ timeout: 30_000 });
   await page.locator(".contas-foot .meta-more > summary").click();
-  await page.locator(".contas-references summary").click();
+  await page.locator(".meta-more .contas-references summary").click();
   await page.addScriptTag({ path: loadModule.resolve("axe-core/axe.min.js") });
   for (const theme of ["light", "dark"]) {
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);

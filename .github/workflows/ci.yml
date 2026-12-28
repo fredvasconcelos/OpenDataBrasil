@@ -36,6 +36,8 @@ jobs:
         run: uv run python -I tests/vitrine/check_maintenance.py
       - name: Log de acesso da Vitrine sem IP (ADR-0027)
         run: PYTHON="uv run python" bash infrastructure/scripts/caddy_log_check.sh
+      - name: Rotas públicas da API externa
+        run: uv run python -I tests/vitrine/check_api_externa.py
 
   portal:
     name: Portal (tipos, lint, testes, build e contrato)
@@ -55,6 +57,24 @@ jobs:
             sh -c 'npm ci --no-audit --no-fund && npm run -s gen:api'
           git diff --exit-code apps/portal/src/lib/api-schema.ts
 
+  audit:
+    name: Auditoria de dependências (Python e portal)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.2"
+      - name: Vulnerabilidades conhecidas nas dependências Python (pip-audit)
+        run: |
+          uv export --frozen --all-packages --no-hashes --no-emit-workspace --no-dev -o "$RUNNER_TEMP/req.txt"
+          uvx --from pip-audit==2.10.1 pip-audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/req.txt"
+      - name: Vulnerabilidades altas nas dependências de produção do portal (npm audit)
+        run: |
+          docker run --rm -v "$PWD":/repo -w /repo/apps/portal \
+            node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c \
+            npm audit --omit=dev --audit-level=high
+
   compose:
     name: Testes, migração, doctor e smoke (Docker Compose)
     runs-on: ubuntu-24.04
@@ -70,6 +90,9 @@ jobs:
               -e "s/^ODB_READER_PASSWORD=.*/ODB_READER_PASSWORD=$(gen)/" \
               -e "s/^ODB_METRICS_WRITER_PASSWORD=.*/ODB_METRICS_WRITER_PASSWORD=$(gen)/" \
               -e "s/^ODB_METRICS_READER_PASSWORD=.*/ODB_METRICS_READER_PASSWORD=$(gen)/" \
+              -e "s/^ODB_KEYCLOAK_DB_PASSWORD=.*/ODB_KEYCLOAK_DB_PASSWORD=$(gen)/" \
+              -e "s/^ODB_ACCESS_ADMIN_PASSWORD=.*/ODB_ACCESS_ADMIN_PASSWORD=$(gen)/" \
+              -e "s/^ODB_ACCESS_API_PASSWORD=.*/ODB_ACCESS_API_PASSWORD=$(gen)/" \
               .env.example > .env
           # Runner do GitHub: 4 vCPUs e 16 GB.
           cat >> .env <<'ENV'

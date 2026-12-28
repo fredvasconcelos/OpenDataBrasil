@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ChevronLeftIcon, CloseIcon, InfoIcon, SwapIcon } from "@/components/icons";
+import { tableScale, type UnitDisplay } from "@/lib/displayUnits";
 import { formatPeriod, formatShare, formatValue, unitShort } from "@/lib/format";
 import { compositionBases, percentageDimension, type SharePolicies } from "@/lib/categoryShares";
 import type { Kpi, Pivot } from "@/lib/types";
@@ -66,7 +67,7 @@ export function PivotControls({ fields, rows, cols, onChange }: ControlsProps) {
           ) : null}
         </span>
       ))}
-      {free.length && list.length < 3 ? (
+      {free.length && list.length < fields.length ? (
         <select
           aria-label={t("add", { zone: t(name) })}
           value=""
@@ -156,6 +157,12 @@ interface Props {
   dimensionOrder?: readonly string[];
   /** Controles de Linhas/Colunas, na mesma faixa de "Calcular % por" (DS 2.17). */
   controls?: ReactNode;
+  /** Escala da unidade (ADR-0047, D5): com ela, uma escala única no cabeçalho. */
+  valueDisplay?: UnitDisplay | null;
+  valueEncoding?: Kpi["value_encoding"];
+  /** "Valores completos" (D5/D6): mostra a unidade da fonte; fica na URL. */
+  fullValues?: boolean;
+  onFullValues?: (full: boolean) => void;
 }
 
 /**
@@ -184,13 +191,39 @@ export function columnGroups(columns: Pivot["columns"], level: number): { start:
   return out.map(({ start, span, label }) => ({ start, span, label }));
 }
 
-export function PivotTable({ data, totals, shares, selected, onSelect, sources = [], notes = [], sharePolicies = {}, dimensionOrder, controls }: Props) {
+export function PivotTable({ data, totals, shares: requestedShares, valueEncoding = null, selected, onSelect, sources = [], notes = [], sharePolicies: requestedSharePolicies = {}, dimensionOrder, controls, valueDisplay = null, fullValues = false, onFullValues }: Props) {
   const t = useTranslations("pivot");
   const tt = useTranslations("table");
   const tl = useTranslations("levels");
-  const unit = data.provenance.price_base
-    ? `${unitShort(data.unit)} de ${data.provenance.price_base}`
-    : unitShort(data.unit);
+  // ADR-0047, D5: escala única da tabela pela mediana dos valores visíveis, salvo em
+  // "Valores completos", que mostra a unidade da fonte (D6).
+  const shares = requestedShares && !valueEncoding;
+  const sharePolicies = valueEncoding ? {} : requestedSharePolicies;
+  const scaled = !valueEncoding && valueDisplay && !fullValues
+    ? tableScale(data.cells.flat().map((c) => c?.value), valueDisplay)
+    : null;
+  const unit = valueEncoding ? t("nominal.unit") : scaled
+    ? scaled.label
+    : data.provenance.price_base
+      ? `${unitShort(data.unit)} de ${data.provenance.price_base}`
+      : unitShort(data.unit);
+  // Valor da célula: na escala da tabela, com o valor completo na unidade da fonte no title (D9).
+  const cellValue = (cell: Cell | undefined) => {
+    if (valueEncoding && cell?.status === "true_zero") {
+      return <span className="cell-value" title={t("nominal.trueZero")}>-</span>;
+    }
+    if (!cell || cell.value === null || cell.value === undefined || !scaled) {
+      return <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>;
+    }
+    const partial = cell.status === "partial_period" || cell.status === "partial_sum";
+    const text = scaled.format(cell.value);
+    const full = scaled.full(cell.value);
+    return (
+      <span className="cell-value" title={full} aria-label={full}>
+        {partial ? formatValue(cell.value, cell.status).replace(formatValue(cell.value), text) : text}
+      </span>
+    );
+  };
   const nr = data.row_fields.length;
   const nc = data.col_fields.length;
   const levels = visibleColumnLevels(data);
@@ -206,7 +239,9 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
     const p = alert.params;
     const field = [...data.row_fields, ...data.col_fields].find((f) => f.id === p.dimension);
     const list = (values: readonly string[] = []) => values.map(formatPeriod).join(", ");
-    const code = alert.code === "A3" && p.reference === "published_total" ? "A3Territories" : alert.code;
+    const code = alert.code === "A3" && p.reference === "published_total"
+      ? "A3Territories"
+      : alert.code === "V3" && p.periods?.length ? "V3Periods" : alert.code;
     return t(`coverage.${code}`, {
       level: tl(p.level), dimension: field?.label ?? p.dimension ?? "",
       periods: list(p.periods), available: list(p.available_periods),
@@ -285,7 +320,8 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
     return (totalsOnly.at(-1) ?? { j: data.columns.length - 1 }).j;
   })();
   const [sortState, setSortState] = useState<{ shape: string; by: number | null; desc: boolean } | null>(null);
-  const sort = sortState?.shape === shape ? sortState : { shape, by: mainCol, desc: true };
+  const sort = valueEncoding ? { shape, by: null, desc: false }
+    : sortState?.shape === shape ? sortState : { shape, by: mainCol, desc: true };
   const order = data.rows.map((_, i) => i);
   if (sort.by !== null) {
     const col = sort.by;
@@ -336,7 +372,7 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
         .every(([id, value]) => !totals[id!] || value === totals[id!]);
     return (
       <>
-        <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>
+        {cellValue(cell)}
         {totalComposition && d ? <span className="cell-share-base">{tt(sharePolicies[dimension!] === "published_group" ? "groupBase" : "compositionBase", { value: formatValue(d) })} ({formatShare(100)})</span> :
           share !== null ? <span className="share"> ({formatShare(share)})</span> : null}
       </>
@@ -356,7 +392,7 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
     const share = d && cell?.value != null ? (cell.value / d) * 100 : null;
     return (
       <>
-        <span className="cell-value">{cell ? formatValue(cell.value, cell.status) : formatValue(null, "absent")}</span>
+        {cellValue(cell)}
         {share !== null ? <span className="share"> ({formatShare(share)})</span> : null}
       </>
     );
@@ -369,6 +405,23 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
 
   return (
     <div className="table-box">
+      {valueEncoding ? (
+        <div className="caption" role="note" aria-label={t("nominal.title")}>
+          <p>{t("nominal.note")}</p>
+          {data.cells.some((row) => row.some((cell) => cell?.status === "true_zero"))
+            ? <p>{t("nominal.trueZero")}</p> : null}
+          <details open>
+            <summary>{t("nominal.title")}</summary>
+            <ul>
+              {Object.entries(valueEncoding.labels).sort((a, b) => a[1] - b[1]).map(([label, code]) => (
+                <li key={label}>{valueEncoding.meanings?.[label]
+                  ? t("nominal.entryWithMeaning", { code, label, meaning: valueEncoding.meanings?.[label] ?? "" })
+                  : t("nominal.entry", { code, label })}</li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ) : null}
       {normalized ? <p className="composition-note">{tt("compositionNote")}</p> : null}
       {grouped ? <p className="composition-note">{tt("groupBaseNote")}</p> : null}
       <div className="pivot-toolbar">
@@ -387,6 +440,11 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
           </label>
         ) : null}
         <span className="pivot-unit">{tt("unitShort", { unit: base !== "none" ? `${unit} (%)` : unit })}</span>
+        {!valueEncoding && valueDisplay && onFullValues ? (
+          <button type="button" className="pivot-full" aria-pressed={fullValues} onClick={() => onFullValues(!fullValues)}>
+            {tt("fullValues")}
+          </button>
+        ) : null}
         <button
           type="button"
           className={`info-button${severity ? ` is-${severity}` : ""}`}
@@ -435,7 +493,7 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
                 {level === nc - 1 ? (
                   data.row_fields.map((rf, k) => (
                     <th scope="col" key={rf.id} className="pivot-corner" aria-sort={k === 0 && sort.by === null ? "ascending" : undefined}>
-                      {k === 0 ? (
+                      {k === 0 && !valueEncoding ? (
                         <button type="button" onClick={() => sortBy(null)} aria-label={t("sortByLabel", { field: rf.label })}>
                           {rf.label}
                         </button>
@@ -457,10 +515,10 @@ export function PivotTable({ data, totals, shares, selected, onSelect, sources =
                     ))
                   : data.columns.map((c, j) => (
                       <th scope="col" key={`${level}-${c.keys.join("|")}`} aria-sort={ariaSort(j)} className={groupStart.has(j) ? "pivot-start" : undefined}>
-                        <button type="button" onClick={() => sortBy(j)} aria-label={t("sortByColumn", { column: c.labels.join(" · ") })}>
+                        {valueEncoding ? c.labels[level] : <button type="button" onClick={() => sortBy(j)} aria-label={t("sortByColumn", { column: c.labels.join(" · ") })}>
                           {c.labels[level]}
                           {arrow(j)}
-                        </button>
+                        </button>}
                       </th>
                     ))}
               </tr>

@@ -18,7 +18,7 @@ export function BlockCards({ selected, onSelect }: { selected: BlockId | null; o
             <span className="block-card-icon" aria-hidden="true">
               <FaIcon icon={b.icon} size={30} />
             </span>
-            <h3>{t(`${b.id}.name`)}</h3>
+            <h2>{t(`${b.id}.name`)}</h2>
             <p>{t(`${b.id}.description`)}</p>
             <button type="button" className="block-card-link" aria-label={`${t("open")}: ${t(`${b.id}.name`)}`} aria-expanded={selected === b.id} aria-controls="indicadores-do-bloco" onClick={() => onSelect(b.id)}>
               {t("open")}

@@ -1,5 +1,12 @@
 # ADR-0026 — Seleção de vários períodos, Isolar por ano e acumulado
 
+> Correção decidida pelo mantenedor em18/12/2026: a
+> [ADR-0060](0060-somas-disponiveis-e-alertas-de-lacunas.md) substitui a propagação
+> de lacunas em somas temporais e corrige a contribuição de linhas Sinesp com
+> Total zero e sexo vazio. Os trechos abaixo conservam a decisão anterior onde
+> houver divergência; aplicar a ADR-0060 nesse escopo.
+
+
 **Data:** 2026-11-16 · **Estado:** aceita (mantenedor, 2026-11-16) · **Estende:** ADR-0013 (grãos de tempo) e ADR-0017 (regras de agregação no tempo)
 
 ## Contexto

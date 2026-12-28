@@ -23,7 +23,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,6 +59,7 @@ from odb_processing.contracts import (
     DTB_MUNICIPALITY,
     SIAFI_MUNICIPALITY,
     SIDRA_OBSERVATION,
+    SINESP_SOURCE,
     SIOP_BUDGET_ACTION,
     SIOP_BUDGET_PLAN,
     TERRITORIAL_MESH,
@@ -96,6 +97,9 @@ from odb_processing.quality import (
     sinesp_checks,
 )
 from odb_processing.sinesp import (
+    COLUMNS as SINESP_COLUMNS,
+)
+from odb_processing.sinesp import (
     Unavailable,
     VdeReport,
     load_coverage,
@@ -103,6 +107,7 @@ from odb_processing.sinesp import (
     read_vde,
     sinesp_observations,
 )
+from odb_processing.sinesp_source import source_batches
 
 logger = logging.getLogger(__name__)
 
@@ -812,7 +817,7 @@ class SilverBuilder:
         run: SilverRun,
         processed_at: datetime,
     ) -> tuple[pl.DataFrame, dict[str, str], VdeReport]:
-        """Planilha anual do SINESP VDE → observações por município e UF (marginais)."""
+        """Planilha anual → observações; o modo conjunto conserva a fonte canônica."""
         if len(inputs) != 1:
             msg = f"SINESP VDE espera 1 planilha vigente, encontradas {len(inputs)}"
             raise SilverBuildError(msg)
@@ -824,16 +829,79 @@ class SilverBuilder:
         names = self._municipality_names(dataset)
         # Uma partição por ano: os datasets são anuais e a escrita substitui a partição.
         table_id = f"{dataset.silver.get('table_id', 'SINESP-VDE')}-{year}"
+        mode = dataset.silver.get("observation_mode", "marginal")
+        if mode not in ("marginal", "joint"):
+            msg = f"{dataset.id}: observation_mode inválido: {mode!r}"
+            raise SilverBuildError(msg)
+        joint = mode == "joint"
+        canonical: dict[str, object] = {}
+        if joint:
+            raw, canonical = self._sinesp_canonical(item, year, run, processed_at)
+        else:
+            raw = read_vde(Path(uri_to_local_path(item.storage_uri)))
         frame, report = sinesp_observations(
-            read_vde(Path(uri_to_local_path(item.storage_uri))),
+            raw,
             year=year,
             uf_codes=UF_CODES,
             municipalities=names,
             table_id=table_id,
             lineage=self._lineage(item, run, processed_at),
             unavailable=self._coverage(dataset)[0],
+            joint=joint,
         )
+        report.canonical_source = canonical
         return frame, {"table_id": table_id}, report
+
+    def _sinesp_canonical(
+        self,
+        item: SilverInput,
+        year: str,
+        run: SilverRun,
+        processed_at: datetime,
+    ) -> tuple[pl.DataFrame, dict[str, object]]:
+        """Grava a origem em um commit isolado antes de produzir suas projeções.
+
+        Falha posterior preserva a origem desta tentativa, sem publicá-la. Cada
+        execução usa URI própria; a referência fica no resultado de qualidade.
+        """
+        uri = self._layout.table_uri(Layer.SILVER, "mjsp", "sinesp_source", run.run_id)
+        counts = {"rows": 0, "rounded_weights": 0}
+
+        def batches() -> Iterator[pl.DataFrame]:
+            for frame in source_batches(
+                Path(uri_to_local_path(item.storage_uri)),
+                year=year,
+                lineage=self._lineage(item, run, processed_at),
+            ):
+                counts["rows"] += frame.height
+                counts["rounded_weights"] += int(frame["rounded_fields"].list.len().sum())
+                yield frame
+
+        result = self._writer.write_batches(
+            uri,
+            batches(),
+            run_id=run.run_id,
+            partition_by=SINESP_SOURCE.partition_by,
+        )
+        raw = (
+            self._reader.scan(uri, result.version)
+            .select(
+                *[pl.col(c) for c in SINESP_COLUMNS if c != "total_peso"],
+                # A observação identifica também zero resultante do arredondamento.
+                pl.col("total_peso_raw").alias("total_peso"),
+            )
+            .collect(engine="streaming")
+        )
+        details: dict[str, object] = {
+            "uri": uri,
+            "delta_version": result.version,
+            "contract": SINESP_SOURCE.name,
+            "contract_version": SINESP_SOURCE.version,
+            "rounding": "ROUND_HALF_EVEN",
+            "decimal_places": 13,
+            **counts,
+        }
+        return raw, details
 
     def _coverage(self, dataset: DatasetConfig) -> tuple[list[Unavailable], str | None]:
         """Tabela de cobertura do dataset (``coverage_file``), se houver, e o seu SHA-256."""

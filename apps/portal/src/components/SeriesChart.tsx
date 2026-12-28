@@ -6,7 +6,8 @@ import { area, line } from "d3-shape";
 import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
-import { formatCompact, formatShare, formatValue, unitShort, unitSuffix } from "@/lib/format";
+import { axisScale, axisTitle, formatPublished, formatScaled, unitDisplay } from "@/lib/displayUnits";
+import { formatShare, unitShort, unitSuffix } from "@/lib/format";
 import {
   formatPeriod,
   GROUPED,
@@ -44,7 +45,22 @@ type XY = { x: number; y: number };
 //   sai do quadro (mede a própria caixa antes de pintar). Guia vertical tracejada.
 // - Teclado: foco no gráfico, ← → percorrem os períodos, Home/End, Esc fecha.
 // - Desenhado no tamanho real do contêiner (o texto não encolhe com o cartão).
-export function SeriesChart({ data, additive = false }: { data: Series; additive?: boolean }) {
+// Fase de uma série unificada (ADR-0052): a tabela que publica um trecho de períodos.
+type Phase = { table_id: string; regime: string };
+
+export function SeriesChart({
+  data,
+  additive = false,
+  phases = [],
+  yearDividers = false,
+}: {
+  data: Series;
+  additive?: boolean;
+  phases?: Phase[];
+  /** DS 2.26: série mensal de vários anos ganha uma linha pontilhada tênue entre os anos. */
+  yearDividers?: boolean;
+}) {
+  const regimeOf = (table: string) => phases.find((f) => f.table_id === table)?.regime;
   const t = useTranslations("dashboard");
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -90,13 +106,21 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
 
   const values = plotted.flatMap((s) => s.points.map((p) => p.value)).filter((v): v is number => v !== null);
   const [lo, hi] = extent(values);
+  // ADR-0047, D4: com a escala da unidade, o eixo usa uma escala única, anunciada no título
+  // ("Pessoas (milhões)"), e as mesmas casas em todas as marcas. Percentual não tem escala.
+  const ud = unitShort(data.unit) === "%" ? null : unitDisplay(data.unit);
+  const top = ud ? M.top + 18 : M.top;
+  // `.nice(5)` com `ticks(5)`: a última marca cobre o maior valor (crítica de UX A2-F9).
   const y = scaleLinear()
     .domain([Math.min(0, lo ?? 0), hi ?? 1])
-    .nice()
-    .range([H - bottom, M.top]);
+    .nice(5)
+    .range([H - bottom, top]);
   const yTicks = y.ticks(5);
+  const yAxis = ud ? axisScale(yTicks.map((v) => v * ud.factor)) : null;
+  const yLabel = (v: number) => (ud && yAxis ? yAxis.format(v * ud.factor) : formatPublished(v));
+  const showValue = (v: number | null | undefined, status?: string) => (ud ? formatScaled(v, status ?? "valid", ud) : formatPublished(v, status));
   // Margem esquerda pelo maior rótulo do eixo Y (milhões e decimais não cortam).
-  const left = Math.max(40, ...yTicks.map((v) => labelWidth(formatCompact(v)) + 14));
+  const left = Math.max(40, ...yTicks.map((v) => labelWidth(yLabel(v)) + 14));
   const x0 = left + PAD_X;
   const x1 = W - M.right - PAD_X;
 
@@ -213,6 +237,14 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
     return [...xsAt];
   })();
 
+  // Divisórias de ano: no meio do caminho entre dezembro e janeiro (só desenho).
+  const yearBounds = yearDividers
+    ? periods.slice(1).flatMap((p, i) => {
+        const prev = periods[i] as string;
+        return prev.slice(0, 4) !== p.slice(0, 4) ? [(xOf(prev) + xOf(p)) / 2] : [];
+      })
+    : [];
+
   // Hover: período mais próximo do ponteiro (no eixo de tempo, não no índice).
   const xs = periods.map((p) => xOf(p));
   const nearest = (px: number) => {
@@ -287,7 +319,7 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
     el.style.visibility = "visible";
   });
 
-  const unit = unitSuffix(data.unit);
+  const unit = ud ? ud.plural : unitSuffix(data.unit);
   // A API usa a mesma hierarquia e base dos tooltips do mapa. Respostas antigas
   // conservam o cálculo anterior para indicadores aditivos.
   const totalValue = rows.find((r) => r.color === null)?.value ?? null;
@@ -304,7 +336,7 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
   const rowLimit = composition || groupBase ? Math.max(1, Math.min(TIP_MAX_ROWS, Math.floor((H - reserved) / 22))) : TIP_MAX_ROWS;
   const shown = rows.slice(0, rowLimit);
   const hidden = rows.length - shown.length;
-  const summary = period === null ? "" : `${label(period)}: ${rows.map((r) => `${r.label} ${formatValue(r.value, r.status)}`).join("; ")}`;
+  const summary = period === null ? "" : `${label(period)}: ${rows.map((r) => `${r.label} ${formatPublished(r.value, r.status)}`).join("; ")}`;
 
   return (
     <figure className="series-figure">
@@ -331,10 +363,15 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
                 fontWeight="700"
                 style={{ fill: CHART.label }}
               >
-                {formatCompact(tick)}
+                {yLabel(tick)}
               </text>
             </g>
           ))}
+          {ud && yAxis ? (
+            <text x={left} y={M.top} dominantBaseline="middle" fontSize="12" fontWeight="800" style={{ fill: CHART.label }}>
+              {axisTitle(ud, yAxis)}
+            </text>
+          ) : null}
           {axis ? (
             <g className="series-axis-grouped" aria-hidden="true">
               {axis.parts.map((pt) => (
@@ -377,13 +414,25 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
                 />
               ))
             : null}
+          {yearBounds.map((x) => (
+            <line
+              key={`yr-${x}`}
+              className="series-year-divider"
+              x1={x}
+              x2={x}
+              y1={top}
+              y2={H - bottom}
+              strokeDasharray="2 4"
+              style={{ stroke: CHART.axis, strokeOpacity: 0.55 }}
+            />
+          ))}
           {sourceChanges.map((x) => (
             <line
               key={`src-${x}`}
               className="series-source-change"
               x1={x}
               x2={x}
-              y1={M.top}
+              y1={top}
               y2={H - bottom}
               strokeDasharray="3 3"
               style={{ stroke: CHART.label, strokeWidth: 1.5 }}
@@ -394,7 +443,7 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
               className="series-guide"
               x1={anchor.x}
               x2={anchor.x}
-              y1={M.top}
+              y1={top}
               y2={H - bottom}
               style={{ stroke: CHART.axis }}
               strokeDasharray="3 3"
@@ -448,9 +497,9 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
           <rect
             className="series-hit"
             x={left}
-            y={M.top}
+            y={top}
             width={Math.max(0, W - M.right - left)}
-            height={Math.max(0, H - bottom - M.top)}
+            height={Math.max(0, H - bottom - top)}
             fill="transparent"
             onPointerMove={onMove}
             onPointerDown={onMove}
@@ -466,7 +515,7 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
                   <span className="series-tip-dot" style={{ background: r.color ?? "transparent" }} aria-hidden="true" />
                   {data.series.length > 1 ? <span className="series-tip-label">{r.label}</span> : null}
                   <span className="series-tip-value">
-                    {formatValue(r.value, r.status)}
+                    {showValue(r.value, r.status)}
                     {shareOf(r) !== null ? <span className="share"> ({formatShare(shareOf(r))})</span> : null}
                   </span>
                 </li>
@@ -475,10 +524,17 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
             {hidden > 0 ? <div className="series-tip-more">{t("seriesMore", { count: hidden })}</div> : null}
             <div className="series-tip-unit">{unit}{composition ? ` · ${t("seriesCompositionNote")}` : groupBase ? ` · ${t("seriesGroupNote")}` : ""}</div>
             {comparisonBase != null ? (
-              <div className="series-tip-unit">{t(composition ? "compositionBase" : "groupBase", { value: formatValue(comparisonBase) })} ({formatShare(100)})</div>
+              <div className="series-tip-unit">{t(composition ? "compositionBase" : "groupBase", { value: formatPublished(comparisonBase) })} ({formatShare(100)})</div>
             ) : null}
             {sources.size > 1 && rows.find((r) => r.source)?.source ? (
-              <div className="series-tip-unit">{t("seriesSource", { table: rows.find((r) => r.source)?.source ?? "" })}</div>
+              <div className="series-tip-unit">
+                {regimeOf(rows.find((r) => r.source)?.source ?? "")
+                  ? t("seriesPhase", {
+                      table: rows.find((r) => r.source)?.source ?? "",
+                      regime: regimeOf(rows.find((r) => r.source)?.source ?? "") ?? "",
+                    })
+                  : t("seriesSource", { table: rows.find((r) => r.source)?.source ?? "" })}
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -499,7 +555,7 @@ export function SeriesChart({ data, additive = false }: { data: Series; additive
               <svg width="4" height="14" aria-hidden="true">
                 <line x1="2" y1="1" x2="2" y2="13" strokeDasharray="3 3" style={{ stroke: CHART.label, strokeWidth: 1.5 }} />
               </svg>
-              {t("sourceChange")}
+              {phases.length > 1 ? t("phaseChange") : t("sourceChange")}
             </li>
           ) : null}
           {hasGaps ? (

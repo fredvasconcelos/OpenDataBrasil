@@ -792,10 +792,10 @@ class GoldBuilder:
         return scan if keep is None else scan.filter(keep)
 
     def _marginal_filter(self, datasets: Mapping[str, model.DatasetInfo]) -> pl.Expr | None:
-        """Linhas das Silvers marginais (Sinesp VDE, SIM) que algum fato usa.
+        """Projeções das Silvers (Sinesp VDE, SIM) que algum fato usa.
 
-        Nelas cada linha traz o Total ou a distribuição de uma dimensão, com as demais no
-        Total (``T``). Um fato usa a linha quando cada dimensão está na categoria fixa do
+        Cada linha traz Total, marginal ou subconjunto conjunto (ADR-0059). Dimensões
+        não projetadas ficam em Total (``T``). Um fato usa a linha quando está na categoria fixa do
         fato, no Total, ou é uma classificação do fato. Sem isso, o build carregaria todas
         as distribuições (o Sinesp tem ~34 milhões de linhas) para usar só o Total.
         """

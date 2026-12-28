@@ -112,7 +112,7 @@ def test_grain_rejections(query: IndicatorQuery, message: str) -> None:
         plan_query(query, META)
 
 
-def test_grain_sql_sums_complete_periods_only() -> None:
+def test_grain_sql_preserva_soma_disponivel_com_alerta() -> None:
     """O SQL gerado, executado no DuckDB com tabelas mínimas."""
     con = duckdb.connect()
     con.execute(
@@ -145,8 +145,8 @@ def test_grain_sql_sums_complete_periods_only() -> None:
     got = {r[cols.index("period")]: r for r in rows}
     t1, t2 = got["2025T1"], got["2025T2"]
     assert (t1[cols.index("value")], t1[cols.index("value_status")]) == (3.0, "derived_sum")
-    # Abril publicado, maio indisponível e junho ausente: o trimestre fica sem valor.
-    assert (t2[cols.index("value")], t2[cols.index("value_status")]) == (None, "incomplete_period")
+    # Abril permanece disponível apesar da lacuna em maio e junho.
+    assert (t2[cols.index("value")], t2[cols.index("value_status")]) == (5.0, "partial_sum")
     assert (t2[cols.index("parts_with_value")], t2[cols.index("parts_expected")]) == (1, 3)
     # O trimestre em andamento (o do último mês publicado) sai parcial, com o acumulado.
     partial = plan_query(
@@ -241,8 +241,8 @@ def test_accumulate_sums_flows_and_composes_percent_changes() -> None:
 
 def test_accumulate_never_fills_gaps_and_flags_partial() -> None:
     assert accumulate([(Decimal(1), "valid"), (None, "absent")], "sum") == (
-        None,
-        "incomplete_period",
+        Decimal(1),
+        "partial_sum",
     )
     assert accumulate([], "sum") == (None, "incomplete_period")
     assert accumulate([(Decimal(1), "valid"), (Decimal(2), "partial_period")], "sum") == (
@@ -286,3 +286,26 @@ def test_covers_matches_the_period_and_its_descendants() -> None:
     assert covers("2025T2", "2025T2")
     assert not covers("2025T2", "2025T3")
     assert not covers("2025M03", "2025T1")  # um mês não contém o trimestre
+
+
+def test_lacuna_nao_apaga_meses_anteriores_nem_periodo_seguinte() -> None:
+    series = [
+        ("2025M01", Decimal(10), "valid"),
+        ("2025M02", None, "not_available"),
+        ("2025M03", Decimal(20), "valid"),
+        ("2026M01", Decimal(7), "valid"),
+    ]
+    assert running(series, "sum", by_year=True) == [
+        ("2025M01", Decimal(10), "valid"),
+        ("2025M02", Decimal(10), "partial_sum"),
+        ("2025M03", Decimal(30), "partial_sum"),
+        ("2026M01", Decimal(7), "valid"),
+    ]
+    assert series[1][1] is None
+    assert accumulate([(None, "not_available")], "sum") == (None, "incomplete_period")
+    assert accumulate([(Decimal(0), "true_zero"), (None, "absent")], "sum") == (
+        Decimal(0),
+        "partial_sum",
+    )
+    assert accumulate([(Decimal(1), "valid"), (None, "suppressed")], "sum")[0] is None
+    assert accumulate([(Decimal(1), "valid"), (None, "absent")], "compound")[0] is None

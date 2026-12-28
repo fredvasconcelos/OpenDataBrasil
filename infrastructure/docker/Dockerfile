@@ -37,6 +37,7 @@ COPY packages/ingestion/pyproject.toml packages/ingestion/pyproject.toml
 COPY packages/processing/pyproject.toml packages/processing/pyproject.toml
 COPY packages/semantics/pyproject.toml packages/semantics/pyproject.toml
 COPY packages/modeling/pyproject.toml packages/modeling/pyproject.toml
+COPY packages/orchestration/pyproject.toml packages/orchestration/pyproject.toml
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 
 # ---------------------------------------------------------------- runtime
@@ -52,6 +53,9 @@ RUN python -c "import duckdb; c = duckdb.connect(config={'extension_directory': 
  && chmod -R a+rX /opt/duckdb
 COPY configs configs
 COPY docs/data_catalog/dicionarios-2026-11-26 docs/data_catalog/dicionarios-2026-11-26
+# Scripts de build e de catálogo do release (ADR-0061, item 10): o orquestrador os chama
+# em subprocesso a partir de /app, a mesma árvore de código da imagem.
+COPY infrastructure/scripts/*.py infrastructure/scripts/
 ARG ODB_CODE_VERSION=unknown
 ENV ODB_CODE_VERSION=${ODB_CODE_VERSION} \
     ODB_DUCKDB_EXTENSION_DIRECTORY=/opt/duckdb/extensions
@@ -65,12 +69,8 @@ USER root
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --all-packages
 COPY tests tests
-# Os testes do coordenador do host precisam ler os scripts, sem incluí-los no runtime.
-COPY infrastructure/scripts/carga_agro_sequencial.py infrastructure/scripts/carga_agro_silver.py infrastructure/scripts/carga_lote_sequencial.py infrastructure/scripts/public_boundary.py infrastructure/scripts/
-COPY infrastructure/scripts/revisao_detalhamento_kpis.py infrastructure/scripts/
-COPY infrastructure/scripts/validacao_acumulado_sazonal.py infrastructure/scripts/
-COPY infrastructure/scripts/preparar_indicadores.py infrastructure/scripts/
-COPY infrastructure/scripts/diagnosticar_execucao_entes.py infrastructure/scripts/
+# Realm do Keycloak conferido por tests/unit/catalog/test_realm_odb.py.
+COPY infrastructure/vitrine/keycloak/realm-odb.json infrastructure/vitrine/keycloak/realm-odb.json
 RUN chown -R odb:odb /app
 USER odb
 CMD ["pytest"]

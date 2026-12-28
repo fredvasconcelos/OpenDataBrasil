@@ -21,12 +21,39 @@ O texto original fica sempre em ``value_raw``. ``value`` só é preenchido para
 
 from __future__ import annotations
 
+from decimal import Decimal
 from enum import StrEnum
 
 import polars as pl
 
-VALUE_DTYPE = pl.Decimal(38, 6)
+# 13 casas decimais (ADR-0053, D-R1): a maior precisão armazenada pelo SIDRA (PeNSE,
+# Contas Econômicas Ambientais). Até 25 dígitos inteiros cabem nos 38.
+VALUE_DTYPE = pl.Decimal(38, 13)
 _NUMERIC = r"^-?\d+(\.\d+)?$"
+
+
+def decimal_text(expr: pl.Expr) -> pl.Expr:
+    """Texto do decimal sem zeros à direita (``50.0000000000000`` → ``50``).
+
+    O mesmo número, sem os zeros que a escala do tipo acrescenta: é o texto dos valores
+    calculados pela plataforma (somas de partes), comparável ao que a fonte publica.
+    """
+    text = expr.cast(pl.String)
+    return (
+        pl.when(text.str.contains(r"\."))
+        .then(text.str.replace(r"0+$", "").str.replace(r"\.$", ""))
+        .otherwise(text)
+    )
+
+
+def plain(value: object) -> str:
+    """Texto de um valor para relatórios; decimais sem zeros à direita (``6608``)."""
+    if isinstance(value, Decimal):
+        text = format(value, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return "0" if text == "-0" else text
+    return str(value)
 
 
 class ValueStatus(StrEnum):

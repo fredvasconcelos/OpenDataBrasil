@@ -36,17 +36,37 @@
 	}
 }
 
+(filtro-metodos) {
+	# V6: métodos fora do HTTP usual param aqui (TRACE derrubava o handler do Next.js com
+	# 500). PUT, PATCH e DELETE seguem ao portal, que responde 405 com o Allow de cada rota.
+	@metodos not method GET HEAD POST PUT PATCH DELETE OPTIONS
+	header @metodos Allow "GET, HEAD, POST, OPTIONS"
+	respond @metodos 405
+}
+
+(campos-log-sem-ip) {
+	request>remote_ip delete
+	request>remote_port delete
+	request>client_ip delete
+	request>headers delete
+	request>tls delete
+	resp_headers delete
+	user_id delete
+}
+
 # Prometheus lê daqui; a porta não é publicada no host.
 :9180 {
 	metrics
 }
 
 :80 {
-	# V6: métodos fora do HTTP usual param aqui (TRACE derrubava o handler do Next.js com
-	# 500). PUT, PATCH e DELETE seguem ao portal, que responde 405 com o Allow de cada rota.
-	@metodos not method GET HEAD POST PUT PATCH DELETE OPTIONS
-	header @metodos Allow "GET, HEAD, POST, OPTIONS"
-	respond @metodos 405
+	import filtro-metodos
+
+	# V7 (relatório de 13/12/2026): corpo limitado na borda; acima disso, 413 sem
+	# chegar ao portal. O proxy do portal repete o mesmo teto.
+	request_body /odb-api/* {
+		max_size 64KB
+	}
 
 	# Log de acesso para as métricas (ADR-0027), lido e apagado pelo metrics-aggregator.
 	# O filtro APAGA antes de gravar: IP remoto, porta, client_ip e TODOS os cabeçalhos da
@@ -67,13 +87,15 @@
 		format filter {
 			wrap json
 			fields {
-				request>remote_ip delete
-				request>remote_port delete
-				request>client_ip delete
-				request>headers delete
-				request>tls delete
-				resp_headers delete
-				user_id delete
+				import campos-log-sem-ip
+				# Retorno do login do portal (/conta/retorno, ADR-0066): o código OIDC e o
+				# state não vão para o log.
+				request>uri query {
+					delete code
+					delete state
+					delete session_state
+					delete iss
+				}
 			}
 		}
 	}
@@ -95,6 +117,12 @@
 	@tick path /_odb/tick
 	handle @tick {
 		respond 204
+	}
+
+	# A administração da API externa só atende no portal do loopback.
+	@administracao path /admin /admin/*
+	handle @administracao {
+		respond 404
 	}
 
 	encode zstd gzip
@@ -166,5 +194,50 @@
 		header_up -Cf-Region-Code
 		header_up -Cf-Timezone
 		header_up -Cf-Connecting-Ip
+	}
+}
+
+# O cloudflared termina o HTTPS e entrega HTTP na porta 80 com este Host.
+http://{$ODB_API_EXTERNA_HOST:api-externa.invalid} {
+	# O log de identidade fica fora do agregador do portal. A URI pode incluir códigos OIDC.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				import campos-log-sem-ip
+				request>uri delete
+			}
+		}
+	}
+
+	route {
+		import filtro-metodos
+
+		@apiExterna path /api/v1/* /health
+		handle @apiExterna {
+			request_body {
+				max_size 64KB
+			}
+			reverse_proxy api-externa:8000
+		}
+
+		@keycloakPublico path /auth/realms/odb/* /auth/resources/*
+		handle @keycloakPublico {
+			reverse_proxy keycloak:8080 {
+				header_up X-Forwarded-For {client_ip}
+				# O cloudflared termina o HTTPS e entrega HTTP: sem isto, o realm (sslRequired
+				# external) recusaria o login de quem vem de fora com "HTTPS required".
+				header_up X-Forwarded-Proto https
+				header_up -X-Forwarded-Port
+				header_up -X-Forwarded-Prefix
+			}
+		}
+
+		# Lista fechada: todo o restante, inclusive o console e o realm master, recebe 404.
+		handle {
+			header Content-Type application/json
+			respond `{"error":{"code":"not_found","message":"Rota não encontrada."}}` 404
+		}
 	}
 }

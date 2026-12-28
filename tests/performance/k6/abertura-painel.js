@@ -1,6 +1,7 @@
 // Compara o custo do HTML de abertura do painel (Plano D, D1).
 // Não substitui a escada de navegação/API nem estima visitantes reais.
-// BASE aponta para uma origem de teste; os ids vêm do índice ou da navegação publicada.
+// BASE aponta para uma origem de teste; os ids vêm do índice leve (a navegação completa não
+// passa pelo portal desde 14/12/2026).
 import http from "k6/http";
 import { check, sleep } from "k6";
 
@@ -18,7 +19,7 @@ export const options = {
 };
 
 export function setup() {
-  const metadata = http.get(`${BASE}/odb-api/portal/${__ENV.INDICE || "index"}`, { responseType: "text" });
+  const metadata = http.get(`${BASE}/odb-api/portal/index`, { responseType: "text" });
   if (metadata.status !== 200) throw new Error("o catálogo de teste não respondeu 200");
   const nav = metadata.json();
   const ids = nav.themes.flatMap((theme) => theme.subthemes.flatMap((sub) => sub.kpis.map((kpi) => kpi.kpi_id)));

@@ -1,7 +1,7 @@
 # Vitrine do Open Data Brasil (ADR-0025): só serve o release aprovado, nunca transforma dados.
 #
 # Roda no servidor em /srv/odb/app (copiado por deploy.sh), com o .env ao lado.
-#   caddy  -> única porta publicada (rede local); repassa ao portal
+#   caddy  -> porta publicada na rede local; repassa ao portal público
 #   portal -> Next.js; fala com a API só pela rede interna (proxy /odb-api)
 #   api    -> FastAPI + DuckDB somente leitura sobre /srv/odb/gold
 #   postgres -> catálogo e release ativo
@@ -22,12 +22,17 @@ services:
       # Banco de métricas de acesso (ADR-0027), criado pelo 02-metrics-database.sh.
       ODB_METRICS_WRITER_PASSWORD: ${ODB_METRICS_WRITER_PASSWORD:?defina no .env}
       ODB_METRICS_READER_PASSWORD: ${ODB_METRICS_READER_PASSWORD:?defina no .env}
+      # Bancos da API externa (ADR-0066), criados pelo 03-access-database.sh. Sem as três
+      # senhas, o script não cria nada.
+      ODB_KEYCLOAK_DB_PASSWORD: ${ODB_KEYCLOAK_DB_PASSWORD:-}
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_ACCESS_API_PASSWORD: ${ODB_ACCESS_API_PASSWORD:-}
       TZ: UTC
     command: [postgres, -c, shared_buffers=256MB, -c, max_connections=40, -c, timezone=UTC, -c, log_timezone=UTC]
     volumes:
       - pg_data:/var/lib/postgresql/data
       - /srv/odb/backups:/backups
-    networks: [backend]
+    networks: [backend, admin]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -38,11 +43,33 @@ services:
       resources:
         limits: { memory: 1g, cpus: "2" }
 
+  # Contadores do limite de requisições e, depois, das quotas da API externa (V1,
+  # ADR-0066). Só memória: perder os contadores num reinício zera janelas de 1 minuto.
+  # Valkey 9.2.2 (lançado em 09/12/2026), imagem oficial fixada por digest.
+  valkey:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    command: [valkey-server, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, volatile-ttl]
+    networks: [backend]
+    read_only: true
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 128m, cpus: "0.5" }
+
   api:
     image: opendatabrasil/odb:${ODB_IMAGE_TAG}
-    command: [uvicorn, --factory, "odb_api.app:create_default_app", --host, 0.0.0.0, --port, "8000", --no-access-log, --workers, "${ODB_API_WORKERS:-3}"]
+    # V2 (relatório de 13/12/2026): o temporário do DuckDB fica em disco e começa vazio a
+    # cada partida do contêiner, antes de os processos subirem (restos de um processo
+    # derrubado não ocupam a cota).
+    command: [sh, -c, 'rm -rf /lakehouse/tmp/duckdb/* && exec uvicorn --factory odb_api.app:create_default_app --host 0.0.0.0 --port 8000 --no-access-log --workers "$${ODB_API_WORKERS:-3}"']
     environment:
       ODB_ENV: prod
+      ODB_API_WORKERS: ${ODB_API_WORKERS:-3}
       ODB_CONFIG_DIR: /app/configs/environments
       ODB_LAKEHOUSE_ROOT_URI: file:///lakehouse
       ODB_PG_HOST: postgres
@@ -54,23 +81,32 @@ services:
       ODB_DUCKDB_EXTENSION_DIRECTORY: /opt/duckdb/extensions
       ODB_DUCKDB_MEMORY_LIMIT: ${ODB_API_DUCKDB_MEMORY:-1GB}
       ODB_DUCKDB_TEMP_DIRECTORY: /lakehouse/tmp/duckdb
+      # Teto POR PROCESSO; a soma (x ODB_API_WORKERS) precisa caber no disco livre.
+      ODB_DUCKDB_MAX_TEMP_DIRECTORY_SIZE: ${ODB_API_DUCKDB_MAX_TEMP:-4GB}
       ODB_API_CORS_ORIGINS: ${ODB_API_CORS_ORIGINS:?defina no .env}
       ODB_API_PORTAL_CONFIG_DIR: /app/configs/portal
       ODB_API_PANORAMA_PATH: /app/configs/catalog/panorama.toml
       # Limite por visitante: o IP real vem do Caddy pelo portal (X-Forwarded-For), aceito
       # só de conexões da rede interna.
       ODB_API_RATE_LIMIT_PER_MINUTE: ${ODB_API_RATE_LIMIT_PER_MINUTE:-600}
+      # V1: contador comum aos processos; sem o Valkey, cai para o limite por processo.
+      ODB_API_RATE_LIMIT_VALKEY_URL: valkey://valkey:6379/0
       ODB_API_TRUSTED_PROXIES: '["172.30.10.0/24"]'
       # Cache de respostas por release, por worker (V5).
       ODB_API_RESPONSE_CACHE_MB: ${ODB_API_RESPONSE_CACHE_MB:-256}
+      # Monta o release na partida, um processo de cada vez, antes de aceitar pedidos
+      # (beta 14/12/2026: ~19 s por processo; sem isso o 1º visitante esperava e o Caddy
+      # tirava a API do ar por 10 s).
+      ODB_API_WARM_ON_START: ${ODB_API_WARM_ON_START:-true}
       # OpenTelemetry (V4): traces e métricas para o coletor da rede interna.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: odb-api
       OTEL_SEMCONV_STABILITY_OPT_IN: http
     volumes:
       - /srv/odb/gold:/lakehouse/gold:ro
-    tmpfs:
-      - /lakehouse/tmp:size=1g,uid=1000,gid=1000
+      # Antes: tmpfs de 1 GiB dividido pelos 3 processos (900 MB cada), causa dos 500 de
+      # 27/11. O volume herda /lakehouse/tmp/duckdb da imagem, com o dono odb.
+      - api_duckdb_tmp:/lakehouse/tmp
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -79,7 +115,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      # O 1º processo só atende depois de aquecido (ODB_API_WARM_ON_START).
+      start_period: 60s
     restart: unless-stopped
     deploy:
       resources:
@@ -87,15 +124,128 @@ services:
         # resto da pilha usa menos de 1.
         limits: { memory: 5g, cpus: "12" }
 
+  api-externa:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    # Uma consulta cara por vez: o semáforo é por processo.
+    command: [sh, -c, 'rm -rf /lakehouse/tmp/duckdb/* && exec uvicorn --factory odb_api.app:create_default_app --host 0.0.0.0 --port 8000 --no-access-log --workers 1']
+    environment:
+      ODB_ENV: prod
+      ODB_API_MODE: externa
+      ODB_API_WORKERS: "1"
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_LAKEHOUSE_ROOT_URI: file:///lakehouse
+      ODB_PG_HOST: postgres
+      ODB_PG_USER: odb_reader
+      ODB_PG_PASSWORD: ${ODB_READER_PASSWORD}
+      ODB_ACCESS_API_PASSWORD: ${ODB_ACCESS_API_PASSWORD:-}
+      ODB_LOG_LEVEL: ${ODB_LOG_LEVEL:-INFO}
+      ODB_DUCKDB_EXTENSION_DIRECTORY: /opt/duckdb/extensions
+      ODB_DUCKDB_MEMORY_LIMIT: ${ODB_API_EXTERNA_DUCKDB_MEMORY:-1GB}
+      ODB_DUCKDB_TEMP_DIRECTORY: /lakehouse/tmp/duckdb
+      ODB_DUCKDB_MAX_TEMP_DIRECTORY_SIZE: ${ODB_API_DUCKDB_MAX_TEMP:-4GB}
+      ODB_API_CORS_ORIGINS: ${ODB_API_CORS_ORIGINS:?defina no .env}
+      ODB_API_PORTAL_CONFIG_DIR: /app/configs/portal
+      ODB_API_PANORAMA_PATH: /app/configs/catalog/panorama.toml
+      ODB_API_RATE_LIMIT_VALKEY_URL: valkey://valkey:6379/1
+      ODB_API_TRUSTED_PROXIES: '["172.30.40.0/24"]'
+      ODB_API_KEYCLOAK_USERINFO_URL: http://keycloak:8080/auth/realms/odb/protocol/openid-connect/userinfo
+      ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_API_EXTERNA_SIGNUP_PLAN: ${ODB_API_EXTERNA_SIGNUP_PLAN-}
+      ODB_API_EXTERNA_TERMS_VERSION: ${ODB_API_EXTERNA_TERMS_VERSION:-}
+      ODB_API_WARM_ON_START: ${ODB_API_WARM_ON_START:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: odb-api-externa
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+    volumes:
+      - /srv/odb/gold:/lakehouse/gold:ro
+      - api_externa_duckdb_tmp:/lakehouse/tmp
+    networks: [backend, externa]
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 3g, cpus: "2" }
+
+  access-admin-api:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    command: [uvicorn, --factory, odb_api.app:create_default_app, --host, 0.0.0.0, --port, "8000", --no-access-log, --workers, "1"]
+    environment:
+      ODB_ENV: prod
+      ODB_API_MODE: admin
+      ODB_API_WORKERS: "1"
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_PG_HOST: postgres
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_LOG_LEVEL: ${ODB_LOG_LEVEL:-INFO}
+      ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_API_KEYCLOAK_INTROSPECTION_URL: http://keycloak:8080/auth/realms/odb/protocol/openid-connect/token/introspect
+      ODB_API_KEYCLOAK_ADMIN_API_SECRET: ${ODB_KEYCLOAK_ADMIN_API_SECRET:-}
+    networks: [admin]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 512m, cpus: "1" }
+
+  portal-admin:
+    image: opendatabrasil/portal:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    environment:
+      ODB_PORTAL_ADMIN_ENABLED: "true"
+      ODB_ADMIN_PUBLIC_URL: http://127.0.0.1:3002
+      ODB_ADMIN_API_INTERNAL_URL: http://access-admin-api:8000
+      ODB_ADMIN_SESSION_SECRET: ${ODB_ADMIN_SESSION_SECRET:-}
+      ODB_KEYCLOAK_PUBLIC_URL: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      ODB_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+    ports:
+      - "127.0.0.1:3002:3000"
+    networks: [admin]
+    depends_on:
+      access-admin-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 512m, cpus: "1" }
+
   portal:
     image: opendatabrasil/portal:${ODB_IMAGE_TAG}
     environment:
       ODB_API_INTERNAL_URL: http://api:8000
+      ODB_IDENTITY_ENABLED: ${ODB_IDENTITY_ENABLED:-false}
+      ODB_KEYCLOAK_PUBLIC_URL: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      ODB_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      ODB_API_EXTERNA_INTERNAL_URL: http://api-externa:8000
+      ODB_PORTAL_PUBLIC_URL: ${ODB_PORTAL_PUBLIC_URL:-}
+      ODB_PORTAL_SESSION_SECRET: ${ODB_PORTAL_SESSION_SECRET:-}
     networks: [backend, edge]
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # V9: rota leve; a página inicial chamava três rotas da API a cada 10 s.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -120,13 +270,14 @@ services:
     environment:
       # Homologação fora dos buscadores; na VPS, pôr ODB_ROBOTS_TAG=all no .env.
       ODB_ROBOTS_TAG: ${ODB_ROBOTS_TAG:-noindex}
+      ODB_API_EXTERNA_HOST: ${ODB_API_EXTERNA_HOST:-api-externa.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./maintenance:/srv/maintenance:ro
       - caddy_data:/data
       # Log de acesso sem IP (ADR-0027); o metrics-aggregator lê e apaga.
       - caddy_logs:/var/log/caddy
-    networks: [edge, obs, tunnel]
+    networks: [edge, obs, tunnel, externa]
     depends_on:
       portal: { condition: service_healthy }
     healthcheck:
@@ -170,6 +321,120 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 256m, cpus: "0.5" }
+
+  # --- Identidade da API externa (ADR-0066), perfil `identidade` ------------------------
+  # Fora do `up` normal: sobe com `docker compose --profile identidade up -d keycloak`.
+  # O Caddy encaminha as rotas públicas do realm odb e os recursos de login pela externa.
+  # O console de administração usa 127.0.0.1:8180, acessível por túnel SSH.
+  keycloak:
+    # Keycloak 26.8.4 (21/12/2026). Exceção à regra dos 14 dias (ADR-0066, andamento): a
+    # 26.8.2, última com mais de 14 dias, tem falhas corrigidas na 26.8.3 e na 26.8.4 que
+    # atingem justamente o que usamos (PKCE obrigatório por cliente, TOTP obrigatório,
+    # lista de URIs de retorno). Não vai a servidor antes de 04/01/2027.
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    profiles: [identidade]
+    # O realm `odb` é importado só se ainda não existir: mudanças posteriores no arquivo
+    # não sobrescrevem o banco (aplique pelo console e atualize o arquivo junto).
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: odb_keycloak
+      KC_DB_PASSWORD: ${ODB_KEYCLOAK_DB_PASSWORD:-}
+      KC_DB_POOL_MAX_SIZE: "5"
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Antes de usar o hostname público, ajuste o Frontend URL do realm master para o loopback.
+      KC_HOSTNAME: ${ODB_KEYCLOAK_URL:-http://127.0.0.1:8180/auth}
+      KC_HOSTNAME_ADMIN: http://127.0.0.1:8180/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.30.40.0/24
+      KC_HEALTH_ENABLED: "true"
+      # Administrador temporário do realm master: crie o definitivo com TOTP e apague
+      # este (docs/runbooks/api-externa-identidade.md).
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${ODB_KEYCLOAK_BOOTSTRAP_USER:-odb-inicial}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${ODB_KEYCLOAK_BOOTSTRAP_PASSWORD:-}
+      # Endereço do portal para o retorno do login (E4c); usado no realm-odb.json.
+      ODB_KC_PORTAL_URL: ${ODB_KEYCLOAK_PORTAL_URL:-http://127.0.0.1}
+      ODB_KEYCLOAK_ADMIN_API_SECRET: ${ODB_KEYCLOAK_ADMIN_API_SECRET:-}
+      ODB_KC_SMTP_HOST: ${ODB_KC_SMTP_HOST:-}
+      ODB_KC_SMTP_PORT: ${ODB_KC_SMTP_PORT:-587}
+      ODB_KC_SMTP_FROM: ${ODB_KC_SMTP_FROM:-portal@opendatabrasil.org}
+      ODB_KC_SMTP_FROM_DISPLAY_NAME: "${ODB_KC_SMTP_FROM_DISPLAY_NAME:-Open Data Brasil}"
+      ODB_KC_SMTP_AUTH: "${ODB_KC_SMTP_AUTH:-true}"
+      ODB_KC_SMTP_USER: ${ODB_KC_SMTP_USER:-}
+      ODB_KC_SMTP_PASSWORD: ${ODB_KC_SMTP_PASSWORD:-}
+      ODB_KC_SMTP_STARTTLS: "${ODB_KC_SMTP_STARTTLS:-true}"
+      ODB_KC_SMTP_SSL: "${ODB_KC_SMTP_SSL:-false}"
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=60
+      TZ: UTC
+    volumes:
+      - ./keycloak/realm-odb.json:/opt/keycloak/data/import/realm-odb.json:ro
+    ports:
+      - "127.0.0.1:8180:8080"
+    networks: [backend, admin, externa]
+    depends_on:
+      postgres: { condition: service_healthy }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # A imagem não tem curl: pedido HTTP pela /dev/tcp do bash à porta de gestão.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "1" }
+
+  # Migrações do odb_access, com o dono do banco. O deploy.sh roda a cada implantação.
+  access-migrate:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    command: [odb, api-clients, migrar]
+    environment:
+      ODB_ENV: prod
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_PG_HOST: postgres
+      ODB_PG_USER: odb_owner
+      ODB_PG_PASSWORD: ${ODB_OWNER_PASSWORD}
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: { memory: 256m, cpus: "0.5" }
+
+  # CLI de administração: docker compose run --rm access-admin contas listar
+  access-admin:
+    image: opendatabrasil/odb:${ODB_IMAGE_TAG}
+    profiles: [identidade]
+    entrypoint: [odb, api-clients]
+    command: [--help]
+    environment:
+      ODB_ENV: prod
+      ODB_CONFIG_DIR: /app/configs/environments
+      ODB_PG_HOST: postgres
+      ODB_ACCESS_ADMIN_PASSWORD: ${ODB_ACCESS_ADMIN_PASSWORD:-}
+      ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
+      ODB_LOG_LEVEL: ${ODB_LOG_LEVEL:-INFO}
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
     deploy:
       resources:
         limits: { memory: 256m, cpus: "0.5" }
@@ -325,6 +590,17 @@ networks:
       config:
         - subnet: 172.30.10.0/24
   obs: {}
+  # Portal e API administrativos, com os acessos a Keycloak e PostgreSQL.
+  # A rede permite as portas do portal administrativo e do console em loopback.
+  admin: {}
+  # Caddy, api-externa e Keycloak (ADR-0066). Interna e separada da backend: o Caddy não
+  # alcança o PostgreSQL nem o Valkey. A api-externa e o Keycloak confiam no
+  # X-Forwarded-For só desta faixa.
+  externa:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.40.0/24
   # Só o Caddy e o cloudflared: o Caddy confia nesta faixa para ler o CF-Connecting-IP.
   tunnel:
     ipam:
@@ -333,6 +609,8 @@ networks:
 
 volumes:
   pg_data: {}
+  api_duckdb_tmp: {}
+  api_externa_duckdb_tmp: {}
   caddy_data: {}
   caddy_logs: {}
   prom_data: {}

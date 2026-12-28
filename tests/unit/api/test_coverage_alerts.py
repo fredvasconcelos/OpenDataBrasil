@@ -132,7 +132,8 @@ def test_sem_linhas_ou_so_indisponivel_e_vermelho(cells: list[CoverageCell]) -> 
 def test_periodo_sem_dado_no_nivel_mantem_os_outros() -> None:
     """Um período vazio entre os escolhidos também recebe diagnóstico exato."""
     alerts = classify(periods=["2008", "2018"], selected_periods=["2008", "2018"])
-    assert [a.code for a in alerts] == ["V3", "A1"]
+    assert [a.code for a in alerts] == ["V3", "A1", "A4"]
+    assert alerts[2].params.periods == ["2008", "2018"]
     assert alerts[0].params.periods == ["2018"]
 
 
@@ -178,3 +179,52 @@ def test_descritor_so_aceita_universo_generico_com_intervalo_explicito(tmp_path:
         json.dumps({"VisoesTerritoriais": conflicting}), encoding="utf-8"
     )
     assert historical_expected(tmp_path, "1595", "municipio", "2008") is None
+
+
+@pytest.mark.parametrize("status", ["partial_sum", "partial_period"])
+def test_soma_parcial_aciona_indicador_de_alerta(status: str) -> None:
+    alerts = classify(cells=[cell(status=status)])
+    assert [(a.code, a.severity) for a in alerts] == [("A4", "warning")]
+    assert alerts[0].params.periods == ["2008"]
+
+
+@pytest.mark.parametrize("explicit_absence", [True, False])
+def test_selecao_com_lacuna_alerta_mesmo_com_tabela_sem_acumular(explicit_absence: bool) -> None:
+    periods = ["2025M01", "2025M02"]
+    cells = [cell(period=p) for p in periods] + [cell(period=periods[0], category="c1:1")]
+    if explicit_absence:
+        cells.append(
+            cell(period=periods[1], category="c1:1", status="not_available", has_value=False)
+        )
+    alerts = classify(
+        periods=periods,
+        level_periods=periods,
+        selected_periods=periods,
+        dimensions=[dimension()],
+        active=["c1"],
+        detail_periods={"c1": periods},
+        cells=cells,
+    )
+    assert [(a.code, a.severity) for a in alerts] == [("A4", "warning")]
+    assert alerts[0].params.periods == periods
+
+
+def test_selecao_com_sigilo_nao_classifica_lacuna_para_soma() -> None:
+    periods = ["2025M01", "2025M02"]
+    alerts = classify(
+        periods=periods,
+        level_periods=periods,
+        selected_periods=periods,
+        cells=[
+            cell(period=periods[0]),
+            cell(period=periods[1], status="suppressed", has_value=False),
+        ],
+    )
+    assert alerts == []
+
+
+@pytest.mark.parametrize("status", ["not_available", "incomplete_period"])
+def test_total_com_valor_e_sexo_inteiramente_indisponivel_aciona_alerta(status: str) -> None:
+    alerts = classify(cells=[cell(), cell(category="c1:1", status=status, has_value=False)])
+    assert [(a.code, a.severity) for a in alerts] == [("A4", "warning")]
+    assert alerts[0].params.periods == ["2008"]

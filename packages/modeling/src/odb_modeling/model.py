@@ -28,6 +28,7 @@ from odb_modeling.contracts import (
     INDICATOR_OBSERVATION,
 )
 from odb_processing.contracts import Contract
+from odb_processing.values import decimal_text
 from odb_semantics import LEVELS, FactConfig, IndicatorConfig, SemanticCatalog
 from odb_semantics.config import GroupDimensionRule, TableRule
 from odb_semantics.periods import (
@@ -106,8 +107,8 @@ class DatasetInfo:
     # Série de datasets (ex.: Sinesp VDE, um dataset por ano): as tabelas Silver de cada
     # membro. Vazio para um dataset único (a tabela é ``table_id``).
     table_ids: tuple[str, ...] = ()
-    # Silver no desenho "Total e cada dimensão, as demais no Total" (Sinesp VDE, SIM): o
-    # scan da Gold só lê as linhas que os fatos usam (``GoldBuilder._silver_scan``).
+    # Silver com projeções de categorias: marginais do SIM e também subconjuntos
+    # conjuntos do Sinesp (ADR-0059). O scan só lê as linhas que os fatos usam.
     marginals: bool = False
     # Tabelas pedidas também por outros datasets (recortes por categoria, ADR-0023):
     # por tabela, os conjuntos de categorias pedidos; a linha tem uma de cada conjunto. A Silver
@@ -309,7 +310,7 @@ def _aggregated(part: pl.DataFrame, rule: TableRule) -> pl.DataFrame:
             .alias("value_status"),
             # Valor bruto da soma (texto, como a fonte publica); "..." sem todas as partes.
             pl.when(pl.col("_complete"))
-            .then(pl.col("value").cast(pl.String))
+            .then(decimal_text(pl.col("value")))
             .otherwise(pl.lit("..."))
             .alias("value_raw"),
         ).drop("_complete")
@@ -832,7 +833,7 @@ def derive_regions(
         )
         .with_columns(
             pl.when(pl.col("_usable") > 0)
-            .then(pl.col("value").cast(pl.String))
+            .then(decimal_text(pl.col("value")))
             .when(pl.col("value_status") == "suppressed")
             .then(pl.lit("X"))
             .otherwise(pl.lit("..."))
@@ -1053,20 +1054,22 @@ def build_dim_category(
             continue
         for order, cat in enumerate(c.ordered()):
             key = f"{c.id}:{cat}"
-            if cat == c.total:
+            if cat in c.roots and key not in names:
+                continue
+            if cat == c.total or cat in c.roots:
                 rows.append(
                     {
                         "category_key": key,
                         "classification_id": c.id,
                         "category_id": cat,
                         "name": names.get(key, "Total"),
-                        "is_total": True,
+                        "is_total": cat == c.total,
                         "parent_category_key": None,
                         "partition_id": None,
                         "partition_label": None,
                         "partition_exhaustive": None,
                         "depth": 0,
-                        "sort_order": 0,
+                        "sort_order": order,
                     }
                 )
                 continue

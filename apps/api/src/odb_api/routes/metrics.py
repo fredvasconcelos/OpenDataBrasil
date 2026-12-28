@@ -104,5 +104,7 @@ def datasets(
     service = _service(d)
     response.headers["Cache-Control"] = _CACHE_CONTROL
     ctx = d.resolver.current()
-    titles = service.titles(ctx.release_id, lambda: kpi_titles(d.kpis.serialized(ctx)[0]))
+    # Índice leve (sem categorias e períodos), não a navegação completa: com o acervo
+    # integral, ler a navegação a cada pedido derrubava a página Métricas na beta.
+    titles = service.titles(ctx.release_id, lambda: kpi_titles(d.kpis.serialized_index(ctx)))
     return service.datasets(sort, limit, _period(service, period, start, to), titles)

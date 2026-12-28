@@ -80,8 +80,8 @@ def test_build_tables_hierarchies_and_lineage(env: GoldEnv) -> None:
     race = checks["reconciliation.category.censo_populacao_cor_raca.c86.cor_ou_raca"]
     assert race.status is CheckStatus.PASS
     assert {r["period"]: r["residual"] for r in race.details["residual_brasil"]} == {
-        "2010": "6608.000000",
-        "2022": "11119.000000",
+        "2010": "6608",
+        "2022": "11119",
     }
     assert checks["notes.pending_installation"].status is CheckStatus.PASS
     consistency = {k: c for k, c in checks.items() if k.startswith("consistency.")}
@@ -377,14 +377,14 @@ def test_category_reconciliation_flags_exhaustive_divergence() -> None:
             "value": [Decimal(v) for _, v in rows],
             "value_status": ["valid"] * 3,
         },
-        schema_overrides={"value": pl.Decimal(38, 6)},
+        schema_overrides={"value": pl.Decimal(38, 13)},
     )
     results = {c.check_id: c for c in category_reconciliation(obs, catalog)}
     check = results[
         "reconciliation.category.censo_pessoas_quilombolas.c2661.territorios_quilombolas"
     ]
     assert check.status is CheckStatus.WARN
-    assert check.details["divergent"][0]["residual"] == "10.000000"
+    assert check.details["divergent"][0]["residual"] == "10"
 
 
 def test_consistency_compares_common_categories_with_others_at_total() -> None:
@@ -409,7 +409,7 @@ def test_consistency_compares_common_categories_with_others_at_total() -> None:
             "value": [None if r[2] is None else Decimal(r[2]) for r in rows],
             "value_status": [r[3] for r in rows],
         },
-        schema_overrides={"value": pl.Decimal(38, 6)},
+        schema_overrides={"value": pl.Decimal(38, 13)},
     )
     results = {c.check_id: c for c in consistency_checks(obs, catalog)}
     check = results["consistency.censo_pessoas_quilombolas_sexo.censo_pessoas_quilombolas"]

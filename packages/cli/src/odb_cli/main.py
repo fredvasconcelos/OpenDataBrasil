@@ -11,11 +11,13 @@ import typer
 
 from odb_catalog import make_engine
 from odb_catalog.migrate import current_revision, head_revision, upgrade
+from odb_cli.api_clients import api_clients_app
 from odb_cli.doctor import Status, run_checks
 from odb_cli.fontes import fontes_app
 from odb_cli.gold import gold_app, indicators_app, quality_gold, query_command, release_app
 from odb_cli.ingest import ingest_app, sources_app
 from odb_cli.metrics import metrics_app
+from odb_cli.orquestrar import orquestrar_app
 from odb_cli.panorama import panorama_app
 from odb_cli.silver import quality_app, silver_app
 from odb_cli.smoke import run_lakehouse_smoke
@@ -38,7 +40,9 @@ app.add_typer(release_app, name="release")
 app.add_typer(indicators_app, name="indicators")
 app.add_typer(panorama_app, name="panorama")
 app.add_typer(fontes_app, name="fontes")
+app.add_typer(api_clients_app, name="api-clients")
 app.add_typer(metrics_app, name="metrics")
+app.add_typer(orquestrar_app, name="orquestrar")
 app.command("query")(query_command)
 quality_app.command("gold")(quality_gold)
 

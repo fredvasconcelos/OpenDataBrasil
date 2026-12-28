@@ -23,6 +23,8 @@ dev = [
 line-length = 100
 target-version = "py312"
 src = ["packages/*/src", "apps/*/src", "tests"]
+# Scripts de evidência guardam o que foi executado: não são reformatados nem corrigidos.
+extend-exclude = ["docs/data_catalog"]
 
 [tool.ruff.lint]
 select = [
@@ -55,7 +57,7 @@ python_version = "3.12"
 strict = true
 warn_unreachable = true
 # Atualizar ao criar novos pacotes (mypy não expande globs aqui).
-mypy_path = ["packages/common/src", "packages/lakehouse/src", "packages/query_engine/src", "packages/catalog/src", "packages/cli/src", "packages/ingestion/src", "packages/processing/src", "packages/semantics/src", "packages/modeling/src", "apps/api/src"]
+mypy_path = ["packages/common/src", "packages/lakehouse/src", "packages/query_engine/src", "packages/catalog/src", "packages/cli/src", "packages/ingestion/src", "packages/processing/src", "packages/semantics/src", "packages/modeling/src", "packages/orchestration/src", "apps/api/src"]
 files = ["packages", "apps/api/src", "tests", "infrastructure/scripts/public_boundary.py"]
 explicit_package_bases = true
 

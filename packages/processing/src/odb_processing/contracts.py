@@ -50,7 +50,7 @@ class Contract:
 
 SIDRA_OBSERVATION = Contract(
     name="sidra_observation",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "table_id": pl.String(),
         "variable_id": pl.String(),
@@ -91,6 +91,52 @@ SIDRA_OBSERVATION = Contract(
         *LINEAGE,
     ),
     partition_by=("table_id",),
+)
+
+SINESP_SOURCE = Contract(
+    name="sinesp_source",
+    version="1.0.0",
+    schema={
+        "source_year": pl.String(),
+        "source_sheet": pl.String(),
+        "source_row": pl.Int64(),
+        **dict.fromkeys(
+            ("uf", "municipio", "evento", "agente", "arma", "faixa_etaria", "abrangencia"),
+            pl.String(),
+        ),
+        "data_referencia": pl.Date(),
+        "data_referencia_raw": pl.String(),
+        "cell_types": pl.String(),
+        **dict.fromkeys(
+            ("feminino", "masculino", "nao_informado", "total_vitima", "total", "total_peso"),
+            VALUE_DTYPE,
+        ),
+        **dict.fromkeys(
+            (
+                "feminino_raw",
+                "masculino_raw",
+                "nao_informado_raw",
+                "total_vitima_raw",
+                "total_raw",
+                "total_peso_raw",
+            ),
+            pl.String(),
+        ),
+        "rounded_fields": pl.List(pl.String()),
+        **LINEAGE,
+    },
+    key=("bronze_checksum_sha256", "source_sheet", "source_row"),
+    required=(
+        "source_year",
+        "source_sheet",
+        "source_row",
+        "uf",
+        "evento",
+        "data_referencia",
+        "cell_types",
+        *LINEAGE,
+    ),
+    partition_by=("source_year",),
 )
 
 DTB_MUNICIPALITY = Contract(
@@ -185,7 +231,7 @@ _DERIVED: dict[str, pl.DataType] = {
 
 CGU_TRANSFER = Contract(
     name="cgu_transfer",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "period": _S,
         "line_number": pl.Int64(),
@@ -212,7 +258,7 @@ CGU_TRANSFER = Contract(
 
 CGU_RECIPIENT_PAYMENT = Contract(
     name="cgu_recipient_payment",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "period": _S,
         "line_number": pl.Int64(),
@@ -241,7 +287,7 @@ _EXECUTION_VALUES = tuple(name for _, name in _contas.EXECUTION_VALUES)
 
 CGU_BUDGET_EXECUTION = Contract(
     name="cgu_budget_execution",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "period": _S,
         "line_number": pl.Int64(),
@@ -283,7 +329,7 @@ SIAFI_MUNICIPALITY = Contract(
 # série inteira, republicada todo mês: a Silver é substituída por inteiro a cada versão.
 TESOURO_FPM_MUNICIPALITY = Contract(
     name="tesouro_fpm_municipality",
-    version="1.0.0",
+    version="2.0.0",  # 2.0.0: valor com 13 casas decimais (ADR-0053)
     schema={
         "dataset_id": _S,
         "period": _S,
@@ -366,6 +412,7 @@ CONTRACTS = {
     c.name: c
     for c in (
         SIDRA_OBSERVATION,
+        SINESP_SOURCE,
         DTB_MUNICIPALITY,
         TERRITORIAL_MESH,
         CGU_TRANSFER,
