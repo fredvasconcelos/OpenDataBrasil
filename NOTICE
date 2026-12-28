@@ -13,5 +13,7 @@ O nome e a marca "Open Data Brasil" não são licenciados (Apache License 2.0, s
 
 Ativos de terceiros, com as licenças junto dos arquivos: Bootstrap Icons (MIT) e
 bandeiras das UFs (CC0), em design-system/assets e apps/portal/public.
+Swagger UI 5.36.0 (Apache-2.0), em apps/api/src/odb_api/assets/swagger.
+Copyright 2020-2021 SmartBear Software Inc.
 
 Decisão registrada no ADR-0028 (docs/adr/0028-licencas-do-codigo-dos-textos-e-dos-dados.md).

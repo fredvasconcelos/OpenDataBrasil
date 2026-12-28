@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from starlette.types import Receive, Scope, Send
 
-from odb_api import errors, telemetry, warmup
+from odb_api import docs_ui, errors, telemetry, warmup
 from odb_api.admin.routes import create_admin_app
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps, build_deps
@@ -97,12 +97,15 @@ def create_app(
         title="Plataforma de Dados Abertos do Brasil — API" + (" externa" if is_external else ""),
         version="0.1.0",
         description=external_routes.DESCRIPTION if is_external else DESCRIPTION,
+        docs_url=None if is_external else "/docs",
+        redoc_url=None if is_external else "/redoc",
         lifespan=lifespan,
     )
     app.state.deps = deps
     errors.install(app)
     if limiter is None:
         external_routes.install(app, settings.externa_page_max)
+        app.include_router(docs_ui.router)
         app.add_middleware(PortalGZipMiddleware, minimum_size=1024)
     else:
         # Ordem: o último registrado é o mais externo. O cache fica dentro do limite de

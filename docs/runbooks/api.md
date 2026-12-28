@@ -22,6 +22,34 @@ nenhum, responde 503. As rotas que precisam do catálogo (`/health`,
 `Retry-After`), com uma linha `catalog unavailable` no log, sem traceback.
 Quando o banco volta, tudo se normaliza sem reiniciar a API.
 
+### Documentação da API externa na Vitrine local
+
+Com a [pilha de identidade](api-externa-identidade.md) configurada, confira se
+`api-externa` e `caddy` estão em execução na pasta da Vitrine.
+
+```bash
+docker compose --env-file .env --profile identidade ps api-externa caddy
+```
+
+O Caddy atende na porta 80 de `ODB_LAN_IP` e seleciona a API pelo nome
+`ODB_API_EXTERNA_HOST`. Em uma pilha local de teste, configure esse nome como
+`api-externa.invalid` (padrão do Compose) e faça-o resolver para o IP local do
+Caddy no arquivo `hosts` da máquina do navegador. Abra
+<http://api-externa.invalid/docs>. Para conferir sem alterar o arquivo `hosts`,
+use o IP local no lugar de `192.0.2.10` e o nome configurado na pilha.
+
+```bash
+curl --resolve api-externa.invalid:80:192.0.2.10 -i http://api-externa.invalid/docs
+curl --resolve api-externa.invalid:80:192.0.2.10 -i http://api-externa.invalid/openapi.json
+```
+
+Ambos devem responder 200 sem chave. O limite por IP se aplica à documentação.
+Use HTTP local apenas para inspecionar o contrato, sem informar credenciais.
+Em HTTPS, para testar uma consulta, selecione **Authorize** e cole em `chave`
+apenas a chave pessoal, sem o prefixo `Bearer`. O Swagger acrescenta o prefixo
+e a consulta consome a quota da chave. As operações de `/api/v1/conta` exigem
+o token de acesso do Keycloak.
+
 ### Portal degradado
 
 `/health` com `"portal": "degraded"` indica KPIs da configuração que não casam com

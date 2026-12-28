@@ -33,6 +33,7 @@ import {
   faBullhorn, faCashRegister, faFilm, faBuildingUser, faBellConcierge, faLaptopCode, faTruck,
   faSuitcaseRolling, faPhone, faWifi, faUserClock, faPersonDress, faUserXmark, faMoneyBillWave,
   faHouseLaptop, faChild, faMobileScreenButton, faTags, faSeedling, faBullseye,
+  faTriangleExclamation, faCircleExclamation,
   type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 
@@ -52,6 +53,10 @@ function def(i: IconDefinition): FaDef {
 }
 
 export const FA = {
+  // Destaques da documentação (DS 2.30)
+  nota: def(faCircleInfo),
+  atencao: def(faTriangleExclamation),
+  perigo: def(faCircleExclamation),
   // Blocos e lente
   estatisticas: def(faChartColumn),
   contas: def(faMoneyBillTransfer),

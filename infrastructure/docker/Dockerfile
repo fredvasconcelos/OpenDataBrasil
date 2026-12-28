@@ -69,6 +69,9 @@ USER root
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --all-packages
 COPY tests tests
+# Cópia do OpenAPI usada pelo portal e conferida em tests/contracts/test_openapi_externa.py.
+COPY apps/portal/src/lib/openapi-externa.json apps/portal/src/lib/openapi-externa.json
+COPY apps/portal/public/downloads/opendatabrasil_api.py apps/portal/public/downloads/opendatabrasil-power-query.pq apps/portal/public/downloads/
 # Realm do Keycloak conferido por tests/unit/catalog/test_realm_odb.py.
 COPY infrastructure/vitrine/keycloak/realm-odb.json infrastructure/vitrine/keycloak/realm-odb.json
 RUN chown -R odb:odb /app

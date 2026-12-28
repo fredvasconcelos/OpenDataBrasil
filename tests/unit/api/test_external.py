@@ -6,6 +6,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Iterator
 from contextlib import nullcontext
 from dataclasses import replace
@@ -145,6 +146,92 @@ def test_startup_guards(tmp_path: Path) -> None:
     wrong = COMMON.model_copy(update={"api_plans_path": str(tmp_path / "ausente")})
     with pytest.raises(FileNotFoundError), TestClient(create_app(None, API, common=wrong)):
         pass
+
+
+def test_documentacao_publica(client: TestClient, usage: Mock) -> None:
+    page = client.get("/docs")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert "no-store" in page.headers["cache-control"]
+    assert '<html lang="pt-BR">' in page.text
+    assert "<title>API externa — documentação interativa</title>" in page.text
+    assert 'href="/docs/static/swagger-ui.css?v=5.36.0"' in page.text
+    assert "cdn." not in page.text
+    assert "://" not in page.text
+    assert re.findall(r"<script\b.*?</script>", page.text, re.DOTALL) == [
+        '<script defer src="/docs/static/swagger-ui-bundle.js?v=5.36.0"></script>',
+        '<script defer src="/docs/static/init.js?v=5.36.0"></script>',
+    ]
+    assert client.get("/redoc").status_code == 404
+    assert client.get("/docs/oauth2-redirect").status_code == 404
+    usage.assert_not_called()
+
+
+def test_arquivos_da_documentacao(client: TestClient, usage: Mock) -> None:
+    base = "/docs/static/"
+    for name in ("swagger-ui.css", "swagger-ui-bundle.js", "init.js"):
+        response = client.get(f"{base}{name}?v=5.36.0")
+        assert response.status_code == 200
+        assert response.content
+        mime = "text/css" if name.endswith(".css") else "text/javascript"
+        assert response.headers["content-type"].split(";")[0] == mime
+        assert response.headers["cache-control"] == "public, max-age=604800"
+    init = client.get(base + "init.js").text
+    assert 'url: "/openapi.json"' in init
+    assert "persistAuthorization: false" in init
+    assert "validatorUrl: null" in init
+    for name in (
+        "",
+        "LICENSE",
+        "NOTICE",
+        "VERSION.md",
+        "swagger-ui-bundle.js.LICENSE.txt",
+        "swagger-ui-bundle.js.map",
+        "init.js/",
+        # Codificar os pontos preserva o segmento ../ que o HTTPX normalizaria antes do envio.
+        "%2e%2e/",
+        "../logo-open-data-brasil.png",
+        "%2e%2e%2flogo-open-data-brasil.png",
+        "%2e%2e%5cinit.js",
+    ):
+        denied = client.get(f"{base}{name}?v=5.36.0", follow_redirects=False)
+        assert denied.status_code == 404, name
+        assert "no-store" in denied.headers["cache-control"]
+    usage.assert_not_called()
+
+
+def test_openapi_externo_publico(client: TestClient, usage: Mock) -> None:
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+    spec = response.json()
+    schemes = spec["components"]["securitySchemes"]
+    assert set(schemes) == {"chave", "keycloak"}
+    for scheme in schemes.values():
+        assert scheme["type"] == "http"
+        assert scheme["scheme"] == "bearer"
+    assert "/conta/chaves" in schemes["chave"]["description"]
+    assert "odb_..." in schemes["chave"]["description"]
+    paths = spec["paths"]
+    assert not any(path.startswith("/docs") for path in paths)
+    assert "security" not in paths["/health"]["get"]
+    assert paths[PATH]["get"]["security"] == [{"chave": []}]
+    assert paths["/api/v1/conta"]["get"]["security"] == [{"keycloak": []}]
+    usage.assert_not_called()
+
+
+def test_documentacao_conta_so_no_limite_por_ip(client: TestClient, usage: Mock) -> None:
+    external = cast(FastAPI, client.app).state.external
+    paths = ("/docs", "/docs/static/init.js?v=5.36.0", "/openapi.json")
+    external.api = API.model_copy(update={"externa_ip_per_minute": len(paths)})
+    for path in paths:
+        response = client.get(path, headers=AUTH)
+        assert response.status_code == 200
+        assert "ratelimit-remaining" not in response.headers
+    for path in paths:
+        assert client.get(path).status_code == 429
+    external.verifier.verify.assert_not_called()
+    usage.assert_not_called()
 
 
 def test_authentication_and_scope(client: TestClient, usage: Mock) -> None:

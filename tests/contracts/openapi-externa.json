@@ -98,7 +98,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -199,7 +199,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -300,7 +300,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -315,7 +315,7 @@
         "operationId": "dataset_api_v1_datasets__dataset_id__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -424,7 +424,7 @@
         "operationId": "indicators_api_v1_indicators_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -580,7 +580,7 @@
         "operationId": "tree_api_v1_indicators_tree_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -736,7 +736,7 @@
         "operationId": "indicator_api_v1_indicators__indicator_id__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -845,7 +845,7 @@
         "operationId": "geographies_api_v1_geographies_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -1015,7 +1015,7 @@
         "operationId": "geography_api_v1_geographies__geography_key__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -1124,7 +1124,7 @@
         "operationId": "geometries_api_v1_geometries__level__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -1328,7 +1328,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -1343,7 +1343,7 @@
         "operationId": "dictionary_entry_api_v1_dictionaries__entry_id__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -1452,7 +1452,7 @@
         "operationId": "kpi_api_v1_kpis__kpi_id__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -1561,7 +1561,7 @@
         "operationId": "kpi_map_api_v1_kpis__kpi_id__map_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -1817,7 +1817,7 @@
         "operationId": "kpi_detail_api_v1_kpis__kpi_id__detail_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -2075,7 +2075,7 @@
         "operationId": "kpi_details_api_v1_kpis__kpi_id__details_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -2356,7 +2356,7 @@
         "operationId": "kpi_series_api_v1_kpis__kpi_id__series_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -2605,7 +2605,7 @@
         "operationId": "kpi_seasonal_api_v1_kpis__kpi_id__seasonal_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -2833,7 +2833,7 @@
         "operationId": "kpi_table_api_v1_kpis__kpi_id__table_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -3192,7 +3192,7 @@
         "operationId": "kpi_history_api_v1_kpis__kpi_id__history_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -3393,7 +3393,7 @@
         "operationId": "kpi_pivot_api_v1_kpis__kpi_id__pivot_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -3642,7 +3642,7 @@
         "operationId": "export_options_api_v1_kpis__kpi_id__export_options_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -3861,7 +3861,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -3968,7 +3968,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -4065,7 +4065,7 @@
         },
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ]
       }
@@ -4080,7 +4080,7 @@
         "operationId": "contas_map_api_v1_contas_map_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -4288,7 +4288,7 @@
         "operationId": "composition_api_v1_contas_composition_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -4458,7 +4458,7 @@
         "operationId": "series_api_v1_contas_series_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -4659,7 +4659,7 @@
         "operationId": "ranking_api_v1_contas_ranking_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -4819,7 +4819,7 @@
         "operationId": "table_api_v1_contas_table_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -5040,7 +5040,7 @@
         "operationId": "export_api_v1_contas_export_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -5243,7 +5243,7 @@
         "operationId": "recipient_api_v1_contas_favorecidos__recipient_id__get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -5373,7 +5373,7 @@
         "operationId": "search_api_v1_contas_busca_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -5495,7 +5495,7 @@
         "operationId": "execution_api_v1_contas_execucao_get",
         "security": [
           {
-            "ChavePessoal": []
+            "chave": []
           }
         ],
         "parameters": [
@@ -5710,7 +5710,7 @@
         },
         "security": [
           {
-            "Keycloak": []
+            "keycloak": []
           }
         ]
       }
@@ -5779,7 +5779,7 @@
         },
         "security": [
           {
-            "Keycloak": []
+            "keycloak": []
           }
         ]
       }
@@ -5856,7 +5856,7 @@
         },
         "security": [
           {
-            "Keycloak": []
+            "keycloak": []
           }
         ]
       }
@@ -5870,7 +5870,7 @@
         "operationId": "revoke_key_api_v1_conta_chaves__prefix__revogar_post",
         "security": [
           {
-            "Keycloak": []
+            "keycloak": []
           }
         ],
         "parameters": [
@@ -11017,13 +11017,15 @@
       }
     },
     "securitySchemes": {
-      "ChavePessoal": {
+      "chave": {
         "type": "http",
+        "description": "Chave pessoal `odb_...` emitida em `/conta/chaves` do portal (Minhas chaves).",
         "scheme": "bearer",
         "bearerFormat": "odb_..."
       },
-      "Keycloak": {
+      "keycloak": {
         "type": "http",
+        "description": "Token de acesso do Keycloak para gerenciar a conta e as chaves pessoais.",
         "scheme": "bearer",
         "bearerFormat": "JWT"
       }

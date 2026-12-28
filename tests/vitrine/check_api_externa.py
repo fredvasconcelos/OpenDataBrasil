@@ -10,7 +10,7 @@ import tempfile
 import time
 import uuid
 from contextlib import ExitStack
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPMessage
 from pathlib import Path
 
 VITRINE = Path(__file__).resolve().parents[2] / "infrastructure/vitrine"
@@ -39,13 +39,13 @@ def container(stack: ExitStack, name: str, image: str, *args: str) -> None:
 
 def request(
     port: int, host: str, path: str, *, method: str = "GET", body: bytes | None = None
-) -> tuple[int, str]:
+) -> tuple[int, str, HTTPMessage]:
     """Envia o Host público à porta HTTP local sem seguir redirecionamentos."""
     conn = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         conn.request(method, path, body=body, headers={"Host": host})
         response = conn.getresponse()
-        return response.status, response.read().decode()
+        return response.status, response.read().decode(), response.headers
     finally:
         conn.close()
 
@@ -55,11 +55,22 @@ def check_routes(port: int) -> None:
     for path, upstream in [
         ("/api/v1/release", "api-externa"),
         ("/health", "api-externa"),
+        # Documentação interativa (adendo de 28/12/2026 à ADR-0066).
+        ("/docs", "api-externa"),
+        ("/docs/static/init.js?v=5.36.0", "api-externa"),
+        ("/openapi.json", "api-externa"),
         # O Keycloak falso devolve o X-Forwarded-Proto recebido: precisa ser https.
         ("/auth/realms/odb/.well-known/openid-configuration", "keycloak https"),
         ("/auth/resources/teste/login/estilo.css", "keycloak https"),
     ]:
-        assert request(port, API_HOST, path) == (200, upstream), path
+        status, body, headers = request(port, API_HOST, path)
+        assert (status, body) == (200, upstream), path
+        if path == "/docs":
+            policy = headers["Content-Security-Policy"]
+            assert policy is not None, path
+            directives = [directive.split() for directive in policy.split(";")]
+            scripts = [tokens for tokens in directives if tokens[:1] == ["script-src"]]
+            assert scripts == [["script-src", "'self'"]], policy
         print(f"{path} → {upstream} (200)")
 
     for path in (
@@ -68,9 +79,11 @@ def check_routes(port: int) -> None:
         "/auth/outro",
         "/admin",
         "/admin/retorno",
+        "/redoc",
+        "/docs.json",
         "/qualquer",
     ):
-        status, body = request(port, API_HOST, path)
+        status, body, _ = request(port, API_HOST, path)
         assert status == 404, (path, status, body)
         error = json.loads(body)["error"]
         assert error["code"] == "not_found", (path, body)
@@ -78,12 +91,13 @@ def check_routes(port: int) -> None:
         print(f"{path} → JSON 404")
 
     path = "/api/v1/release"
-    assert request(port, API_HOST, path, method="POST", body=b"x" * 64_000) == (200, "api-externa")
+    accepted = request(port, API_HOST, path, method="POST", body=b"x" * 64_000)
+    assert accepted[:2] == (200, "api-externa")
     assert request(port, API_HOST, path, method="POST", body=b"x" * 65_537)[0] == 413
     print("Limite do corpo → 64 KB aceitos, 65.537 bytes recebem 413")
     assert request(port, API_HOST, path, method="TRACE")[0] == 405
     print("TRACE → 405")
-    assert request(port, PORTAL_HOST, "/") == (200, "portal")
+    assert request(port, PORTAL_HOST, "/")[:2] == (200, "portal")
     print(f"{PORTAL_HOST} → portal (200)")
     for path in ("/admin", "/admin/retorno"):
         assert request(port, PORTAL_HOST, path)[0] == 404, path

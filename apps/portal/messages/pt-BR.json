@@ -1372,6 +1372,164 @@
     },
     "signUp": "Criar conta"
   },
+  "apiDocs": {
+    "navLink": "Documentação da API",
+    "accountLink": "Como usar a sua chave: documentação da API",
+    "metaTitle": "Documentação da API · Open Data Brasil",
+    "description": "Como criar uma chave e consultar os dados do Open Data Brasil pela API: autenticação, quotas, releases, paginação e erros.",
+    "title": "Documentação da API",
+    "lead": "A API permite que programas, planilhas e ferramentas de análise consultem os mesmos dados publicados no portal. Cada pedido leva uma chave pessoal, que identifica quem está consultando.",
+    "toc": "Nesta página",
+    "copy": "Copiar",
+    "copyLabel": "Copiar código em {language}",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar. O trecho está selecionado.",
+    "codeRegion": "Código em {language}",
+    "noRoutes": "Nenhuma rota para mostrar.",
+    "languages": {
+      "curl": "curl",
+      "python": "Python",
+      "r": "R",
+      "powerquery": "Power Query M",
+      "shell": "Terminal",
+      "powershell": "PowerShell",
+      "json": "JSON"
+    },
+    "callouts": {
+      "note": "Nota",
+      "warning": "Atenção",
+      "danger": "Perigo"
+    },
+    "quickstart": {
+      "title": "Início rápido",
+      "intro": "Você precisa de uma conta, de uma chave e de um programa que faça pedidos pela internet. São quatro passos.",
+      "account": "<entrar>Crie a sua conta ou entre</entrar>. O acesso à API exige um e-mail confirmado.",
+      "terms": "Leia os <termos>termos de uso</termos> e marque o aceite em <conta>Minhas chaves</conta>.",
+      "key": "Em <conta>Minhas chaves</conta>, crie uma chave. Ela aparece <strong>uma única vez</strong>: copie e guarde em lugar seguro, como um gerenciador de senhas.",
+      "call": "Faça a primeira chamada. Ela pergunta qual é o release publicado, ou seja, a versão atual dos dados.",
+      "env": "Para a chave não ficar escrita no seu código, guarde-a na variável de ambiente <code>ODB_CHAVE</code>. No terminal do Linux ou do macOS, use a primeira linha abaixo. No PowerShell do Windows, a segunda.",
+      "shellEnv": "export ODB_CHAVE=\"cole-aqui-a-sua-chave\"",
+      "powerShellEnv": "$env:ODB_CHAVE = \"cole-aqui-a-sua-chave\"",
+      "tabs": "Primeira chamada em cada linguagem",
+      "windows": "O exemplo em curl usa a sintaxe do Linux e do macOS. No PowerShell, chame <code>curl.exe</code> e escreva <code>$env:ODB_CHAVE</code> no lugar de <code>$ODB_CHAVE</code>."
+    },
+    "auth": {
+      "title": "Autenticação e quotas",
+      "bearer": "Envie a chave no cabeçalho HTTP <code>Authorization</code>, com a palavra <code>Bearer</code> antes dela. Cabeçalho é uma informação que acompanha o pedido sem fazer parte do endereço.",
+      "url": "Nunca ponha a chave no endereço (URL). Endereços ficam gravados no histórico e em registros de servidores. A API recusa com o erro 400 o pedido que traz uma chave na URL; se isso acontecer, revogue essa chave e crie outra.",
+      "quotasTitle": "Quotas",
+      "quotas": "Cada chave tem limites de pedidos por segundo, por minuto e por dia, além de um limite de linhas recebidas por dia. O serviço também tem limites que somam todas as chaves. O dia segue o horário de São Paulo. Os limites do seu plano e o uso de hoje aparecem em <conta>Minhas chaves</conta>.",
+      "headersTitle": "Cabeçalhos de quota",
+      "headersIntro": "As respostas a pedidos com chave válida informam quanto ainda resta:",
+      "headers": {
+        "limit": "Teto de pedidos por minuto.",
+        "remaining": "Pedidos que ainda cabem no minuto atual.",
+        "reset": "Segundos até o limite por minuto se renovar.",
+        "dayRequests": "Pedidos que ainda cabem no dia.",
+        "dayRows": "Linhas que ainda cabem no dia.",
+        "retryAfter": "Aparece quando é preciso esperar (por exemplo, no erro 429): quantos segundos aguardar antes de tentar de novo."
+      },
+      "revokeTitle": "Revogar uma chave",
+      "revoke": "Se a chave vazar ou deixar de ser usada, revogue-a em <conta>Minhas chaves</conta>. Quem usa a chave revogada perde o acesso, e a ação não pode ser desfeita."
+    },
+    "release": {
+      "title": "Release: a versão dos dados",
+      "what": "Os dados são publicados em <strong>releases</strong>, conjuntos fechados e conferidos. Cada resposta com dados vem de um release publicado. A rota <code>GET /api/v1/release</code> mostra o release ativo e as versões das tabelas.",
+      "header": "As respostas de dados informam o release no cabeçalho <code>X-ODB-Release</code>. As contas públicas têm release próprio, informado no mesmo cabeçalho.",
+      "cite": "Para que outra pessoa possa conferir o seu resultado, registre junto dele o identificador do release, o endereço consultado e a data da consulta, além da fonte original do dado.",
+      "noPin": "A API responde sempre com o release ativo: não há parâmetro para pedir um release antigo. Se você precisa repetir uma análise, guarde também os dados que recebeu."
+    },
+    "paging": {
+      "title": "Paginação e erros",
+      "pagingTitle": "Paginação",
+      "intro": "Listas longas chegam em partes. A forma de pedir a parte seguinte depende da rota:",
+      "indicators": "<code>/api/v1/indicators</code> e <code>/api/v1/indicators/tree</code>: parâmetros <code>limit</code> e <code>offset</code>. O total vem no cabeçalho <code>X-Total-Count</code>.",
+      "table": "<code>/api/v1/kpis/'{'kpi_id'}'/table</code>: parâmetros <code>limit</code> e <code>offset</code>. O campo <code>total_rows</code> conta territórios. Cerca de 5.570 municípios cabem numa página de 10.000, se o serviço aceitar esse tamanho.",
+      "query": "<code>POST /api/v1/query</code>: campos <code>limit</code> e <code>offset</code> no corpo do pedido. A resposta diz em <code>has_more</code> se há mais linhas, sem contar o total.",
+      "contas": "<code>/api/v1/contas/ranking</code>, <code>/api/v1/contas/table</code> e <code>/api/v1/contas/execucao</code>: parâmetro <code>page</code>. O número de páginas vem no campo <code>pages</code>.",
+      "errorsTitle": "Erros",
+      "errorFormat": "Quando um pedido é recusado, a resposta traz um código estável em <code>error.code</code> e uma explicação em <code>error.message</code>. Nos programas, decida pelo status e pelo código, não pelo texto da mensagem.",
+      "tableLabel": "Tabela de erros da API, com rolagem lateral",
+      "columns": {
+        "status": "Status",
+        "code": "Código",
+        "meaning": "O que fazer"
+      },
+      "errors": {
+        "e400": "A chave foi enviada na URL ou a consulta foi recusada. Corrija o pedido.",
+        "e401": "Chave ausente, inválida, vencida ou revogada. Confira o cabeçalho Authorization.",
+        "e404": "O recurso não existe ou não faz parte do release ativo.",
+        "e413": "A resposta passaria do tamanho permitido. Para consultas paginadas, peça uma página menor. Para exportações, o limite padrão é de 10.000 linhas por pedido. Os KPIs <code>safra_estimada</code> e <code>safra_area_colhida</code> têm limite de 200.000. Reduza o recorte com <code>periods</code> ou <code>within</code>.",
+        "e422": "Parâmetro inválido ou combinação que as regras do indicador não permitem. A mensagem ajuda a corrigir.",
+        "e429": "Quota excedida. Aguarde os segundos indicados em Retry-After.",
+        "e500": "Falha interna. Tente mais tarde.",
+        "e503": "Serviço ocupado ou temporariamente indisponível. Aguarde o tempo de Retry-After e tente de novo.",
+        "e504": "A consulta demorou demais. Reduza o recorte.",
+        "account": "Erros das rotas de conta e chaves. Confira o token do Keycloak, a confirmação do e-mail e o estado da conta, dos termos ou das chaves, conforme o código."
+      }
+    },
+    "routes": {
+      "title": "Rotas",
+      "text": "Selecione o caminho de uma operação para consultar seus parâmetros e o formato das respostas no Swagger.",
+      "interactive": "Abrir a documentação interativa"
+    },
+    "powerBi": {
+      "title": "Power BI",
+      "package": {
+        "title": "A. Pacote BI (sem código)",
+        "export": "Para começar, escolha <strong>BI (fatos e dimensões)</strong> em <strong>Exportar dados…</strong> no portal. Pela API, use <code>POST /api/v1/exports</code> com <code>format</code> igual a <code>bi</code>.",
+        "limit": "O limite padrão é de 10.000 linhas por exportação. Os KPIs <code>safra_estimada</code> e <code>safra_area_colhida</code> têm limite de 200.000. Se receber 413, selecione menos períodos ou recorte a área no portal. Na API, reduza o recorte com <code>periods</code> (períodos) ou <code>within</code> (território).",
+        "extract": "Extraia o ZIP. Ele traz a tabela fato (<code>fato_observacao</code>), tabelas de dimensão e as instruções do modelo em <code>LEIAME.txt</code>.",
+        "import": "Use o <code>power_query.m</code> do pacote para carregar os arquivos Parquet. Ajuste o caminho da pasta extraída e crie uma consulta por bloco do script. Se preferir CSV, escolha <strong>Obter dados → Texto/CSV</strong> para cada tabela.",
+        "types": "Ao importar CSV, selecione UTF-8 e vírgula como delimitador. Converta as colunas numéricas com a localidade <strong>Inglês (Estados Unidos)</strong> para interpretar o ponto decimal.",
+        "relations": "Relacione a fato às dimensões seguindo o <code>LEIAME.txt</code>. Por exemplo, ligue <code>fato_observacao.territorio_key</code> a <code>dim_territorio.territorio_key</code> e <code>fato_observacao.periodo_key</code> a <code>dim_periodo.periodo_key</code>. No modelo estrela, cada dimensão filtra a fato em uma única direção.",
+        "combine": "Evite a opção <strong>Combinar</strong> do conector Pasta. Cada tabela do pacote tem sua própria estrutura."
+      },
+      "direct": {
+        "title": "B. Conexão direta para atualizar os dados",
+        "parameter": "Abra <strong>Gerenciar parâmetros → Novo parâmetro</strong>. Crie um parâmetro de texto chamado <code>ChaveODB</code> e informe a sua chave.",
+        "editor": "Abra <strong>Obter dados → Consulta em branco → Editor avançado</strong>. Cole o código abaixo ou o conteúdo do arquivo baixado e nomeie a consulta <code>ODB</code>. Desabilite o carregamento dessa consulta auxiliar.",
+        "credentials": "Para <code>https://api.opendatabrasil.org</code>, escolha a credencial <strong>Anônima</strong> e o nível de privacidade <strong>Organizacional</strong>. O código envia a chave no cabeçalho <code>Authorization</code>.",
+        "functions": "Em outra consulta em branco, use o exemplo no fim do código para chamar <code>ODB[ODB_Tabela]</code>. A função devolve uma linha por território e coluna. Para obter a exportação em XLSX, chame <code>ODB[ODB_Exportar](\"populacao_estimada\", [level = \"uf\"])</code> e abra a tabela desejada na coluna <code>Data</code>.",
+        "exportLimit": "O limite padrão é de 10.000 linhas por exportação. Os KPIs <code>safra_estimada</code> e <code>safra_area_colhida</code> têm limite de 200.000. Se receber 413, informe <code>periods</code> (períodos) ou <code>within</code> (território) no corpo de <code>ODB_Exportar</code>.",
+        "download": "Baixar o código do Power Query (.pq)",
+        "code": "// OpenDataBrasil no Power Query\n//\n// 1. Em Gerenciar parâmetros, crie ChaveODB como parâmetro de texto e informe sua chave.\n// 2. Crie uma Consulta em branco, cole este arquivo no Editor avançado e nomeie a consulta ODB.\n//    Desabilite o carregamento dessa consulta auxiliar. Crie outra consulta para o exemplo abaixo.\n// 3. Para https://api.opendatabrasil.org, use credencial Anônima e privacidade Organizacional.\n//\n// A chave fica gravada no .pbix ou .xlsx. Evite compartilhar arquivos com a chave e revogue-a\n// se for exposta. Cada atualização consome a cota de linhas por dia.\n// O projeto ainda não testou estas funções M no Power BI Desktop, no Serviço do Power BI\n// nem no Excel.\n\nlet\n    ODB_Tabela = (kpi_id as text, nivel as text, optional periodo as nullable text) as table =>\n        let\n            Limite = 10000,\n            Filtro = if periodo = null then [] else [period = periodo],\n            Pedir = (Inicio as number) as record =>\n                let\n                    Pagina = Json.Document(Web.Contents(\"https://api.opendatabrasil.org\", [\n                        RelativePath = \"api/v1/kpis/\" & Uri.EscapeDataString(kpi_id) & \"/table\",\n                        Query = Filtro & [\n                            level = nivel,\n                            limit = Number.ToText(Limite, \"0\", \"en-US\"),\n                            offset = Number.ToText(Inicio, \"0\", \"en-US\")\n                        ],\n                        Headers = [Authorization = \"Bearer \" & ChaveODB]\n                    ])),\n                    Total = Pagina[total_rows],\n                    // total_rows conta territórios. Expanda as colunas depois de contar a página.\n                    Proximo = Inicio + List.Count(Pagina[rows]),\n                    Linhas = List.Combine(List.Transform(Pagina[rows], (Linha) =>\n                        List.Transform(Pagina[columns], (Coluna) =>\n                            let Celula = Record.FieldOrDefault(Linha[cells], Coluna[key], [])\n                            in [\n                                geography_key = Linha[geography_key],\n                                name = Linha[name],\n                                uf_abbreviation = Linha[uf_abbreviation],\n                                coluna = Coluna[key],\n                                rotulo = Coluna[label],\n                                periodo = Record.FieldOrDefault(Coluna, \"period\") ?? Pagina[period],\n                                value = Record.FieldOrDefault(Celula, \"value\"),\n                                status = Record.FieldOrDefault(Celula, \"status\"),\n                                unit = Pagina[unit],\n                                kpi_id = Pagina[kpi_id],\n                                level = Pagina[level]\n                            ]\n                        )\n                    )),\n                    Resultado =\n                        if Proximo = Inicio and Inicio < Total then\n                            error \"A API deixou de retornar linhas antes do total informado.\"\n                        else\n                            [Linhas = Linhas, Proximo = Proximo, Total = Total]\n                in\n                    Resultado,\n            Paginas = List.Generate(\n                () => Pedir(0),\n                each _ <> null,\n                each if [Proximo] >= [Total] then null else Pedir([Proximo]),\n                each [Linhas]\n            )\n        in\n            Table.FromRecords(List.Combine(Paginas), type table [\n                geography_key = text, name = text, uf_abbreviation = nullable text,\n                coluna = text, rotulo = text, periodo = nullable text,\n                value = nullable number, status = nullable text,\n                unit = text, kpi_id = text, level = text\n            ]),\n\n    // Informe level no corpo. O limite padrão é 10.000 linhas por exportação.\n    // Safra (safra_estimada e safra_area_colhida) tem limite de 200.000 linhas.\n    // Se receber 413, reduza o recorte com periods (períodos) ou within (território).\n    // Excel.Workbook devolve a lista de itens da pasta de trabalho. Abra a coluna Data.\n    ODB_Exportar = (kpi_id as text, corpo as record) as table =>\n        Excel.Workbook(Web.Contents(\"https://api.opendatabrasil.org\", [\n            RelativePath = \"api/v1/exports\",\n            Headers = [Authorization = \"Bearer \" & ChaveODB, #\"Content-Type\" = \"application/json\"],\n            Content = Json.FromValue(corpo & [kpi_id = kpi_id, format = \"xlsx\"])\n        ]))\nin\n    [ODB_Tabela = ODB_Tabela, ODB_Exportar = ODB_Exportar]\n\n// Exemplo para colar no Editor avançado de uma segunda consulta em branco.\n// let\n//     Fonte = ODB[ODB_Tabela](\"populacao_estimada\", \"uf\")\n// in\n//     Fonte\n"
+      },
+      "keyWarning": "A chave fica gravada no arquivo <code>.pbix</code> ou <code>.xlsx</code>. Evite compartilhar arquivos com a chave e revogue-a em <conta>Minhas chaves</conta> se ela for exposta.",
+      "quotaWarning": "Cada atualização faz novas chamadas e consome a quota, inclusive a de linhas por dia. Confira o saldo em <conta>Minhas chaves</conta>.",
+      "validationWarning": "O projeto ainda não testou estas funções M no Power BI Desktop, no Serviço do Power BI nem no Excel. A atualização agendada no Serviço também aguarda validação.",
+      "schedule": {
+        "title": "Atualização agendada no Serviço do Power BI",
+        "credentials": "No Serviço, abra <strong>Configurações do modelo semântico → Credenciais da fonte de dados</strong> e escolha <strong>Anônima</strong>.",
+        "connectionTest": "Se o teste falhar e a opção estiver disponível, marque <strong>Ignorar teste de conexão</strong>."
+      },
+      "mac": "No Mac, use o <pacoteBi>Pacote BI</pacoteBi> ou baixe a exportação em XLSX para abrir no Excel. O conector Web não consta na lista de fontes do Excel para Mac."
+    },
+    "tools": {
+      "title": "Excel, Python e R",
+      "excel": {
+        "title": "Excel",
+        "windows": "No Windows, use o conector Web do Power Query e siga os passos da <conexaoBi>conexão direta</conexaoBi> para usar as mesmas funções <code>ODB_Tabela</code> e <code>ODB_Exportar</code>.",
+        "mac": "No Mac, abra a exportação XLSX baixada ou importe os CSVs extraídos do <pacoteBi>Pacote BI</pacoteBi>."
+      },
+      "scripts": {
+        "title": "Python e R",
+        "setup": "Defina <code>ODB_CHAVE</code> como no início rápido. Instale <code>requests</code> no Python ou <code>httr2</code> no R para rodar os exemplos. O script Python para download usa apenas a biblioteca padrão.",
+        "download": "Baixar o cliente Python (.py)",
+        "tableTitle": "Consultar uma tabela paginada",
+        "table": "Os exemplos consultam a estimativa de população por UF. Pedem até 1.000 territórios por página, avançam o <code>offset</code> pelo número de territórios recebidos e terminam ao alcançar <code>total_rows</code>. Cada par de território e coluna vira uma linha. O campo <code>periodo</code> usa <code>columns.period</code> e fica vazio quando a API não informa período para a coluna. Em caso de 429 ou 503, os exemplos aguardam até 120 segundos por repetição e param se <code>Retry-After</code> indicar uma espera maior. Veja também <paginacao>paginação e erros</paginacao>.",
+        "dailyQuota": "Limite diário atingido. A quota renova à meia-noite, no horário de São Paulo.",
+        "incompletePage": "A API deixou de retornar linhas antes do total informado.",
+        "exportTitle": "Salvar uma exportação em arquivo",
+        "export": "Depois de rodar o exemplo de tabela, reaproveite a configuração do cliente para exportar. A exportação inclui todos os períodos por padrão. Para reduzir a seleção, informe <code>periods</code> ou <code>within</code>. Para salvar em outro formato, troque <code>xlsx</code> por <code>parquet</code> ou <code>bi</code> (Pacote BI em ZIP)."
+      }
+    },
+    "terms": {
+      "title": "Termos e licenças",
+      "use": "O uso da API segue os <termos>termos de uso</termos>.",
+      "licenses": "Cada fonte tem a sua licença, que vale também para os dados obtidos pela API. A licença de cada indicador aparece junto dele em <sobre>Sobre os dados</sobre>. Licenças das fontes publicadas pelo projeto:"
+    }
+  },
   "termos": {
     "navLink": "Termos de uso",
     "metaTitle": "Termos de uso · Open Data Brasil",

@@ -44,7 +44,12 @@ router = APIRouter(
         422: {"model": ErrorOut, "description": "Parâmetro inválido"},
     },
 )
-TOKEN_AUTH = HTTPBearer(scheme_name="Keycloak", bearerFormat="JWT", auto_error=False)
+TOKEN_AUTH = HTTPBearer(
+    scheme_name="keycloak",
+    bearerFormat="JWT",
+    description="Token de acesso do Keycloak para gerenciar a conta e as chaves pessoais.",
+    auto_error=False,
+)
 
 
 class UserInfo(BaseModel):

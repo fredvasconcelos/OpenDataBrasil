@@ -3,6 +3,36 @@
 Especificação de referência. Os valores exatos estão em `tokens/tokens.css`;
 este documento explica o uso e as regras.
 
+## DS 2.30.0 — componentes de documentação e página `/api/documentacao` (28/12/2026)
+
+Página pública e estática com o guia da API externa (ADR-0066). Sem token novo: usa os
+tokens de `apps/portal/src/styles/tokens.css`. Os componentes ficam em
+`apps/portal/src/components/docs/` e os textos, no grupo `apiDocs` de
+`messages/pt-BR.json`.
+
+- **`DocsLayout`** (`.docs-layout`): índice de 15rem fixo à esquerda e coluna de conteúdo.
+  Até 991 px, o índice vira o sumário recolhível `.docs-toc-mobile` no topo. A seção atual
+  leva `aria-current="location"`, barra lateral e fundo de seleção; sem JavaScript, o mesmo
+  destaque vem de `:target`.
+- **`CodeBlock`** (`.code-block`): rótulo da linguagem, botão "Copiar" e aviso "Copiado" em
+  `aria-live`. Sem área de transferência, seleciona o trecho. O código rola de lado e
+  recebe o foco do teclado.
+- **`CodeTabs`** (`.code-tabs`): curl, Python, R e Power Query M. Abas da WAI-ARIA com
+  ativação automática, setas, Home e End. A escolha vale para a sessão e para todos os
+  grupos da página. Sem JavaScript, mostra todos os exemplos.
+- **`Callout`** (`.callout`, `.is-warning`, `.is-danger`): nota, atenção e perigo, sempre
+  com ícone (FA `circle-info`, `triangle-exclamation`, `circle-exclamation`) e o nome do
+  tipo em texto.
+- **`EndpointList`** (`.endpoint-list`): rotas agrupadas com método, caminho (o link) e
+  resumo, recebidas por props.
+- **Página:** `.page.page-wide` com texto na medida de leitura, lista de cabeçalhos
+  (`.docs-defs`) e tabela de erros (`.docs-table`). Link no rodapé completo e em `/conta`.
+- **Acessibilidade:** os componentes e as seções 1–4 (Início rápido a Paginação e erros)
+  foram verificados com axe-core no Chromium (WCAG 2.1 AA, com contraste), nos temas claro
+  e escuro, em 1280, 390 e 320 px. Nessas verificações, o axe-core não fez apontamentos e o
+  anel de foco ficou visível nas paradas de Tab. Falta a revisão
+  `design:accessibility-review` e um leitor de tela real.
+
 ## DS 2.29.0 — administração local, cadastro e termos (27/12/2026)
 
 ADR-0066, E4d. Sem token novo; reaproveita a página de conteúdo e as classes `.conta-*`.

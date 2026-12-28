@@ -218,3 +218,20 @@ Nada é aberto ao público antes da homologação doméstica (§26.2).
   árvore ganhou `parent` (só os filhos diretos). Sem `limit`, a API externa entrega a
   primeira página (1.000 indicadores ou 5.000 nós); o portal continua como antes (todos os
   indicadores e até 50 mil nós), agora com o total no cabeçalho.
+
+## Adendo (28/12/2026): documentação interativa
+
+Na Vitrine, o Swagger UI da API externa fica só em `api.opendatabrasil.org/docs`.
+A própria API serve a versão 5.36.0, sem CDN, script embutido ou validador remoto.
+O Caddy aplica a política de segurança de conteúdo (CSP) à página, aos arquivos e
+ao contrato. Scripts e conexões ficam restritos à mesma origem. Apenas os estilos
+admitem conteúdo embutido. A interface não persiste credenciais entre sessões.
+
+A leitura de `/docs`, dos três arquivos em `/docs/static/` e de `/openapi.json`
+dispensa autenticação. Esses pedidos contam no limite por IP e ficam fora das
+quotas por chave e dos contadores globais de consultas. Só o CSS e os dois
+scripts recebem cache público de sete dias.
+
+Ao executar uma operação pelo Swagger, valem as mesmas regras da chamada direta.
+O OpenAPI identifica a chave pessoal pelo esquema Bearer `chave` e o token de
+autosserviço pelo esquema `keycloak`. A rota `/health` continua pública.

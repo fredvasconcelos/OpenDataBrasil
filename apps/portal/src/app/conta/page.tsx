@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -42,6 +43,7 @@ export default async function ContaPage({ searchParams }: { searchParams: Promis
   }
 
   const t = await getTranslations("conta");
+  const docs = await getTranslations("apiDocs");
   const signIn = !session || problem === "token_invalido";
   return (
     <main className="page page-wide conta-page">
@@ -60,6 +62,9 @@ export default async function ContaPage({ searchParams }: { searchParams: Promis
             </p>
           ) : null}
           {session ? null : <p>{t("invite")}</p>}
+          <p>
+            <Link href="/api/documentacao">{docs("accountLink")}</Link>
+          </p>
           <div className="conta-actions">
             {signIn ? (
               // Rota que redireciona ao Keycloak: <a> comum, sem pré-carregamento do Next.

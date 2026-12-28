@@ -37,6 +37,7 @@ async function send(path: string, body: unknown): Promise<Answer> {
  */
 export function AccountPanel({ initialAccount, contactUrl }: { initialAccount: Account; contactUrl: string | null }) {
   const t = useTranslations("conta");
+  const docs = useTranslations("apiDocs");
   const format = useFormatter();
   const [account, setAccount] = useState(initialAccount);
   const [created, setCreated] = useState<(CreatedKey & { label: string }) | null>(null);
@@ -321,6 +322,9 @@ export function AccountPanel({ initialAccount, contactUrl }: { initialAccount: A
         <h2 id="conta-chaves" tabIndex={-1}>
           {t("keys.title")}
         </h2>
+        <p>
+          <Link href="/api/documentacao">{docs("accountLink")}</Link>
+        </p>
         {alert("keys")}
         {account.keys.length === 0 ? (
           <p className="muted">{t("keys.empty")}</p>

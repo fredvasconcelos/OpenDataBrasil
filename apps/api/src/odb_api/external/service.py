@@ -22,6 +22,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine
 from starlette.background import BackgroundTask
 
+from odb_api import docs_ui
 from odb_api.config import ApiSettings
 from odb_api.errors import error_response
 from odb_api.external.quotas import Quota, Quotas
@@ -43,7 +44,12 @@ MAX_CACHED_KEYS = 1024
 EXPENSIVE = {query.query, kpi.kpi_table, kpi.kpi_pivot, kpi.export, contas.export}
 # Exportações em arquivo (ZIP, CSV) têm teto de linhas próprio, não o de bytes da página.
 EXPORTS = {kpi.export, contas.export}
-KEY_AUTH = HTTPBearer(scheme_name="ChavePessoal", bearerFormat="odb_...", auto_error=False)
+KEY_AUTH = HTTPBearer(
+    scheme_name="chave",
+    bearerFormat="odb_...",
+    description="Chave pessoal `odb_...` emitida em `/conta/chaves` do portal (Minhas chaves).",
+    auto_error=False,
+)
 
 
 class ExternalError(Exception):
@@ -205,7 +211,13 @@ async def measure(
         # Não registrar parâmetros, corpo, credenciais ou detalhes de erros do banco.
         logger.error("Erro interno da API externa (%s).", type(exc).__name__)
         response = error_response(500, "erro_interno", "Erro interno da API.")
-    response.headers["Cache-Control"] = "private, no-store"
+    if (
+        request.scope.get("endpoint") is docs_ui.static_asset
+        and response.status_code == httpx.codes.OK
+    ):
+        response.headers["Cache-Control"] = "public, max-age=604800"
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
     if response.status_code == httpx.codes.UNAUTHORIZED and client is not None:
         await service.quotas.auth_failed(client)
     quota: Quota | None = getattr(request.state, "quota", None)
