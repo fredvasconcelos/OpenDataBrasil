@@ -105,6 +105,15 @@ describe("painel da conta", () => {
     expect(screen.getByText("30 requisições (rajada de 5)")).toBeTruthy();
   });
 
+  it("mostra nome e e-mail, e o e-mail uma vez só quando o nome é o próprio e-mail", () => {
+    panel();
+    expect(screen.getByText("Pessoa Convidada")).toBeTruthy();
+    expect(screen.getByText("pessoa@exemplo.org")).toBeTruthy();
+    cleanup();
+    panel(account({ display_name: "pessoa@exemplo.org" }));
+    expect(screen.getAllByText("pessoa@exemplo.org")).toHaveLength(1);
+  });
+
   it("criar mostra a chave uma vez, leva o foco a ela e não a guarda em lugar nenhum", async () => {
     const created = { prefix: "novachav", key: KEY, expires_at: "2027-12-27T12:00:00Z" };
     const updated = account({ keys: [ACTIVE, { ...ACTIVE, prefix: "novachav", label: "Power BI" }] });

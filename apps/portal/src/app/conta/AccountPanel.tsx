@@ -126,6 +126,8 @@ export function AccountPanel({ initialAccount, contactUrl }: { initialAccount: A
         {t(`errors.${failure.code}`)}
       </p>
     ) : null;
+  // No cadastro aberto o nome nasce igual ao e-mail (até 120 caracteres): mostra um só.
+  const named = account.display_name !== account.email.slice(0, 120);
   const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "short" });
   const contact = contactUrl ? (
     <a href={contactUrl} {...(isExternal(contactUrl) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
@@ -141,7 +143,8 @@ export function AccountPanel({ initialAccount, contactUrl }: { initialAccount: A
 
       <div className="conta-user">
         <p>
-          <strong>{account.display_name}</strong> <span className="muted">{account.email}</span>
+          <strong>{named ? account.display_name : account.email}</strong>
+          {named ? <span className="muted"> {account.email}</span> : null}
         </p>
         <SignOutButton />
       </div>
