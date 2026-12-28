@@ -1,0 +1,14 @@
+# Worker de manutenção do Open Data Brasil (plano gratuito do Cloudflare).
+# Publicar: npx wrangler deploy (dentro desta pasta). Ver LEIA-ME.md.
+name = "odb-manutencao"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "beta.opendatabrasil.org/*", zone_name = "opendatabrasil.org" },
+]
+
+# A página entra no Worker como texto, em tempo de publicação.
+rules = [
+  { type = "Text", globs = ["**/*.html"], fallthrough = true },
+]
