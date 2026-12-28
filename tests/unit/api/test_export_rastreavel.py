@@ -80,6 +80,7 @@ def test_decimal_codigo_sigilo_zero_e_metadados_sobrevivem_aos_formatos(fmt: Exp
                 "dicionario",
                 "fontes",
                 "metodos",
+                "textos_longos",
             ]
             assert len([n for n in archive.namelist() if n.startswith("xl/tables/table")]) == 5
             assert not any(
@@ -124,6 +125,37 @@ def test_metadado_extenso_tem_partes_recomponiveis_sem_truncamento() -> None:
     )
     assert rows.height > 1
     assert "".join(rows.sort("parte")["valor"].to_list()) == meta["texto_extenso"]
+
+
+def test_texto_de_fonte_acima_do_limite_vira_resumo_e_integra_em_textos_longos() -> None:
+    """Notas da 6579 (36.832 caracteres) quebravam o xlsx de populacao_estimada."""
+    data, meta = _example()
+    longo = "Nota; com vírgulas, ação e =fórmula. " * 1_000
+    meta["fontes"].append(
+        {"source_id": "dataset:ibge-sidra-6579:v9324", "url": "u", "afirmacao": longo}
+    )
+    content = render(data, meta, "xlsx")
+    fontes = pl.read_excel(io.BytesIO(content), sheet_name="fontes")
+    celula = fontes.filter(pl.col("source_id") == "dataset:ibge-sidra-6579:v9324")["afirmacao"][0]
+    assert len(celula) <= 32_767
+    assert celula.startswith(longo[:2_000])
+    linha = len(meta["fontes"]) + 1
+    assert f"{len(longo):,} caracteres".replace(",", ".") in celula
+    assert f"aba textos_longos (aba fontes, linha {linha}, campo afirmacao)" in celula
+    partes = pl.read_excel(io.BytesIO(content), sheet_name="textos_longos")
+    assert set(partes["chave"].to_list()) == {"dataset:ibge-sidra-6579:v9324"}
+    assert partes["partes"].to_list() == [2, 2]
+    assert partes["linha"].to_list() == [linha, linha]
+    assert "".join(partes.sort("parte")["texto"].to_list()) == longo
+    # Os textos curtos continuam intactos na própria célula.
+    assert fontes["afirmacao"][0] == meta["fontes"][0]["afirmacao"]
+
+
+def test_texto_longo_sem_excecao_continua_vazio() -> None:
+    data, meta = _example()
+    content = render(data, meta, "xlsx")
+    partes = pl.read_excel(io.BytesIO(content), sheet_name="textos_longos")
+    assert partes.height == 0
 
 
 def test_catalogo_inclui_todas_as_fichas_apoios_e_candidatas_sem_promocao() -> None:

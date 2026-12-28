@@ -16,6 +16,9 @@ NAVY = "#071D41"
 BLUE = "#1351B4"
 MAX_CELL = 32_767
 MAX_ROWS = 1_048_575
+EXCERPT = 2_000
+LONG_SHEET = "textos_longos"
+LONG_COLUMNS = ["aba", "linha", "chave", "campo", "caracteres", "parte", "partes", "texto"]
 
 
 class WorkbookLimitError(ValueError):
@@ -27,12 +30,27 @@ def _text(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _parts(text: str) -> list[str]:
+    """Fatias de até MAX_CELL caracteres que, concatenadas, devolvem o texto."""
+    return [text[i : i + MAX_CELL] for i in range(0, len(text), MAX_CELL)] or [""]
+
+
+def _excerpt(text: str, sheet: str, row: int, column: str) -> str:
+    """Trecho inicial com aviso de onde está a íntegra; cabe sempre numa célula."""
+    size, limit = (f"{n:,}".replace(",", ".") for n in (len(text), MAX_CELL))
+    return (
+        f"{text[:EXCERPT]} […]\n\nTexto resumido: o original tem {size} caracteres"
+        f" e o Excel aceita {limit} por célula. A íntegra está na aba {LONG_SHEET}"
+        f" (aba {sheet}, linha {row + 1}, campo {column}) e em Metadados."
+    )
+
+
 def _metadata_rows(meta: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Particiona campos extensos com ordem explícita, sem cortar o conteúdo."""
     out: list[dict[str, Any]] = []
     for key, value in meta.items():
         text = _text(value)
-        parts = [text[i : i + MAX_CELL] for i in range(0, len(text), MAX_CELL)] or [""]
+        parts = _parts(text)
         out.extend(
             {"campo": key, "parte": i, "partes": len(parts), "valor": part}
             for i, part in enumerate(parts, 1)
@@ -46,8 +64,14 @@ def _table(
     records: Sequence[Mapping[str, Any]],
     columns: Sequence[str],
     meta: Mapping[str, Any],
+    *,
+    long_texts: list[dict[str, Any]] | None = None,
 ) -> None:
-    """Escreve tabelas em A1; a marca fica fora das células tabulares."""
+    """Escreve tabelas em A1; a marca fica fora das células tabulares.
+
+    Um texto acima do limite da célula vira trecho com aviso, e a íntegra, em partes
+    recomponíveis, entra em ``long_texts`` para a aba ``textos_longos``.
+    """
     if len(records) > MAX_ROWS:
         raise WorkbookLimitError(f"a aba {name} excede o limite de linhas do Excel")
     sheet = book.add_worksheet(name)
@@ -71,7 +95,7 @@ def _table(
     )
     sheet.set_row(0, 35)
     for i, column in enumerate(columns):
-        width = 48 if column in {"definicao", "valor", "url", "lacunas", "metodo"} else 24
+        width = 48 if column in {"definicao", "valor", "url", "lacunas", "metodo", "texto"} else 24
         sheet.set_column(i, i, width)
         if name == "dados" and column in {"indicator_id", "kpi_id", "release_id", "block_id"}:
             sheet.set_column(i, i, width, None, {"hidden": True, "level": 1})
@@ -86,8 +110,25 @@ def _table(
             else:
                 text = _text(value)
                 if len(text) > MAX_CELL:
-                    msg = f"campo {column} da aba {name} excede o limite do Excel"
-                    raise WorkbookLimitError(msg)
+                    if long_texts is None:
+                        msg = f"campo {column} da aba {name} excede o limite do Excel"
+                        raise WorkbookLimitError(msg)
+                    parts = _parts(text)
+                    key = record.get(columns[0])
+                    long_texts.extend(
+                        {
+                            "aba": name,
+                            "linha": row + 1,
+                            "chave": None if key is None else _text(key),
+                            "campo": column,
+                            "caracteres": len(text),
+                            "parte": i,
+                            "partes": len(parts),
+                            "texto": part,
+                        }
+                        for i, part in enumerate(parts, 1)
+                    )
+                    text = _excerpt(text, name, row, column)
                 sheet.write_string(row, col, text)
     # Uma tabela vazia não ganha uma observação fictícia. Mantém cabeçalho e filtro.
     if records:
@@ -157,6 +198,7 @@ def render_workbook(data: pl.DataFrame, meta: Mapping[str, Any]) -> bytes:
                 ("dicionario", "Dicionário"),
                 ("fontes", "Fontes"),
                 ("metodos", "Métodos"),
+                (LONG_SHEET, "Textos longos"),
             ),
             17,
         ):
@@ -175,7 +217,8 @@ def render_workbook(data: pl.DataFrame, meta: Mapping[str, Any]) -> bytes:
         cover.set_footer(f"&Lhttps://opendatabrasil.org&C{meta['gerado_em']}&RPágina &P de &N")
         cover.print_area("A1:L35")
         cover.fit_to_pages(1, 1)
-        _table(book, "dados", data.to_dicts(), data.columns, meta)
+        long_texts: list[dict[str, Any]] = []
+        _table(book, "dados", data.to_dicts(), data.columns, meta, long_texts=long_texts)
         _table(book, "metadados", _metadata_rows(meta), ["campo", "parte", "partes", "valor"], meta)
         for name, columns in (
             ("dicionario", ["campo", "tipo", "definicao", "codigo", "fonte"]),
@@ -185,5 +228,7 @@ def render_workbook(data: pl.DataFrame, meta: Mapping[str, Any]) -> bytes:
                 ["method_id", "tipo", "definicao", "metodo", "universo", "limites", "lacunas"],
             ),
         ):
-            _table(book, name, meta.get(name, []), columns, meta)
+            _table(book, name, meta.get(name, []), columns, meta, long_texts=long_texts)
+        # A aba existe sempre (estrutura estável para Power Query); vazia quando nada excede.
+        _table(book, LONG_SHEET, long_texts, LONG_COLUMNS, meta)
     return output.getvalue()
