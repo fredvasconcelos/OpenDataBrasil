@@ -1514,14 +1514,14 @@
       },
       "scripts": {
         "title": "Python e R",
-        "setup": "Defina <code>ODB_CHAVE</code> como no início rápido. Instale <code>requests</code> no Python ou <code>httr2</code> no R para rodar os exemplos. O script Python para download usa apenas a biblioteca padrão.",
+        "setup": "Defina <code>ODB_CHAVE</code> como no início rápido. Instale <code>requests</code> no Python ou <code>httr2</code> e <code>jsonlite</code> no R para rodar os exemplos. O script Python para download usa apenas a biblioteca padrão.",
         "download": "Baixar o cliente Python (.py)",
         "tableTitle": "Consultar uma tabela paginada",
-        "table": "Os exemplos consultam a estimativa de população por UF. Pedem até 1.000 territórios por página, avançam o <code>offset</code> pelo número de territórios recebidos e terminam ao alcançar <code>total_rows</code>. Cada par de território e coluna vira uma linha. O campo <code>periodo</code> usa <code>columns.period</code> e, quando a coluna não tem período próprio, o <code>period</code> da resposta. Em caso de 429 ou 503, os exemplos aguardam até 120 segundos por repetição e param se <code>Retry-After</code> indicar uma espera maior. Veja também <paginacao>paginação e erros</paginacao>.",
+        "table": "Os exemplos consultam a população por UF nos Censos de 2010 e 2022, detalhada por sexo (<code>dimensions</code> igual a <code>c2</code>). Mude <code>opcoes</code> para outro recorte, como na <conexaoBi>conexão direta</conexaoBi> do Power BI. Pedem até 1.000 territórios por página, avançam o <code>offset</code> pelo número de territórios recebidos e terminam ao alcançar <code>total_rows</code>. Cada território, período e categoria vira uma linha, com as mesmas colunas da função do Power Query. A tabela traz o Total e as categorias juntos: para somar, filtre <code>e_total</code> igual a falso. Em caso de 429 ou 503, os exemplos aguardam até 120 segundos por repetição e param se <code>Retry-After</code> indicar uma espera maior. Veja também <paginacao>paginação e erros</paginacao>.",
         "dailyQuota": "Limite diário atingido. A quota renova à meia-noite, no horário de São Paulo.",
         "incompletePage": "A API deixou de retornar linhas antes do total informado.",
         "exportTitle": "Salvar uma exportação em arquivo",
-        "export": "Depois de rodar o exemplo de tabela, reaproveite a configuração do cliente para exportar. A exportação inclui todos os períodos por padrão. Para reduzir a seleção, informe <code>periods</code> ou <code>within</code>. Para salvar em outro formato, troque <code>xlsx</code> por <code>parquet</code> ou <code>bi</code> (Pacote BI em ZIP)."
+        "export": "Depois de rodar o exemplo de tabela, reaproveite a configuração do cliente para exportar. O exemplo exporta os mesmos períodos e o mesmo detalhamento da tabela. Sem <code>periods</code>, a exportação inclui todos os períodos; para reduzir a seleção, use <code>periods</code> ou <code>within</code>. Para salvar em outro formato, troque <code>xlsx</code> por <code>parquet</code> ou <code>bi</code> (Pacote BI em ZIP)."
       }
     },
     "terms": {

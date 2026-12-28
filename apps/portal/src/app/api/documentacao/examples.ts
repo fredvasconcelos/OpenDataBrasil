@@ -14,7 +14,9 @@ import requests
 from urllib3.util.retry import Retry
 
 base = "https://api.opendatabrasil.org/api/v1"
-kpi_id, nivel = "populacao_estimada", "uf"
+kpi_id, nivel = "populacao_sexo_idade", "uf"
+# Opcionais, em texto: period ou periods, within, dimensions (Detalhar por) e categories.
+opcoes = {"periods": "2010,2022", "dimensions": "c2"}
 sessao = requests.Session()
 sessao.headers["Authorization"] = f"Bearer {os.environ['ODB_CHAVE']}"
 
@@ -37,7 +39,7 @@ linhas, offset = [], 0
 while True:
     resposta = requisitar(
         "GET", f"{base}/kpis/{kpi_id}/table",
-        params={"level": nivel, "limit": 1000, "offset": offset},
+        params={**opcoes, "level": nivel, "limit": 1000, "offset": offset},
         timeout=30,
     )
     pagina = resposta.json()
@@ -45,13 +47,24 @@ while True:
     for territorio in territorios:
         for coluna in pagina["columns"]:
             celula = territorio["cells"].get(coluna["key"], {})
+            periodo = coluna.get("period") or pagina["period"]
+            rotulo = coluna["label"]
+            # "2022 › Homens" vira "Homens"; a coluna só com o ano é o Total.
+            if rotulo == periodo:
+                categoria = "Total"
+            elif rotulo.startswith(f"{periodo} › "):
+                categoria = rotulo.split(" › ", 1)[1]
+            else:
+                categoria = rotulo
             linhas.append({
                 "geography_key": territorio["geography_key"],
                 "name": territorio["name"],
                 "uf_abbreviation": territorio["uf_abbreviation"],
-                "coluna": coluna["key"],
-                "rotulo": coluna["label"],
-                "periodo": coluna.get("period") or pagina["period"],
+                "periodo": periodo,
+                "categoria": categoria,
+                "categoria_key": coluna["key"].split("~")[-1],
+                "profundidade": coluna["depth"],
+                "e_total": coluna["depth"] == 0,
                 "value": celula.get("value"),
                 "status": celula.get("status"),
                 "unit": pagina["unit"],
@@ -71,8 +84,10 @@ print(linhas[:3])`,
       code: `library(httr2)
 
 base <- "https://api.opendatabrasil.org/api/v1"
-kpi_id <- "populacao_estimada"
+kpi_id <- "populacao_sexo_idade"
 nivel <- "uf"
+# Opcionais, em texto: period ou periods, within, dimensions (Detalhar por) e categories.
+opcoes <- list(periods = "2010,2022", dimensions = "c2")
 pedido <- request(base) |>
   req_auth_bearer_token(Sys.getenv("ODB_CHAVE")) |>
   req_timeout(30)
@@ -101,17 +116,29 @@ linhas <- list()
 offset <- 0L
 repeat {
   pagina <- tabela |>
-    req_url_query(level = nivel, limit = 1000L, offset = offset) |>
+    req_url_query(!!!opcoes, level = nivel, limit = 1000L, offset = offset) |>
     requisitar() |>
     resp_body_json()
   territorios <- pagina$rows
   por_territorio <- lapply(territorios, function(territorio) {
     lapply(pagina$columns, function(coluna) {
       celula <- territorio$cells[[coluna$key]]
+      periodo <- if (is.null(coluna$period)) pagina$period else coluna$period
+      prefixo <- paste0(periodo, " › ")
+      # "2022 › Homens" vira "Homens"; a coluna só com o ano é o Total.
+      categoria <- if (identical(coluna$label, periodo)) {
+        "Total"
+      } else if (startsWith(coluna$label, prefixo)) {
+        substring(coluna$label, nchar(prefixo) + 1)
+      } else {
+        coluna$label
+      }
       list(
         geography_key = territorio$geography_key, name = territorio$name,
         uf_abbreviation = territorio$uf_abbreviation,
-        coluna = coluna$key, rotulo = coluna$label, periodo = if (is.null(coluna$period)) pagina$period else coluna$period,
+        periodo = periodo, categoria = categoria,
+        categoria_key = sub("^.*~", "", coluna$key),
+        profundidade = coluna$depth, e_total = coluna$depth == 0,
         value = celula$value, status = celula$status,
         unit = pagina$unit, kpi_id = pagina$kpi_id, level = pagina$level
       )
@@ -138,7 +165,8 @@ formato = "xlsx"
 extensao = {"xlsx": "xlsx", "parquet": "parquet", "bi": "zip"}[formato]
 resposta = requisitar(
     "POST", f"{base}/exports",
-    json={"kpi_id": kpi_id, "level": nivel, "format": formato},
+    json={"kpi_id": kpi_id, "level": nivel, "format": formato,
+          "periods": opcoes["periods"].split(","), "dimensions": opcoes["dimensions"].split(",")},
     timeout=120,
 )
 Path(f"populacao.{extensao}").write_bytes(resposta.content)`,
@@ -150,7 +178,12 @@ formato <- "xlsx"
 extensao <- c(xlsx = "xlsx", parquet = "parquet", bi = "zip")[[formato]]
 resposta <- pedido |>
   req_url_path_append("exports") |>
-  req_body_json(list(kpi_id = kpi_id, level = nivel, format = formato)) |>
+  req_body_json(list(
+    kpi_id = kpi_id, level = nivel, format = formato,
+    # as.list: com um só item, o JSON ainda precisa ser uma lista.
+    periods = as.list(strsplit(opcoes$periods, ",")[[1]]),
+    dimensions = as.list(strsplit(opcoes$dimensions, ",")[[1]])
+  )) |>
   req_timeout(120) |>
   requisitar()
 writeBin(resp_body_raw(resposta), paste0("populacao.", extensao))`,

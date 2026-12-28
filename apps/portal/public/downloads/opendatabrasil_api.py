@@ -19,13 +19,17 @@ API_BASE = "https://api.opendatabrasil.org"
 LIMITE_PAGINA = 10_000
 MAX_REPETICOES = 3
 ESPERA_MAXIMA = 120
+# Separador dos rótulos das colunas da API (ex.: ano, separador, "Homens"), U+203A.
+SEPARADOR = " \u203a "
 CAMPOS_TABELA = (
     "geography_key",
     "name",
     "uf_abbreviation",
-    "coluna",
-    "rotulo",
     "periodo",
+    "categoria",
+    "categoria_key",
+    "profundidade",
+    "e_total",
     "value",
     "status",
     "unit",
@@ -117,8 +121,43 @@ def _requisitar(caminho: str, dados: bytes | None = None) -> bytes:
     raise AssertionError("O laço de tentativas deveria retornar ou lançar um erro.")
 
 
+def _linha(
+    territorio: Mapping[str, Any], coluna: Mapping[str, Any], pagina: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Uma linha da tabela longa, com as mesmas colunas da função do Power Query."""
+    celula = territorio["cells"].get(coluna["key"], {})
+    periodo = coluna.get("period") or pagina["period"]
+    rotulo = coluna["label"]
+    # O rótulo "ano + SEPARADOR + categoria" vira só a categoria; o rótulo só com o ano é o Total.
+    if rotulo == periodo:
+        categoria = "Total"
+    elif periodo and rotulo.startswith(periodo + SEPARADOR):
+        categoria = rotulo.split(SEPARADOR, 1)[1]
+    else:
+        categoria = rotulo
+    chave = coluna["key"]
+    return {
+        "geography_key": territorio["geography_key"],
+        "name": territorio["name"],
+        "uf_abbreviation": territorio["uf_abbreviation"],
+        "periodo": periodo,
+        "categoria": categoria,
+        "categoria_key": chave.split("~", 1)[1] if "~" in chave else chave,
+        "profundidade": coluna["depth"],
+        "e_total": coluna["depth"] == 0,
+        "value": celula.get("value"),
+        "status": celula.get("status"),
+        "unit": pagina["unit"],
+        "kpi_id": pagina["kpi_id"],
+        "level": pagina["level"],
+    }
+
+
 def tabela(kpi_id: str, nivel: str, **filtros: Any) -> list[dict[str, Any]]:
-    """Retorne uma linha por território e coluna. Use filtros como period e within.
+    """Retorne uma linha por território, período e categoria. Use filtros como period e within.
+
+    A tabela traz o Total e as categorias juntos: para somar, filtre e_total igual a False;
+    num detalhamento cruzado (dimensions="c2,c86"), use a maior profundidade.
 
     Passe dimensions, categories ou periods como lista ou texto separado por vírgulas.
     A função controla limit e offset. O parâmetro locate é reservado a consultas de uma página.
@@ -137,24 +176,11 @@ def tabela(kpi_id: str, nivel: str, **filtros: Any) -> list[dict[str, Any]]:
         query = urllib.parse.urlencode(consulta, doseq=True)
         pagina = json.loads(_requisitar(f"{caminho}?{query}"))
         territorios = pagina["rows"]
-        for territorio in territorios:
-            for coluna in pagina["columns"]:
-                celula = territorio["cells"].get(coluna["key"], {})
-                linhas.append(
-                    {
-                        "geography_key": territorio["geography_key"],
-                        "name": territorio["name"],
-                        "uf_abbreviation": territorio["uf_abbreviation"],
-                        "coluna": coluna["key"],
-                        "rotulo": coluna["label"],
-                        "periodo": coluna.get("period") or pagina["period"],
-                        "value": celula.get("value"),
-                        "status": celula.get("status"),
-                        "unit": pagina["unit"],
-                        "kpi_id": pagina["kpi_id"],
-                        "level": pagina["level"],
-                    }
-                )
+        linhas.extend(
+            _linha(territorio, coluna, pagina)
+            for territorio in territorios
+            for coluna in pagina["columns"]
+        )
         # total_rows conta territórios, mesmo quando cada território gera várias linhas.
         offset += len(territorios)
         if offset >= pagina["total_rows"]:
@@ -181,16 +207,30 @@ def _main() -> None:
     """Mostre a mesma tabela longa em JSON ou CSV."""
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="JSON e CSV consultam o nível informado e o último período disponível.",
+        epilog="JSON e CSV fazem a mesma consulta. Sem --period nem --periods, vale o último "
+        "período disponível. Exemplo: populacao_sexo_idade uf --periods 2010,2022 --dimensions c2",
     )
     parser.add_argument("kpi", help="Identificador do KPI, por exemplo populacao_estimada.")
     parser.add_argument("nivel", help="Nível territorial, por exemplo uf.")
     parser.add_argument(
         "--csv", type=Path, metavar="SAÍDA", help="Salve a tabela longa em CSV no arquivo indicado."
     )
+    for opcao, ajuda in (
+        ("period", "Um período, por exemplo 2022."),
+        ("periods", "Vários períodos separados por vírgula, por exemplo 2010,2022."),
+        ("within", "Recorte territorial, por exemplo uf:29 (municípios da Bahia)."),
+        ("dimensions", "Detalhar por, por exemplo c2 (Sexo) ou c2,c86 (cruzado)."),
+        ("categories", "Só algumas categorias, por exemplo c2:4,c2:5."),
+    ):
+        parser.add_argument(f"--{opcao}", help=ajuda)
     args = parser.parse_args()
+    opcoes = {
+        nome: getattr(args, nome)
+        for nome in ("period", "periods", "within", "dimensions", "categories")
+        if getattr(args, nome) is not None
+    }
     try:
-        linhas = tabela(args.kpi, args.nivel)
+        linhas = tabela(args.kpi, args.nivel, **opcoes)
         if args.csv is None:
             print(json.dumps(linhas, ensure_ascii=False, indent=2))
         else:

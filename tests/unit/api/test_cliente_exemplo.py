@@ -108,9 +108,11 @@ def test_tabela_pagina_pelo_total_com_limite_reduzido(cliente, monkeypatch):
             "geography_key": "uf:11",
             "name": "Território 0",
             "uf_abbreviation": "RO",
-            "coluna": f"{ano}~total",
-            "rotulo": ano,
             "periodo": ano,
+            "categoria": "Total",
+            "categoria_key": "total",
+            "profundidade": 0,
+            "e_total": True,
             "value": valor,
             "status": status,
             "unit": "Pessoas",
@@ -255,3 +257,61 @@ def test_parametros_da_tabela_no_openapi(cliente):
     assert {"level", "period", "limit", "offset"} | cliente.FILTROS_TABELA <= consulta.keys()
     assert consulta["limit"]["maximum"] == cliente.LIMITE_PAGINA
     assert any(p["in"] == "path" and p["name"] == "kpi_id" for p in parametros)
+
+
+def test_linha_separa_periodo_categoria_e_total(cliente):
+    pagina = {"period": "2022", "unit": "Pessoas", "kpi_id": KPI, "level": "uf"}
+    territorio = {
+        "geography_key": "uf:29",
+        "name": "Bahia",
+        "uf_abbreviation": "BA",
+        "cells": {"2022~c2:4": {"value": 7.0, "status": "valid"}},
+    }
+    total = {"key": "2022~c2:6794", "label": "2022", "depth": 0, "period": "2022"}
+    homens = {"key": "2022~c2:4", "label": "2022 \u203a Homens", "depth": 1, "period": "2022"}
+    cruzado = {"key": "c86:2776|c2:4", "label": "Branca \u203a Homens", "depth": 2, "period": None}
+    assert cliente._linha(territorio, total, pagina)["categoria"] == "Total"
+    assert cliente._linha(territorio, total, pagina)["e_total"] is True
+    linha = cliente._linha(territorio, homens, pagina)
+    assert (linha["categoria"], linha["categoria_key"], linha["e_total"], linha["value"]) == (
+        "Homens",
+        "c2:4",
+        False,
+        7.0,
+    )
+    linha = cliente._linha(territorio, cruzado, pagina)
+    assert (linha["periodo"], linha["categoria"], linha["profundidade"]) == (
+        "2022",
+        "Branca \u203a Homens",
+        2,
+    )
+
+
+def test_cli_repassa_as_opcoes(cliente, monkeypatch, capsys):
+    consultas = []
+
+    def abrir(pedido, *, timeout):
+        consultas.append(parse_qs(urlsplit(pedido.full_url).query))
+        return _pagina(0, 1, total=1, limite=10_000)
+
+    monkeypatch.setattr(urllib.request, "urlopen", abrir)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(ARQUIVO),
+            KPI,
+            "uf",
+            "--periods",
+            "2010,2022",
+            "--dimensions",
+            "c2",
+            "--within",
+            "regiao:2",
+        ],
+    )
+    cliente._main()
+    capsys.readouterr()
+    assert consultas[0]["periods"] == ["2010,2022"]
+    assert consultas[0]["dimensions"] == ["c2"]
+    assert consultas[0]["within"] == ["regiao:2"]
