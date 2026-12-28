@@ -105,6 +105,8 @@ describe("página da documentação da API", () => {
     expect(code).toContain("ODB_Tabela =");
     expect(code).toContain("ODB_Exportar =");
     expect(code).toContain("Pagina[total_rows]");
+    // Consulta única: a saída é a etapa Dados, como o Power Query pede.
+    expect(code).toContain("Dados = ODB_Tabela(KPI, Nivel)");
     expect(powerBi.getAllByRole("note")).toHaveLength(5);
     expect(powerBi.getByText(messages.apiDocs.powerBi.validationWarning).closest(".callout")?.classList.contains("is-warning")).toBe(true);
   });

@@ -1,16 +1,23 @@
-// OpenDataBrasil no Power Query
+// OpenDataBrasil no Power Query — consulta única
 //
-// 1. Em Gerenciar parâmetros, crie ChaveODB como parâmetro de texto e informe sua chave.
-// 2. Crie uma Consulta em branco, cole este arquivo no Editor avançado e nomeie a consulta ODB.
-//    Desabilite o carregamento dessa consulta auxiliar. Crie outra consulta para o exemplo abaixo.
-// 3. Para https://api.opendatabrasil.org, use credencial Anônima e privacidade Organizacional.
+// 1. Em Página Inicial → Gerenciar parâmetros → Novo parâmetro, crie ChaveODB como
+//    parâmetro de texto e informe a sua chave.
+// 2. Crie uma Consulta em branco, abra o Editor avançado e cole este arquivo.
+// 3. Troque KPI e Nivel logo abaixo. Para outro indicador, duplique a consulta.
+// 4. Se o Power BI pedir credencial para https://api.opendatabrasil.org, escolha Anônima
+//    e privacidade Organizacional. A chave vai no cabeçalho Authorization.
+// 5. Para a exportação em XLSX, troque a etapa Dados por ODB_Exportar(KPI, [level = Nivel])
+//    e abra a tabela desejada na coluna Data.
 //
 // A chave fica gravada no .pbix ou .xlsx. Evite compartilhar arquivos com a chave e revogue-a
 // se for exposta. Cada atualização consome a cota de linhas por dia.
-// O projeto ainda não testou estas funções M no Power BI Desktop, no Serviço do Power BI
-// nem no Excel.
+// Testado em 28/12/2026 no Power BI Desktop (ODB_Tabela). Ainda sem teste: ODB_Exportar,
+// a atualização agendada no Serviço do Power BI e o Excel.
 
 let
+    KPI = "populacao_estimada",
+    Nivel = "uf",
+
     ODB_Tabela = (kpi_id as text, nivel as text, optional periodo as nullable text) as table =>
         let
             Limite = 10000,
@@ -77,12 +84,10 @@ let
             RelativePath = "api/v1/exports",
             Headers = [Authorization = "Bearer " & ChaveODB, #"Content-Type" = "application/json"],
             Content = Json.FromValue(corpo & [kpi_id = kpi_id, format = "xlsx"])
-        ]))
-in
-    [ODB_Tabela = ODB_Tabela, ODB_Exportar = ODB_Exportar]
+        ])),
 
-// Exemplo para colar no Editor avançado de uma segunda consulta em branco.
-// let
-//     Fonte = ODB[ODB_Tabela]("populacao_estimada", "uf")
-// in
-//     Fonte
+    // A saída aponta para uma etapa, como o Power Query pede.
+    Dados = ODB_Tabela(KPI, Nivel)
+in
+    Dados
+
