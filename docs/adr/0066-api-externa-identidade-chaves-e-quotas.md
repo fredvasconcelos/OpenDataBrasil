@@ -207,3 +207,14 @@ Nada é aberto ao público antes da homologação doméstica (§26.2).
   portal; Keycloak 26.8.4 real com SMTP falso: e-mail de verificação, TOTP obrigatório no
   `odb-admin` (`acr = otp`), `acr = senha` no `odb-portal` e introspecção com papel e
   `azp`. O fluxo completo (portal-admin → admin-api → Keycloak) fica para a homologação.
+- 28/12/2026: E2 parada antes da carga (a memória do servidor continua corrompendo o cache
+  depois da troca de 16/12). A conformidade rodou numa pilha local com o release da beta:
+  sem erro real; 429 e 503 sempre com `Retry-After`; saldos diários coerentes. O fluxo de
+  cadastro, e-mail, termos e chave passou num navegador automático. No Keycloak 26.8 a
+  senha é pedida depois do clique no link do e-mail, não na tela de cadastro.
+- 28/12/2026: `/indicators` e `/indicators/tree` davam 413 na API externa (35 mil
+  indicadores e 763 mil nós passam do teto de 5 MB) e a árvore era cortada em silêncio em
+  50 mil nós. As duas rotas ganharam `limit`, `offset` e o total em `X-Total-Count`; a
+  árvore ganhou `parent` (só os filhos diretos). Sem `limit`, a API externa entrega a
+  primeira página (1.000 indicadores ou 5.000 nós); o portal continua como antes (todos os
+  indicadores e até 50 mil nós), agora com o total no cabeçalho.

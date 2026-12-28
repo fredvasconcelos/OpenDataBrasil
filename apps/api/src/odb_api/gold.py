@@ -672,16 +672,48 @@ class GoldGateway:
         msg = f"classificação sem Total no release: {classification_id}"
         raise NotFoundError(msg)
 
-    def tree(self, ctx: ReleaseContext) -> list[dict[str, Any]]:
-        """Árvore temática da Gold (``dim_indicator_node``)."""
+    def tree(
+        self,
+        ctx: ReleaseContext,
+        *,
+        parent: str | None = None,
+        limit: int = 50_000,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Página da árvore temática da Gold (``dim_indicator_node``) e o total de nós.
+
+        Com ``parent``, só os filhos diretos desse nó. O total conta todos os nós do
+        filtro, não só os da página: sem ele, um corte parecia a árvore inteira.
+        """
+        where = "WHERE parent_key = $parent " if parent is not None else ""
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        if parent is not None:
+            params["parent"] = parent
         result = self.execute(
             ctx,
             "SELECT node_key, parent_key, node_type, label, depth, indicator_id, "
-            "classification_id, category_key FROM {{nodes}} ORDER BY sort_order",
+            "classification_id, category_key, count(*) OVER () AS _total FROM {{nodes}} "
+            + where
+            + "ORDER BY sort_order, node_key LIMIT $limit OFFSET $offset",
             {"nodes": DIM_INDICATOR_NODE},
-            max_rows=50_000,
+            params,
+            max_rows=limit,
         )
-        return rows(result)
+        found = rows(result)
+        if found:
+            return [{k: v for k, v in r.items() if k != "_total"} for r in found], int(
+                found[0]["_total"]
+            )
+        if offset == 0:
+            return [], 0
+        count = self.execute(
+            ctx,
+            "SELECT count(*) AS n FROM {{nodes}} " + where,
+            {"nodes": DIM_INDICATOR_NODE},
+            {"parent": parent} if parent is not None else None,
+            max_rows=1,
+        )
+        return [], int(rows(count)[0]["n"])
 
     # ------------------------------------------------------------- territórios
 

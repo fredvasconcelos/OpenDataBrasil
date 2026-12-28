@@ -250,6 +250,37 @@ def test_health_release_and_catalog(stack: dict[str, Any]) -> None:
     assert response.headers["x-odb-release"] == "rel-1"
 
 
+def test_indicators_and_tree_pages(stack: dict[str, Any]) -> None:
+    client = stack["client"]
+    full = client.get("/api/v1/indicators")
+    total = int(full.headers["x-total-count"])
+    assert total == len(full.json()) > 2
+    page = client.get("/api/v1/indicators?limit=2&offset=1")
+    assert page.headers["x-total-count"] == str(total)
+    assert [i["indicator_id"] for i in page.json()] == [i["indicator_id"] for i in full.json()[1:3]]
+    assert client.get(f"/api/v1/indicators?offset={total}").json() == []
+    found = client.get("/api/v1/indicators?q=quilombolas&limit=1")
+    assert len(found.json()) == 1
+    assert int(found.headers["x-total-count"]) >= 1
+
+    tree = client.get("/api/v1/indicators/tree")
+    nodes = tree.json()
+    assert int(tree.headers["x-total-count"]) == len(nodes)
+    first = client.get("/api/v1/indicators/tree?limit=3&offset=2")
+    assert first.json() == nodes[2:5]
+    assert first.headers["x-total-count"] == str(len(nodes))
+    beyond = client.get(f"/api/v1/indicators/tree?offset={len(nodes) + 5}")
+    assert beyond.json() == []
+    assert beyond.headers["x-total-count"] == str(len(nodes))
+    root = nodes[0]["node_key"]
+    children = client.get("/api/v1/indicators/tree", params={"parent": root})
+    expected = [n for n in nodes if n["parent_key"] == root]
+    assert children.json() == expected
+    assert children.headers["x-total-count"] == str(len(expected))
+    assert client.get("/api/v1/indicators/tree", params={"parent": "nao-existe"}).json() == []
+    assert client.get("/api/v1/indicators?limit=0").status_code == 422
+
+
 def test_navigation_lists_mvp_kpis(stack: dict[str, Any]) -> None:
     nav = _get(stack, "/api/v1/portal/navigation")
     assert nav["dimension_order"] == [

@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Indicadores
-         * @description Indicadores publicados no release ativo, com busca simples por texto.
+         * @description Indicadores publicados no release ativo, com busca simples por texto e paginação.
          */
         get: operations["indicators_api_v1_indicators_get"];
         put?: never;
@@ -114,6 +114,9 @@ export interface paths {
         /**
          * Árvore temática
          * @description Árvore temática da Gold: grupo → indicador → classificação → categoria.
+         *
+         *     Em ordem de exibição, um pai sempre antes dos filhos. Para navegar sem baixar a árvore
+         *     inteira, peça os grupos (``parent`` ausente, ``depth`` 0) e depois os filhos de cada nó.
          */
         get: operations["tree_api_v1_indicators_tree_get"];
         put?: never;
@@ -3219,6 +3222,10 @@ export interface operations {
             query?: {
                 /** @description Texto no nome ou descrição. */
                 q?: string | null;
+                /** @description Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count. */
+                limit?: number | null;
+                /** @description Itens a pular. */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -3284,7 +3291,14 @@ export interface operations {
     };
     tree_api_v1_indicators_tree_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Só os filhos diretos deste node_key. */
+                parent?: string | null;
+                /** @description Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count. */
+                limit?: number | null;
+                /** @description Nós a pular. */
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;

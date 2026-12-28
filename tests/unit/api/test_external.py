@@ -284,6 +284,20 @@ def test_datasets(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     assert hidden.headers["ratelimit-remaining"] == "27"
 
 
+def test_catalog_lists_come_paginated(client: TestClient) -> None:
+    # Sem limit, a lista inteira passava do teto de bytes e voltava 413 (28/12/2026).
+    cast(FastAPI, client.app).state.external.plans["piloto"] = replace(PLAN, burst=10)
+    for path in ("/api/v1/indicators", "/api/v1/indicators/tree"):
+        response = client.get(path, headers=AUTH)
+        assert response.status_code == 200, response.text
+        assert len(response.json()) == 3  # externa_page_max do teste
+        total = int(response.headers["x-total-count"])
+        assert total > 3
+        last = client.get(f"{path}?limit=3&offset={total - 1}", headers=AUTH)
+        assert len(last.json()) == 1
+        assert client.get(f"{path}?limit=50", headers=AUTH).status_code == 200
+
+
 def test_rows_and_limits(client: TestClient, usage: Mock) -> None:
     external = cast(FastAPI, client.app).state.external
     external.plans["piloto"] = replace(PLAN, burst=10)

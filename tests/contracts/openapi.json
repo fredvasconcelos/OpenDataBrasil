@@ -320,7 +320,7 @@
           "catálogo"
         ],
         "summary": "Indicadores",
-        "description": "Indicadores publicados no release ativo, com busca simples por texto.",
+        "description": "Indicadores publicados no release ativo, com busca simples por texto e paginação.",
         "operationId": "indicators_api_v1_indicators_get",
         "parameters": [
           {
@@ -341,6 +341,40 @@
               "title": "Q"
             },
             "description": "Texto no nome ou descrição."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count.",
+              "title": "Limit"
+            },
+            "description": "Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "description": "Itens a pular.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Itens a pular."
           }
         ],
         "responses": {
@@ -417,18 +451,73 @@
           "catálogo"
         ],
         "summary": "Árvore temática",
-        "description": "Árvore temática da Gold: grupo → indicador → classificação → categoria.",
+        "description": "Árvore temática da Gold: grupo → indicador → classificação → categoria.\n\nEm ordem de exibição, um pai sempre antes dos filhos. Para navegar sem baixar a árvore\ninteira, peça os grupos (``parent`` ausente, ``depth`` 0) e depois os filhos de cada nó.",
         "operationId": "tree_api_v1_indicators_tree_get",
+        "parameters": [
+          {
+            "name": "parent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só os filhos diretos deste node_key.",
+              "title": "Parent"
+            },
+            "description": "Só os filhos diretos deste node_key."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count.",
+              "title": "Limit"
+            },
+            "description": "Itens por página (até o teto do serviço). Sem ele, o portal recebe tudo e a API externa recebe a primeira página padrão. O total vem no cabeçalho X-Total-Count."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "description": "Nós a pular.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Nós a pular."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/TreeNodeOut"
                   },
-                  "type": "array",
                   "title": "Response Tree Api V1 Indicators Tree Get"
                 }
               }
