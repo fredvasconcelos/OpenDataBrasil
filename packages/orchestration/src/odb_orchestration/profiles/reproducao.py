@@ -16,11 +16,13 @@ catálogo (E8) e a QA (E9) dependem do catálogo PostgreSQL e ficam para a etapa
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
+import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import deltalake as dl
 import polars as pl
@@ -30,17 +32,24 @@ from odb_modeling.integracao import unir_dimensao
 from odb_orchestration import preflight, registro
 from odb_orchestration.catalogo import ativos, checagens_padrao, importar_metadados
 from odb_orchestration.checks import AvisosConhecidos, afirmar, comparar
-from odb_orchestration.delta_log import arquivos_ativos, linhas
+from odb_orchestration.delta_log import acoes_do_commit, arquivos_ativos, linhas
 from odb_orchestration.estado_pg import EstadoPostgres
 from odb_orchestration.incremental import (
     acrescentar_arquivos,
     acrescentar_chaves_novas,
     sha256_arquivo,
 )
-from odb_orchestration.model import ContratoError, EstadoEtapa, Severidade, Veredito
+from odb_orchestration.model import (
+    ContratoError,
+    DadoError,
+    EstadoEtapa,
+    Resultado,
+    Severidade,
+    Veredito,
+)
 from odb_orchestration.profiles import pacote, sidra
 from odb_orchestration.report import gerar
-from odb_orchestration.runner import Contexto, Etapa, Orquestrador
+from odb_orchestration.runner import Contexto, Etapa, Orquestrador, codigo_da_etapa
 from odb_orchestration.verificacao import (
     Versao,
     conectar_duckdb,
@@ -51,6 +60,11 @@ from odb_processing.quality import CheckStatus, check_contract, check_required, 
 from odb_semantics import SemanticCatalog
 
 GIB = 1024**3
+LAYOUT_TARGET_SIZE = 64 * 1024**2
+# D10.4 (29/12/2026): sem limite, o z-order dos 31,9 M recortes chegou a 26,6 GB de RSS; com
+# 8 GiB de memória antes do spill, 8,6 GB e 49 s; com 4 GiB, falha limpa sem commit.
+LAYOUT_MAX_SPILL_SIZE = 8 * 1024**3
+MARCA_LAYOUT = "odbManterLayout"
 OBS, REC = "indicator_observation", "dim_breakdown"
 GRANDES = (OBS, REC)
 PEQUENAS = (
@@ -96,6 +110,7 @@ POR_REMESSA = (
     "acrescentar_recortes",
     "unir_dimensoes",
     "promover_fatos",
+    "manter_layout",
     "montar_manifesto",
     "verificar_acrescimo",
     "pares_d3",
@@ -163,6 +178,13 @@ def _contrato(nome: str) -> Any:
 
 def _versao_base(ctx: Contexto, tabela: str) -> int:
     return int(ctx.saidas["consolidar"][tabela]["versao"])
+
+
+def _versoes_append(ctx: Contexto) -> dict[str, int]:
+    return {
+        OBS: int(ctx.saidas["acrescentar_observacoes"]["prova"]["versao_nova"]),
+        REC: int(ctx.saidas["acrescentar_recortes"]["prova"]["versao_nova"]),
+    }
 
 
 # ---------------------------------------------------------------- E0
@@ -446,13 +468,159 @@ def promover_fatos(ctx: Contexto) -> dict[str, Any]:
     return saida
 
 
+class _OpcoesLayout(TypedDict):
+    target_size: int
+    max_spill_size: int
+    commit_properties: dl.CommitProperties
+    post_commithook_properties: dl.PostCommitHookProperties
+
+
+def _otimizar_tabela(
+    ctx: Contexto,
+    nome: str,
+    entrada: int,
+    *,
+    executar: bool,
+    datasets: list[str],
+    marca: str,
+    target_size: int,
+    max_spill_size: int,
+) -> dict[str, Any]:
+    caminho = _integrado(ctx, nome)
+    atual = dl.DeltaTable(str(caminho))
+    antes = arquivos_ativos(caminho, entrada)
+    saida = atual.version()
+    prefixo = f"layout.{nome}"
+    segundos = 0.0
+    depois = antes
+    if executar and saida == entrada:
+        # A trava do orquestrador serializa execuções. Recuse retries sobre outra escrita.
+        inicio_ms = time.time_ns() // 1_000_000
+        opcoes: _OpcoesLayout = {
+            "target_size": target_size,
+            "max_spill_size": max_spill_size,
+            "commit_properties": dl.CommitProperties(
+                custom_metadata={MARCA_LAYOUT: marca, "odbLayoutInicioMs": inicio_ms},
+                max_commit_retries=0,
+            ),
+            "post_commithook_properties": dl.PostCommitHookProperties(cleanup_expired_logs=False),
+        }
+        if nome == REC:
+            atual.optimize.z_order(["breakdown_key"], **opcoes)
+        else:
+            atual.optimize.compact(partition_filters=[("dataset_id", "in", datasets)], **opcoes)
+        saida = atual.version()
+        segundos = (time.time_ns() // 1_000_000 - inicio_ms) / 1000
+
+    if saida != entrada:
+        if not executar or saida != entrada + 1:
+            msg = f"{nome}: versão atual {saida} incompatível com a entrada {entrada} do layout"
+            raise ContratoError(msg)
+        acoes = acoes_do_commit(caminho, saida)
+        info: dict[str, Any] = next((a["commitInfo"] for a in acoes if "commitInfo" in a), {})
+        if info.get(MARCA_LAYOUT) != marca:
+            msg = f"{nome}: v{saida} não é um OPTIMIZE desta etapa; verifique a escrita pendente"
+            raise ContratoError(msg)
+        mudancas = [(k, v) for a in acoes for k, v in a.items() if k != "commitInfo"]
+        depois = arquivos_ativos(caminho, saida)
+        protocolo_antes = dl.DeltaTable(str(caminho), version=entrada).protocol()
+        checagens = [
+            comparar(f"{prefixo}.operacao", "OPTIMIZE", info.get("operation"), "operação Delta"),
+            afirmar(
+                f"{prefixo}.acoes",
+                {k for k, _ in mudancas} == {"add", "remove"}
+                and all(v.get("dataChange") is False for _, v in mudancas),
+                "somente add e remove com dataChange=false além do commitInfo",
+            ),
+            comparar(f"{prefixo}.linhas", linhas(antes), linhas(depois), "linhas pelo log"),
+            afirmar(
+                f"{prefixo}.protocolo",
+                protocolo_antes == atual.protocol(),
+                "protocolo de leitura, escrita e features preservados",
+            ),
+        ]
+        if nome == OBS:
+            particoes = set(datasets)
+            fora_antes = {
+                k: a for k, a in antes.items() if a.particao["dataset_id"] not in particoes
+            }
+            fora_depois = {
+                k: a for k, a in depois.items() if a.particao["dataset_id"] not in particoes
+            }
+            checagens.append(
+                afirmar(
+                    f"{prefixo}.particoes",
+                    fora_antes == fora_depois,
+                    "arquivos ativos fora das partições da remessa preservados",
+                )
+            )
+        for checagem in checagens:
+            ctx.checar(checagem)
+        if any(c.resultado == Resultado.FAIL for c in checagens):
+            msg = f"{nome}: OPTIMIZE v{saida} falhou nas provas de manutenção física"
+            raise DadoError(msg)
+        # Os tempos no commit permitem recuperar a duração depois de uma interrupção.
+        segundos = max(0, int(info["timestamp"]) - int(info["odbLayoutInicioMs"])) / 1000
+
+    return {
+        "versao_entrada": entrada,
+        "versao_saida": saida,
+        "arquivos_antes": len(antes),
+        "arquivos_depois": len(depois),
+        "bytes_antes": sum(a.size_bytes for a in antes.values()),
+        "bytes_depois": sum(a.size_bytes for a in depois.values()),
+        "segundos": segundos,
+    }
+
+
+def manter_layout(ctx: Contexto) -> dict[str, Any]:
+    """Reorganiza os arquivos do append e registra as versões a publicar."""
+    versoes = _versoes_append(ctx)
+    prova = ctx.saidas["acrescentar_observacoes"]["prova"]
+    datasets = sorted(set(prova["particoes_novas"]) | set(prova["particoes_comuns"]))
+    habilitada = ctx.parametros.get("manter_layout") is not False
+    # O z-order reescreve a dim_breakdown inteira (1,15 GB no 0c475f08) e, sem VACUUM, cada
+    # execução soma esse volume ao disco e ao pacote da beta. Por isso só roda quando pedido:
+    # na remessa do confronto integral (D-I2), a cada cinco remessas e antes de beta ou produção.
+    ordenar = bool(ctx.parametros.get("ordenar_recortes"))
+    tamanho = ctx.parametros.get("layout_target_size")
+    target_size = LAYOUT_TARGET_SIZE if tamanho is None else int(tamanho)
+    spill = ctx.parametros.get("layout_max_spill_size")
+    max_spill_size = LAYOUT_MAX_SPILL_SIZE if spill is None else int(spill)
+    if target_size <= 0 or max_spill_size <= 0:
+        msg = "layout_target_size e layout_max_spill_size devem ser positivos"
+        raise ContratoError(msg)
+    impressao = {
+        "codigo": codigo_da_etapa(Etapa("manter_layout", "", manter_layout)),
+        "execucao": ctx.execucao,
+        "versoes_entrada": versoes,
+        "datasets": datasets,
+        "ordenar_recortes": ordenar,
+        "target_size": target_size,
+        "max_spill_size": max_spill_size,
+    }
+    marca = hashlib.sha256(json.dumps(impressao, sort_keys=True).encode()).hexdigest()
+    return {
+        nome: _otimizar_tabela(
+            ctx,
+            nome,
+            versoes[nome],
+            executar=habilitada and (ordenar if nome == REC else bool(datasets)),
+            datasets=datasets,
+            marca=marca,
+            target_size=target_size,
+            max_spill_size=max_spill_size,
+        )
+        for nome in (REC, OBS)
+    }
+
+
 def montar_manifesto(ctx: Contexto) -> dict[str, Any]:
     """E7e: manifesto do release, com as versões fixadas das tabelas integradas."""
     base = _manifesto(ctx, "manifesto_base")
     remessa = _manifesto(ctx, "manifesto_remessa")
     versoes = {
-        OBS: _versao_base(ctx, OBS) + 1,
-        REC: _versao_base(ctx, REC) + 1,
+        **{n: ctx.saidas["manter_layout"][n]["versao_saida"] for n in GRANDES},
         **{n: ctx.saidas["unir_dimensoes"][n]["versao"] for n in PEQUENAS},
     }
     manifesto = [
@@ -490,7 +658,7 @@ def verificar_acrescimo(ctx: Contexto) -> dict[str, Any]:
     r = confronto_acrescimo(
         Versao(_integrado(ctx, OBS), vb),
         _tab(ctx, "manifesto_remessa", OBS),
-        Versao(_integrado(ctx, OBS), vb + 1),
+        Versao(_integrado(ctx, OBS), ctx.saidas["montar_manifesto"]["versoes"][OBS]),
         colunas=COLUNAS_OBS,
         grupo="indicator_id",
         particao="dataset_id",
@@ -954,7 +1122,9 @@ def _comparar_observacoes(
     }
 
 
-def _comparar_recortes(ctx: Contexto, relatorio: dict[str, Any], ref: Versao) -> int:
+def _comparar_recortes(
+    ctx: Contexto, relatorio: dict[str, Any], ref: Versao, versao_publicada: int
+) -> int:
     """Base de recortes com os mesmos bytes; linhas novas iguais às da referência."""
     base_rec = {
         i["file"]: i["sha256"] for i in _json(Path(ctx.saidas["consolidar"][REC]["inventario"]))
@@ -970,7 +1140,7 @@ def _comparar_recortes(ctx: Contexto, relatorio: dict[str, Any], ref: Versao) ->
     extras_ref = sorted(set(ref_rec) - set(base_rec))
     vb = _versao_base(ctx, REC)
     novos_nosso = sorted(
-        set(arquivos_ativos(_integrado(ctx, REC), vb + 1))
+        set(arquivos_ativos(_integrado(ctx, REC), _versoes_append(ctx)[REC]))
         - set(arquivos_ativos(_integrado(ctx, REC), vb))
     )
     chave = CHAVES[REC]
@@ -987,7 +1157,7 @@ def _comparar_recortes(ctx: Contexto, relatorio: dict[str, Any], ref: Versao) ->
         comparar(
             "reproducao.recortes.linhas_total",
             linhas(arquivos_ativos(ref.caminho, ref.versao)),
-            linhas(arquivos_ativos(_integrado(ctx, REC), vb + 1)),
+            linhas(arquivos_ativos(_integrado(ctx, REC), versao_publicada)),
             "linhas totais de dim_breakdown pelo log",
         )
     )
@@ -1036,7 +1206,7 @@ def comparar_referencia(ctx: Contexto) -> dict[str, Any]:
         return Versao(_local(ctx, ref[nome]["uri"]), int(ref[nome]["version"]))
 
     observacoes = _comparar_observacoes(ctx, relatorio, ref_tab(OBS), versoes)
-    recortes_novos = _comparar_recortes(ctx, relatorio, ref_tab(REC))
+    recortes_novos = _comparar_recortes(ctx, relatorio, ref_tab(REC), versoes[REC])
     dimensoes = {}
     for nome in PEQUENAS:
         deles = pl.read_delta(str(ref_tab(nome).caminho), version=ref_tab(nome).versao)
@@ -1084,6 +1254,7 @@ def etapas(*, catalogo: bool = False) -> list[Etapa]:
         Etapa("acrescentar_recortes", "commit das chaves novas de recortes", acrescentar_recortes),
         Etapa("unir_dimensoes", "dimensões pequenas unidas pela chave", unir_dimensoes),
         Etapa("promover_fatos", "fatos nativos como tabelas próprias", promover_fatos),
+        Etapa("manter_layout", "compactação da remessa; z-order opcional", manter_layout),
         Etapa("montar_manifesto", "manifesto com versões fixadas", montar_manifesto),
         Etapa("verificar_acrescimo", "confronto das partições novas", verificar_acrescimo),
         Etapa("pares_d3", "pares curado e nativo retidos", pares_d3),
@@ -1194,6 +1365,20 @@ def _argumentos_pacote(p: argparse.ArgumentParser) -> None:
     p.add_argument("--referencia-integracao", help="pasta da integração de referência")
 
 
+def argumentos_layout(p: argparse.ArgumentParser) -> None:
+    """Opções da manutenção física, compartilhadas com o perfil de inserção."""
+    p.add_argument("--sem-manter-layout", dest="manter_layout", action="store_false", default=None)
+    p.add_argument(
+        "--ordenar-recortes",
+        action="store_true",
+        help="z-order da dim_breakdown inteira; usar na remessa do D-I2 e antes de beta/produção",
+    )
+    p.add_argument("--layout-target-size", type=int, help="tamanho alvo em bytes (padrão: 64 MiB)")
+    p.add_argument(
+        "--layout-max-spill-size", type=int, help="limite em memória antes do spill (padrão: 8 GiB)"
+    )
+
+
 def main() -> None:
     """Linha de comando da reprodução (executada no worker Docker, sem rede)."""
     p = argparse.ArgumentParser(description=__doc__)
@@ -1237,6 +1422,7 @@ def main() -> None:
         "nova dentro de /lakehouse/gold deixa o release legível pela API (D-I1)",
     )
     _argumentos_pacote(p)
+    argumentos_layout(p)
     p.add_argument("--memoria-minima-gib", type=int, default=26)
     p.add_argument("--reserva-disco-gib", type=int, default=100)
     p.add_argument("--avisos", type=Path)
