@@ -151,3 +151,24 @@ def test_esperar_resfriamento_desiste_no_prazo(monkeypatch):
     monkeypatch.setattr(guarda, "ler_prometheus", lambda url=guarda.PROMETHEUS: (86.0, 1.0))
     monkeypatch.setattr(guarda, "INTERVALO", 0)
     assert guarda.esperar_resfriamento(98.0, threading.Event(), 0) == (86.0, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("persistente", "pico", "esperada"),
+    [
+        (97.0, 99.0, 97.0),  # pico de um núcleo abaixo de 100 °C não corta
+        (98.0, 99.0, 98.0),  # pacote ~10 s no limite corta
+        (90.0, 100.0, 100.0),  # qualquer sensor a 100 °C corta na hora
+    ],
+)
+def test_efetiva(persistente, pico, esperada):
+    assert guarda.efetiva(persistente, pico) == esperada
+
+
+def test_ler_prometheus_combina_consultas(monkeypatch):
+    valores = {guarda.TEMPERATURA: 97.0, guarda.PICO: 99.0, guarda.IDADE_CPU: 4.0}
+    monkeypatch.setattr(guarda, "consultar", lambda _url, expressao: valores[expressao])
+    assert guarda.ler_prometheus() == (97.0, 4.0)
+    assert guarda.decidir(*guarda.ler_prometheus(), 98) is None
+    valores[guarda.PICO] = 100.0
+    assert guarda.decidir(*guarda.ler_prometheus(), 98) == "limite-termico"

@@ -22,7 +22,14 @@ from urllib.request import urlopen
 
 LIMITE_PADRAO = Path(__file__).resolve().parents[1] / "k6" / "limite-termico.toml"
 PROMETHEUS = "http://127.0.0.1:9091"
-TEMPERATURA = "max(max_over_time(node_hwmon_temp_celsius[60s]))"
+# Corte por persistência (decisão do mantenedor em 29/12/2026): o sensor do pacote, o mesmo que o
+# Cooler Boost lê, precisa ficar no limite por cerca de 10 s. Com a coleta a cada 10 s, o mínimo de
+# 20 s cobre ao menos duas leituras seguidas. Um núcleo isolado não corta antes de CORTE_IMEDIATO_C.
+TEMPERATURA = (
+    'min(min_over_time(node_hwmon_temp_celsius{chip=~"platform_coretemp_.*",sensor="temp1"}[20s]))'
+)
+PICO = "max(max_over_time(node_hwmon_temp_celsius[20s]))"
+CORTE_IMEDIATO_C = 100.0
 IDADE_CPU = 'max(time()-timestamp(node_hwmon_temp_celsius{chip=~"platform_coretemp_.*"}))'
 TELEMETRIA_INVALIDA = "telemetria-ausente-ou-invalida"
 IDADE_MAXIMA = 45
@@ -78,11 +85,17 @@ def consultar(url: str, expressao: str) -> float:
     return valor
 
 
+def efetiva(persistente: float, pico: float) -> float:
+    """Temperatura comparada ao limite: a persistente do pacote, ou o pico de qualquer sensor
+    quando ele chega a CORTE_IMEDIATO_C."""
+    return pico if pico >= CORTE_IMEDIATO_C else persistente
+
+
 def ler_prometheus(url: str = PROMETHEUS) -> Amostra:
     """Retorna valores ausentes quando alguma consulta falha."""
     temperatura = None
     try:
-        temperatura = consultar(url, TEMPERATURA)
+        temperatura = efetiva(consultar(url, TEMPERATURA), consultar(url, PICO))
         return temperatura, consultar(url, IDADE_CPU)
     except (OSError, HTTPException, ValueError, TypeError, KeyError, IndexError, OverflowError):
         return temperatura, None
