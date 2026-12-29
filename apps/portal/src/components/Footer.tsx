@@ -31,6 +31,7 @@ export function Footer() {
             <Link href="/linha-do-tempo">{t("nav.timeline")}</Link>
             <Link href="/colaboradores">{t("nav.contributors")}</Link>
             <Link href="/termos">{t("termos.navLink")}</Link>
+            <Link href="/privacidade">{t("privacidade.navLink")}</Link>
             <Link href="/api/documentacao">{t("apiDocs.navLink")}</Link>
           </>
         )}

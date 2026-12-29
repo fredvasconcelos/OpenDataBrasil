@@ -1538,6 +1538,14 @@
     "unavailable": "O texto dos termos de uso não está disponível neste momento.",
     "source": "Ver o arquivo no GitHub"
   },
+  "privacidade": {
+    "navLink": "Privacidade",
+    "metaTitle": "Política de privacidade · Open Data Brasil",
+    "description": "Política de privacidade do portal e da API do Open Data Brasil.",
+    "title": "Política de privacidade",
+    "unavailable": "O texto da política de privacidade não está disponível neste momento.",
+    "source": "Ver o arquivo no GitHub"
+  },
   "admin": {
     "metaTitle": "Administração da API · Open Data Brasil",
     "eyebrow": "Administração local",

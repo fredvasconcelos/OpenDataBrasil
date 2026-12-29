@@ -1,10 +1,16 @@
 // Documentos públicos do projeto lidos no build (ADR-0049). Na imagem, o Dockerfile copia
-// ROADMAP.md, DEVLOG.md, COLABORADORES.md e TERMOS-DE-USO.md para apps/portal/content/; no desenvolvimento,
-// valem os da raiz do repositório. Use só em componentes de servidor.
+// ROADMAP.md, DEVLOG.md, COLABORADORES.md, TERMOS-DE-USO.md e POLITICA-DE-PRIVACIDADE.md
+// para apps/portal/content/; no desenvolvimento, valem os da raiz do repositório.
+// Use só em componentes de servidor.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-export type ProjectDoc = "ROADMAP.md" | "DEVLOG.md" | "COLABORADORES.md" | "TERMOS-DE-USO.md";
+export type ProjectDoc =
+  | "ROADMAP.md"
+  | "DEVLOG.md"
+  | "COLABORADORES.md"
+  | "TERMOS-DE-USO.md"
+  | "POLITICA-DE-PRIVACIDADE.md";
 
 export async function readProjectDoc(name: ProjectDoc): Promise<string | null> {
   for (const dir of [path.join(process.cwd(), "content"), path.join(process.cwd(), "..", "..")]) {
