@@ -3,12 +3,14 @@
 from dataclasses import replace
 
 import duckdb
+import pytest
 
 from odb_semantics import IndicatorMeta, IndicatorQuery, meta_from_rows, plan_query
 
 
-def test_namespace_poda_apenas_metadados_da_fabrica_nativa() -> None:
-    row = {
+@pytest.fixture
+def linha_nativa() -> dict[str, object]:
+    return {
         "indicator_id": "sidra_t10_v1",
         "name": "Pessoas",
         "unit": "Pessoas",
@@ -23,6 +25,10 @@ def test_namespace_poda_apenas_metadados_da_fabrica_nativa() -> None:
         "dataset_id": "ibge-onda-t10",
         "fact_table": "fact_onda_t10",
     }
+
+
+def test_namespace_poda_apenas_metadados_da_fabrica_nativa(linha_nativa: dict[str, object]) -> None:
+    row = linha_nativa
     assert meta_from_rows([row])["sidra_t10_v1"].native_breakdown_prefix == "t10c"
     percentual = {
         **row,
@@ -42,7 +48,51 @@ def test_namespace_poda_apenas_metadados_da_fabrica_nativa() -> None:
         assert next(iter(meta_from_rows([altered]).values())).native_breakdown_prefix is None
 
 
-def test_poda_e_consulta_anterior_retornam_todas_colunas_iguais_incluindo_none() -> None:
+@pytest.mark.parametrize(
+    ("sufixo_dataset", "sufixo_fato"),
+    [("", ""), ("-percentuais", "_percentuais"), ("-nominais", "_nominais")],
+)
+def test_poda_kpi_com_medida(
+    linha_nativa: dict[str, object], sufixo_dataset: str, sufixo_fato: str
+) -> None:
+    ident = "sidra_t10_v1_m23"
+    metas = meta_from_rows(
+        [
+            {
+                **linha_nativa,
+                "indicator_id": ident,
+                "dataset_id": f"ibge-onda-t10{sufixo_dataset}",
+                "fact_table": f"fact_onda_t10{sufixo_fato}",
+                "classification_ids": ["t10c1", "t10c2"],
+            }
+        ]
+    )
+    assert metas[ident].native_breakdown_prefix == "t10c"
+    plan = plan_query(IndicatorQuery((ident,), "brasil"), metas)
+    assert "WHERE breakdown_key = 'none' UNION ALL" in plan.sql_template
+    assert plan.params["native_breakdown_low_0"] == "t10c"
+    assert plan.params["native_breakdown_high_0"] == "t10d"
+
+
+@pytest.mark.parametrize(
+    ("sufixo", "classificacoes"),
+    [
+        ("_m23", ["t10c1", "t11c2"]),
+        ("_m", ["t10c1"]),
+        ("_mx1", ["t10c1"]),
+        ("_m1_m2", ["t10c1"]),
+    ],
+)
+def test_recusa_poda_com_medida_fora_do_contrato(
+    linha_nativa: dict[str, object], sufixo: str, classificacoes: list[str]
+) -> None:
+    ident = f"sidra_t10_v1{sufixo}"
+    row = {**linha_nativa, "indicator_id": ident, "classification_ids": classificacoes}
+    assert meta_from_rows([row])[ident].native_breakdown_prefix is None
+
+
+@pytest.mark.parametrize("ident", ["sidra_t10_v1", "sidra_t10_v1_m23"])
+def test_poda_e_consulta_anterior_retornam_todas_colunas_iguais_incluindo_none(ident: str) -> None:
     connection = duckdb.connect()
     try:
         connection.execute(
@@ -51,10 +101,11 @@ def test_poda_e_consulta_anterior_retornam_todas_colunas_iguais_incluindo_none()
             "DECIMAL(38,6),value_status VARCHAR,unit VARCHAR,source_table_id VARCHAR)"
         )
         connection.execute(
-            "INSERT INTO obs VALUES ('sidra_t10_v1','brasil:1','brasil','2025','t10c1:0',"
-            "100,'observed','Pessoas','10'),('sidra_t10_v1','brasil:1','brasil','2025','t"
-            "10c1:1',0,'zero','Pessoas','10'),('sidra_t10_v1','brasil:1','brasil','2025',"
-            "'none',NULL,'suppressed','Pessoas','10')"
+            "INSERT INTO obs VALUES (?, 'brasil:1','brasil','2025','t10c1:0',"
+            "100,'observed','Pessoas','10'),(?, 'brasil:1','brasil','2025',"
+            "'t10c1:1',0,'zero','Pessoas','10'),(?, 'brasil:1','brasil','2025',"
+            "'none',NULL,'suppressed','Pessoas','10')",
+            [ident, ident, ident],
         )
         connection.execute("CREATE TABLE geo(geography_key VARCHAR,name VARCHAR)")
         connection.execute("INSERT INTO geo VALUES ('brasil:1','Brasil')")
@@ -67,7 +118,6 @@ def test_poda_e_consulta_anterior_retornam_todas_colunas_iguais_incluindo_none()
             "[],['t10c1:0']),('t10c1:1','Grupo',['t10c1'],['t10c1:1']),('t100c1:1','Outra"
             " tabela',['t100c1'],['t100c1:1'])"
         )
-        ident = "sidra_t10_v1"
         native = IndicatorMeta(
             ident,
             "Pessoas",

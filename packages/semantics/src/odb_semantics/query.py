@@ -316,8 +316,9 @@ def plan_query(query: IndicatorQuery, meta: Mapping[str, IndicatorMeta]) -> Quer
     prefixes = {meta[i].native_breakdown_prefix for i in query.indicators}
     native_breakdowns: str | None = None
     if prefixes and all(p is not None and re.fullmatch(r"t[0-9]+c", p) for p in prefixes):
-        # Recortes nativos: a dim_breakdown entra no join já restrita a "none" e à faixa
-        # "t<tabela>c…" de cada indicador, um ramo de UNION ALL por faixa. Com o filtro
+        # Recortes nativos, inclusive de indicadores com medida no sufixo "_mN":
+        # a dim_breakdown entra no join restrita a "none" e à faixa "t<tabela>c…"
+        # de cada indicador, um ramo de UNION ALL por faixa. Com o filtro
         # "b.breakdown_key = 'none' OR (faixa)" no WHERE, o DuckDB não podava os arquivos
         # da dim_breakdown (29,6 milhões de chaves) e lia a tabela inteira em toda consulta
         # do painel nativo: 0,55 s → 0,2 s por consulta em 07/12/2026, com o mesmo resultado.
@@ -437,7 +438,7 @@ def meta_from_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, IndicatorMeta
                 (f"ibge-onda-t{table}-percentuais", f"fact_onda_t{table}_percentuais"),
                 (f"ibge-onda-t{table}-nominais", f"fact_onda_t{table}_nominais"),
             )
-            and re.fullmatch(rf"sidra_t{table}_v[0-9]+", str(r["indicator_id"]))
+            and re.fullmatch(rf"sidra_t{table}_v[0-9]+(?:_m[0-9]+)?", str(r["indicator_id"]))
             and all(re.fullmatch(rf"{prefix}[0-9]+", c) for c in r["classification_ids"] or ())
         )
         out[str(r["indicator_id"])] = IndicatorMeta(
