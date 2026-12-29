@@ -1,0 +1,74 @@
+# Perfil SIDRA do orquestrador: fila, bloqueios e lotes (E1–E3, ADR-0061).
+#
+# Decisões já tomadas pelo mantenedor, antes fixadas no código de cada tranche
+# (planejar_tranche23.py, 13/12/2026). Mudar uma regra aqui é decisão do mantenedor:
+# nada é inferido pelo orquestrador.
+
+[lotes]
+# Lote comum: até 5 tabelas e 400 mil células (teto cartesiano do plano).
+max_tabelas = 5
+max_celulas = 400_000
+# Acima deste volume a tabela não cabe num lote comum. Com `--teto-tabela-propria`
+# (aprovado em 20/12/2026 para a O3), ela vira um lote só dela até esse teto.
+max_celulas_tabela = 2_000_000
+# Só períodos publicados a partir deste ano.
+ano_inicial = 1991
+max_periodos = 2_000
+
+[notas]
+# Textos lidos integralmente: só identificam amostra, universo ou produtor, sem
+# restrição territorial, continuação de série ou mudança de metodologia.
+revisao_padrao = "Nota lida integralmente: apenas amostra, universo ou produtor, sem nova regra. Ausência de nota não dispensa as guardas do planejador."
+seguras = [
+    "",
+    "1 - Dados da amostra",
+    "1 - Dados da Amostra.",
+    "1 - Dados da Amostra",
+    "1 - Os dados são da Amostra.",
+    "1 - Os dados são da Amostra",
+    "1 - Os dados são dos Primeiros resultados da amostra.",
+    "1 - Dados da  Amostra",
+    "1 - Dados dos Resultados Gerais da Amostra.",
+    "1 - Dados da Amostra\u003c/b\u003e",
+    "1 -  Dados da Amostra.",
+    "1- Os dados são da  Amostra.",
+    "Dados da Amostra.",
+    "1- Dados da Amostra",
+    " 1 - Os dados são da Amostra",
+    "1 - Dados do Universo",
+    "Os dados são do Universo",
+    "1 - Dados do Universo.",
+    "1 - MDA - Ministério do Desenvolvimento Agrário.",
+    "1 - MDA - Ministério do Desenvolvimento Agrário",
+]
+
+[presentes]
+# Tabelas tratadas como presentes além das que têm observações na base.
+extras = ["6749", "7459"]
+
+# Bloqueios por tabela, na ordem em que são aplicados (antes de substituídas e notas).
+[[retidas]]
+tabelas = ["10440", "557", "1144", "1168"]
+motivo = "Nota23 revista: contrato próprio de calendário/moeda/referência temporal/universo ainda pendente"
+
+# Depois das substituídas.
+[n5]
+tabelas = ["1736", "2292", "1737", "2265", "3065", "1120", "6904", "1394"]
+motivo = "N5 continua com precisão/linhagem adiadas"
+
+# Níveis territoriais admitidos (dos níveis 1, 2 e 3 do descritor).
+[[niveis]]
+tabelas = ["8502", "8510", "8512"]
+permitidos = ["1", "2"]
+
+[[niveis]]
+tabelas = ["7946", "7948"]
+permitidos = ["1"]
+
+[[niveis]]
+# Restrição explícita lida na nota: não pedir detalhe indisponível em GR/UF.
+tabelas = [
+    "4203", "4209", "3421", "9510", "5141", "5147", "4231", "4232",
+    "5273", "5274", "5212", "5214", "5208", "5209", "7654", "5158",
+]
+permitidos = ["1"]

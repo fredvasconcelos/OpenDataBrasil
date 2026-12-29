@@ -58,6 +58,24 @@ class Contexto:
         self.estado.registrar_checagem(final)
         return final
 
+    def pedir_decisao(
+        self, mensagem: str, *, tabela: str | None = None, evidencia: str | None = None
+    ) -> None:
+        """Põe um item na fila de decisões do relatório sem parar a execução.
+
+        Só para o que uma regra aprovada já resolve provisoriamente (por exemplo, o %
+        oficial mantido separado pela ADR-0056) e o mantenedor ainda pode rever.
+        """
+        self.estado.pedir_decisao(
+            self.etapa_atual,
+            {
+                "etapa": self.etapa_atual,
+                "tabela": tabela,
+                "mensagem": mensagem,
+                "evidencia": evidencia,
+            },
+        )
+
     def evidencias(self) -> Path:
         """Pasta de evidências da etapa atual."""
         pasta = self.pasta / "evidencias" / self.etapa_atual

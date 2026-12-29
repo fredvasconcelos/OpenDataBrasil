@@ -147,3 +147,21 @@ def reproduzir(contexto: typer.Context) -> None:
 
     sys.argv = ["odb orquestrar reproduzir", *contexto.args]
     reproducao.main()
+
+
+@orquestrar_app.command(
+    "consolidar",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+    add_help_option=False,
+)
+def consolidar(contexto: typer.Context) -> None:
+    """Consolidação inicial da Gold integrada, D-I1 (perfil ``consolidacao``).
+
+    Os argumentos seguem para o perfil; ``odb orquestrar consolidar --help`` os lista.
+    """
+    import sys  # noqa: PLC0415 - só para repassar argv ao perfil
+
+    from odb_orchestration.profiles import consolidacao  # noqa: PLC0415 - carga sob demanda
+
+    sys.argv = ["odb orquestrar consolidar", *contexto.args]
+    consolidacao.main()

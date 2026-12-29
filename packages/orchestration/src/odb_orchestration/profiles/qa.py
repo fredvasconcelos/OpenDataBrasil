@@ -34,7 +34,7 @@ import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -194,6 +194,11 @@ def _entradas_pacote(ctx: Contexto) -> dict[str, Any]:
     return {"release": _release(ctx), "estado_pacote": _sha(_pacote(ctx) / "estado.json")}
 
 
+def _entradas_exportacoes(ctx: Contexto) -> dict[str, Any]:
+    """``qa_http`` roda em subprocesso: o arquivo entra na impressão por SHA-256."""
+    return {**_entradas_pacote(ctx), "qa_http": _sha(Path(__file__).parents[1] / "qa_http.py")}
+
+
 # ---------------------------------------------------------------- E9.0
 
 
@@ -239,8 +244,36 @@ def prevoo_qa(ctx: Contexto) -> dict[str, Any]:
 # ---------------------------------------------------------------- E9.1 casos
 
 
+def _total_das_escolhidas(quadro: pl.DataFrame, escolhidas: list[str]) -> pl.DataFrame:
+    """Esperado de um KPI com partes por categoria (ADR-0056) sob filtro de categorias.
+
+    A API (DS 2.4) refaz o Total de cada classificação filtrada como a soma das
+    categorias escolhidas. Os casos escolhem uma categoria por classificação; então
+    toda linha do recorte (território, período) recebe o valor e o estado da célula
+    com todas as escolhidas.
+    """
+    classificacoes = [k.split(":", 1)[0] for k in escolhidas]
+    if len(set(classificacoes)) != len(classificacoes):
+        msg = "partes por categoria: o caso deve escolher uma categoria por classificação"
+        raise ContratoError(msg)
+    folha = sorted(escolhidas)
+    celulas = quadro.filter(pl.col("category_keys") == pl.lit(folha, dtype=pl.List(pl.String)))
+    celulas = celulas.select(
+        "geography_key", "period", pl.col("value").alias("_v"), pl.col("value_status").alias("_s")
+    )
+    junto = quadro.join(celulas, on=["geography_key", "period"], how="left")
+    if junto["_s"].null_count():
+        msg = "partes por categoria: recorte sem a célula de todas as escolhidas"
+        raise ContratoError(msg)
+    return junto.with_columns(value=pl.col("_v"), value_status=pl.col("_s")).drop("_v", "_s")
+
+
 def _casos_da_candidata(
-    ctx: Contexto, candidata: dict[str, Any], semantica: dict[str, Any], expostos: set[str]
+    ctx: Contexto,
+    candidata: dict[str, Any],
+    semantica: dict[str, Any],
+    expostos: set[str],
+    partes: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[list[dict[str, Any]], dict[str, pl.DataFrame], int]:
     """Porte do ``preparar.py`` da 024d para uma candidata."""
     classes = {c["id"]: c for c in semantica["classifications"]}
@@ -294,6 +327,8 @@ def _casos_da_candidata(
             if not 0 < quadro.height <= LIMITE_RECORTE:
                 msg = f"{iid} {nivel}: recorte com {quadro.height} linhas"
                 raise DadoError(msg, tabela=candidata["table"])
+            if iid in partes:
+                quadro = _total_das_escolhidas(quadro, escolhidas)
             nome = iid + "-" + nivel
             esperados[nome] = quadro
             casos.append(
@@ -309,6 +344,7 @@ def _casos_da_candidata(
                     "total_keys": totais,
                     "rows": quadro.height,
                     "unit": ind["unit"],
+                    "category_shares": iid in partes,
                     "stage": ctx.parametros["rotulo"],
                 }
             )
@@ -320,14 +356,33 @@ def _entradas_casos(ctx: Contexto) -> dict[str, Any]:
     return {
         "candidatas": _sha(lista),
         "portal": _sha(_p(ctx, "portal_remessa")),
+        "decisoes": (
+            _sha(Path(ctx.parametros["decisoes_percentuais"]))
+            if ctx.parametros.get("decisoes_percentuais")
+            else None
+        ),
         "arquivos": [_sha(_local(ctx, "file://" + c)) for c in _json(lista)],
     }
+
+
+def _percentuais_unidos(ctx: Contexto) -> tuple[set[str], set[str]]:
+    """Pares unidos pela ADR-0056 no pacote: o % sai do portal e a básica ganha as partes.
+
+    Sem ``--decisoes-percentuais`` (remessas sem prova automática), nenhum par unido.
+    """
+    valor = ctx.parametros.get("decisoes_percentuais")
+    if not valor:
+        return set(), set()
+    pares = [p for p in _json(Path(valor))["pares"] if p["decisao"] == "unir"]
+    return {p["percentual"] for p in pares}, {p["basica"] for p in pares}
 
 
 def preparar_casos(ctx: Contexto) -> dict[str, Any]:
     """Um recorte por indicador exposto e nível, congelado das candidatas da remessa."""
     portal = _json(_p(ctx, "portal_remessa"))
     expostos = {k["indicator"] for t in portal["themes"] for s in t["subthemes"] for k in s["kpis"]}
+    unidos, partes = _percentuais_unidos(ctx)
+    expostos -= unidos
     pasta = _limpar(ctx.pasta / "expected")
     casos: list[dict[str, Any]] = []
     prova: dict[str, Any] = {
@@ -343,7 +398,9 @@ def preparar_casos(ctx: Contexto) -> dict[str, Any]:
             msg = f"{arquivo}: candidata não reconciliada ({candidata['state']})"
             raise DadoError(msg, tabela=candidata.get("table"))
         semantica = _json(arquivo.parent / "semantic.json")
-        novos, esperados, contagem = _casos_da_candidata(ctx, candidata, semantica, expostos)
+        novos, esperados, contagem = _casos_da_candidata(
+            ctx, candidata, semantica, expostos, partes
+        )
         if not contagem:
             msg = f"{candidata['table']}: nenhum indicador exposto no portal da remessa"
             raise DadoError(msg, tabela=candidata["table"])
@@ -406,6 +463,7 @@ def _api(
     catalogo: Path,
     gold: list[dict[str, Any]],
     unidades: Path | None,
+    raizes_extras: Sequence[tuple[Path, str]] = (),
 ) -> dict[str, Any]:
     scripts = _p(ctx, "codigo_pacote") / "infrastructure" / "scripts"
     ambiente = {
@@ -432,8 +490,11 @@ def _api(
         "ODB_REVIEW_PORTAL_JSON": "/s/portal-combinado.json",
         "ODB_REVIEW_PANORAMA_JSON": "/s/panorama-combinado.json",
     }
+    if raizes_extras:
+        ambiente["ODB_REVIEW_EXTRA_ROOTS"] = ",".join(f"file://{a}/gold" for _, a in raizes_extras)
     volumes = [
         *gold,
+        *(_bind(origem, alvo) for origem, alvo in raizes_extras),
         _bind(scripts, "/m"),
         _bind(portal, "/s"),
         _bind(_p(ctx, "portal_curado"), "/app/configs/portal-beta"),
@@ -465,24 +526,40 @@ def _api(
     }
 
 
+def _montagens_referencia(ctx: Contexto) -> list[tuple[Path, str]]:
+    """``PASTA=/ALVO`` de ``--montar-referencia``: pacotes de onde o release de referência
+    lê tabelas fora do volume Gold (ex.: o 428d em ``file:///c8/gold``)."""
+    saida = []
+    for item in ctx.parametros.get("montar_referencia") or []:
+        origem, sep, alvo = str(item).partition("=")
+        if not sep or not alvo.startswith("/") or alvo.startswith("/lakehouse"):
+            msg = f"--montar-referencia {item!r}: use PASTA=/ALVO fora de /lakehouse"
+            raise ContratoError(msg)
+        saida.append((Path(origem), alvo.rstrip("/")))
+    return saida
+
+
 def compose_revisao(ctx: Contexto) -> dict[str, Any]:
     """Compose da revisão: candidata em 3020/8020 e a API de referência, sem porta no host."""
     pacote = _pacote(ctx)
-    api = _api(
-        ctx,
-        release=_release(ctx),
-        portal=pacote / "portal",
-        catalogo=pacote / "catalogo",
-        gold=_gold_integrada(_p(ctx, "raiz_gold")),
-        unidades=_p(ctx, "unidades"),
-    )
-    api["ports"] = ["127.0.0.1:8020:8000"]
     oficial = {
         "type": "volume",
         "source": "opendatabrasil_lake_gold",
         "target": "/lakehouse/gold",
         "read_only": True,
     }
+    # Na inserção real a raiz integrada é uma pasta do próprio volume Gold (D-I1):
+    # a candidata lê o volume inteiro, só leitura, como a referência.
+    raiz = ctx.parametros.get("raiz_gold")
+    api = _api(
+        ctx,
+        release=_release(ctx),
+        portal=pacote / "portal",
+        catalogo=pacote / "catalogo",
+        gold=_gold_integrada(Path(raiz)) if raiz else [oficial],
+        unidades=_p(ctx, "unidades"),
+    )
+    api["ports"] = ["127.0.0.1:8020:8000"]
     referencia = _api(
         ctx,
         release=str(ctx.parametros["release_referencia"]),
@@ -490,6 +567,7 @@ def compose_revisao(ctx: Contexto) -> dict[str, Any]:
         catalogo=_p(ctx, "catalogo_publicado"),
         gold=[oficial],
         unidades=None,
+        raizes_extras=_montagens_referencia(ctx),
     )
     return {
         "name": PROJETO,
@@ -898,6 +976,7 @@ def _entradas_navegador(ctx: Contexto) -> dict[str, Any]:
         "scripts": {s.name: _sha(s) for s in sorted(SCRIPTS_NAVEGADOR.glob("*.cjs"))},
         "casos": _sha(ctx.pasta / "cases.json"),
         "piloto": {n: _sha(piloto / n) for n in ("cases.json", "universos.json")},
+        "unidos": _unidos_base(ctx),
     }
 
 
@@ -934,19 +1013,61 @@ def navegador_acrescimos(ctx: Contexto) -> dict[str, Any]:
     return {"casos": len(resultado["cases"])}
 
 
+def _unidos_base(ctx: Contexto) -> dict[str, str]:
+    """% unido → básica, nas decisões herdadas (``--decisoes-percentuais-base``) e nas do
+    pacote; sem os arquivos, nada."""
+    unidos: dict[str, str] = {}
+    for nome in ("decisoes_percentuais_base", "decisoes_percentuais"):
+        if ctx.parametros.get(nome):
+            for par in _json(Path(ctx.parametros[nome]))["pares"]:
+                if par["decisao"] == "unir":
+                    unidos[par["percentual"]] = par["basica"]
+    return unidos
+
+
+def remapear_unidos(
+    casos: list[dict[str, Any]], unidos: dict[str, str]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Casos do piloto anteriores à ADR-0056 cujo % foi unido: o KPI do % deixou de
+    existir; o caso passa à básica e confere só os fragmentos não numéricos (os números
+    do % aparecem no modo de partes, fora da URL)."""
+    saida, remapeados = [], []
+    for caso in casos:
+        basica = unidos.get(str(caso.get("kpi_id")))
+        if basica is None:
+            saida.append(caso)
+            continue
+        fragmentos = [f for f in caso["expected_fragments"] if not any(ch.isdigit() for ch in f)]
+        if not fragmentos:
+            msg = f"{caso['name']}: % unido sem fragmento não numérico para conferir"
+            raise ContratoError(msg)
+        saida.append({**caso, "kpi_id": basica, "unit": None, "expected_fragments": fragmentos})
+        remapeados.append(f"{caso['name']}: {caso['kpi_id']} -> {basica}")
+    return saida, remapeados
+
+
 def navegador_regressao(ctx: Contexto) -> dict[str, Any]:
     """Recortes e transições do piloto, na revisão do release novo."""
     pasta = _limpar(ctx.pasta / "regressao-portal")
     (pasta / "navegador").mkdir()
-    for nome in ("cases.json", "universos.json"):
-        shutil.copyfile(_p(ctx, "navegador_piloto") / nome, pasta / "navegador" / nome)
+    piloto = _p(ctx, "navegador_piloto")
+    shutil.copyfile(piloto / "universos.json", pasta / "navegador" / "universos.json")
+    casos_piloto, remapeados = remapear_unidos(_json(piloto / "cases.json"), _unidos_base(ctx))
+    _gravar(pasta / "navegador" / "cases.json", casos_piloto)
+    ctx.checar(
+        afirmar(
+            "qa.navegador.regressao.remapeados",
+            True,
+            f"casos de % unido (ADR-0056) conferidos na básica: {remapeados or 'nenhum'}",
+        )
+    )
     shutil.copyfile(SCRIPTS_NAVEGADOR / "regressao-portal.cjs", pasta / "conferir.cjs")
     _navegador(ctx, "regressao-portal", pasta, "conferir.cjs")
     resultado = _json(pasta / "navegador" / "resultado.json")
     # O script confere cada caso do piloto em duas telas (1440 claro e 390 escuro).
     casos = len(_json(pasta / "navegador" / "cases.json")) * TELAS_REGRESSAO
     _checar_navegador(ctx, "qa.navegador.regressao", resultado, casos)
-    return {"casos": len(resultado["cases"])}
+    return {"casos": len(resultado["cases"]), "remapeados_adr0056": remapeados}
 
 
 # ---------------------------------------------------------------- E9.9 comparação
@@ -1024,7 +1145,7 @@ def etapas(*, comparar_referencia: bool) -> list[Etapa]:
         Etapa("prevoo_qa", "pacote, release, Docker e portas", prevoo_qa, _entradas_pacote),
         Etapa("preparar_casos", "recortes das candidatas", preparar_casos, _entradas_casos),
         Etapa("subir_revisao", "candidata na 3020/8020", subir_revisao, _entradas_pacote),
-        Etapa("exportacoes", "fichas e quatro formatos", exportacoes, _entradas_pacote),
+        Etapa("exportacoes", "fichas e quatro formatos", exportacoes, _entradas_exportacoes),
         Etapa("reconciliar", "quatro formatos = Gold", reconciliar, _entradas_exportadas),
         Etapa("auditar_metadados", "metadados = recorte", auditar_metadados, _entradas_exportadas),
         Etapa("regressao_api", "universos, nominais, mensais", regressao_api, _entradas_regressao),
@@ -1063,9 +1184,20 @@ def main() -> None:
     p.add_argument("--rotulo", required=True, help="remessa, por exemplo 024d")
     p.add_argument("--execucao-pacote", required=True, help="execução que fez a E7 e a E8")
     p.add_argument("--codigo-pacote", required=True, help="árvore de código do release")
-    p.add_argument("--raiz-gold", required=True, help="pasta do host com a raiz integrada")
+    p.add_argument(
+        "--raiz-gold",
+        help="pasta do host com a raiz integrada (reprodução); sem ela, o volume Gold inteiro",
+    )
     p.add_argument("--candidatas", required=True, help="lista das candidatas da remessa")
     p.add_argument("--portal-remessa", required=True, help="portal.json da remessa")
+    p.add_argument(
+        "--decisoes-percentuais-base",
+        help="decisões herdadas da ADR-0056: casos do piloto com % unido vão à básica",
+    )
+    p.add_argument(
+        "--decisoes-percentuais",
+        help="decisoes-percentuais.json do pacote (ADR-0056); sem ele, nenhum % unido",
+    )
     p.add_argument("--mapear", action="append", default=[], help="PREFIXO=PASTA das URIs")
     p.add_argument("--unidades", required=True, help="unidades de exibição do release")
     p.add_argument("--portal-curado", required=True)
@@ -1076,6 +1208,12 @@ def main() -> None:
     p.add_argument("--env-pg", required=True, help="arquivo com ODB_READER_PASSWORD")
     p.add_argument("--release-referencia", required=True, help="release da API de referência")
     p.add_argument("--portal-referencia", required=True)
+    p.add_argument(
+        "--montar-referencia",
+        action="append",
+        default=[],
+        help="PASTA=/ALVO só leitura na API de referência, com /ALVO/gold permitida",
+    )
     p.add_argument("--catalogo-publicado", required=True, help="catálogo da referência")
     p.add_argument("--semantica-nominais", required=True)
     p.add_argument("--series-mensais", required=True)

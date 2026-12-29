@@ -392,12 +392,17 @@ def navegacao_familias(ctx: Contexto) -> dict[str, Any]:
 def camadas(ctx: Contexto) -> dict[str, Any]:
     """Catálogo em camadas L0 a L3 (ADR-0046) com macrotemas, rótulos v3 e unidades."""
     codigo = _codigo(ctx)
+    # Pesquisa de origem (ADR-0058): só nas árvores de código que já têm a configuração;
+    # a reprodução da 024d usa uma árvore anterior a ela.
+    pesquisas = codigo / "configs/catalog/pesquisas.toml"
+    extra = ["--pesquisas", str(pesquisas)] if pesquisas.exists() else []
     out = _rodar(
         ctx,
         "camadas",
         _python_script(
             ctx,
             "gerar_catalogo_camadas",
+            *extra,
             "--navegacao",
             str(ctx.pasta / "navegacao" / "navegacao-com-familias.json"),
             "--destino",
@@ -418,7 +423,7 @@ def camadas(ctx: Contexto) -> dict[str, Any]:
             str(ctx.evidencias() / "rotulos-relatorio.json"),
         ),
     )
-    return out
+    return {**out, "pesquisas": bool(extra)}
 
 
 def conferir_pacote(ctx: Contexto) -> dict[str, Any]:

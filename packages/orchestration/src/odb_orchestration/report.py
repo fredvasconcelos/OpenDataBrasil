@@ -145,6 +145,7 @@ def gerar(
             f"{_fmt(c['obtido'])} | {c['mensagem']} |"
         )
     decisoes = [e for e in pendentes if e["acao"] == "decidir"]
+    decisoes += [d for itens in estado.get("decisoes", {}).values() for d in itens]
     linhas += ["", "## Fila de decisões do mantenedor", ""]
     linhas += [f"- `{e['etapa']}` {e.get('tabela') or ''}: {e['mensagem']}" for e in decisoes]
     if not decisoes:

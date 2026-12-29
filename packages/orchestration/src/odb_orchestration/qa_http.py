@@ -78,7 +78,12 @@ def baixar(api: str, pasta: Path, release: str) -> dict[str, Any]:
         if iid not in relatorio["fichas"]:
             ficha = _get(api, "api/v1/kpis/" + iid)
             _exigir(ficha["indicator_id"] == iid and ficha["unit"] == caso["unit"], nome)
-            _exigir(ficha["value_encoding"] is None and ficha["category_shares"] is False, nome)
+            partes = bool(caso.get("category_shares", False))
+            _exigir(ficha["value_encoding"] is None, nome)
+            _exigir(ficha["category_shares"] is partes, nome)
+            # O esperado das partes (Total = a escolhida) vale só sem soma de categorias.
+            somaveis = [d["classification_id"] for d in ficha["dimensions"] if d["sum_categories"]]
+            _exigir(not (partes and somaveis), (nome, "partes com soma de categorias", somaveis))
             _exigir(ficha["source"]["source_table_id"] == caso["table"], nome)
             _exigir(set(caso["periods"]) <= set(ficha["periods"]), nome)
             _exigir(caso["level"] in ficha["levels"], nome)

@@ -43,6 +43,15 @@ def somente_leitura(caminho: Path, rotulo: str) -> CheckResult:
     )
 
 
+def escrevivel(caminho: Path, rotulo: str) -> CheckResult:
+    """A pasta que a etapa grava precisa existir e aceitar escrita."""
+    return afirmar(
+        f"prevoo.escrevivel.{rotulo}",
+        caminho.is_dir() and os.access(caminho, os.W_OK),
+        f"{caminho} deve existir e aceitar escrita",
+    )
+
+
 def sem_rede(host: str = "1.1.1.1", porta: int = 53) -> CheckResult:
     """Etapas sem rede rodam sem rede: uma conexão externa precisa falhar."""
     try:

@@ -289,3 +289,29 @@ def acrescentar_chaves_novas(
         msg = f"{rotulo}: commit gravou {prova.linhas_novas} linhas, esperadas {novas.height}"
         raise DadoError(msg)
     return prova, comuns.height
+
+
+def copiar_versao(origem: Path, destino: Path, versao: int) -> list[dict[str, Any]]:
+    """Copia os arquivos ativos e os commits JSON até ``versao``, conferindo SHA-256.
+
+    É a consolidação (D-I1): a cópia nasce na mesma versão da origem, e só as versões a
+    partir de ``versao`` são legíveis nela (arquivos já removidos antes não vêm).
+    """
+    if destino.exists():
+        msg = f"{destino} já existe; a consolidação não sobrescreve uma tabela integrada"
+        raise ContratoError(msg)
+    (destino / "_delta_log").mkdir(parents=True)
+    for v in range(versao + 1):
+        nome = f"{v:020d}.json"
+        shutil.copyfile(origem / "_delta_log" / nome, destino / "_delta_log" / nome)
+    inventario = []
+    for path, arquivo in sorted(arquivos_ativos(origem, versao).items()):
+        alvo = destino / path
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(origem / path, alvo)
+        sha_o, sha_d = sha256_arquivo(origem / path), sha256_arquivo(alvo)
+        if sha_o != sha_d:
+            msg = f"cópia divergente de {path}"
+            raise ContratoError(msg)
+        inventario.append({"file": path, "sha256": sha_d, "bytes": arquivo.size_bytes})
+    return inventario

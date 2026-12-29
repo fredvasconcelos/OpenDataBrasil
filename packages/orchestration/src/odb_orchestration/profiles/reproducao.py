@@ -37,6 +37,7 @@ from odb_orchestration.estado_pg import EstadoPostgres
 from odb_orchestration.incremental import (
     acrescentar_arquivos,
     acrescentar_chaves_novas,
+    copiar_versao,
     sha256_arquivo,
 )
 from odb_orchestration.model import (
@@ -47,7 +48,7 @@ from odb_orchestration.model import (
     Severidade,
     Veredito,
 )
-from odb_orchestration.profiles import pacote, sidra
+from odb_orchestration.profiles import pacote, pacote_incremental, sidra
 from odb_orchestration.report import gerar
 from odb_orchestration.runner import Contexto, Etapa, Orquestrador, codigo_da_etapa
 from odb_orchestration.verificacao import (
@@ -79,6 +80,7 @@ PEQUENAS = (
     "bridge_period_ancestor",
 )
 COMPARTILHADAS = GRANDES + PEQUENAS
+MARCA_CONSOLIDACAO = "_consolidacao.json"
 CHAVES = {
     OBS: ["indicator_id", "geography_key", "period", "breakdown_key"],
     REC: ["breakdown_key"],
@@ -154,12 +156,35 @@ def _raiz(ctx: Contexto) -> Path:
     return Path(ctx.parametros.get("raiz_integrada") or ctx.pasta)
 
 
+def _permanente(ctx: Contexto) -> Path | None:
+    """Raiz permanente da Gold integrada (modo real, D-I1), se houver."""
+    valor = ctx.parametros.get("raiz_permanente")
+    return Path(valor) if valor else None
+
+
+def _exigir_permanente(ctx: Contexto) -> Path:
+    raiz = _permanente(ctx)
+    if raiz is None:
+        msg = "etapa da inserção real sem --raiz-permanente"
+        raise ContratoError(msg)
+    return raiz
+
+
 def _integrado(ctx: Contexto, tabela: str) -> Path:
+    permanente = _permanente(ctx)
+    if permanente is not None:
+        return permanente / tabela
     return _raiz(ctx) / "integrado" / tabela
 
 
 def _nativo(ctx: Contexto, tabela: str) -> Path:
-    return _raiz(ctx) / "nativo" / tabela
+    permanente = _permanente(ctx)
+    return (permanente or _raiz(ctx)) / "nativo" / tabela
+
+
+def _com_referencia(ctx: Contexto) -> bool:
+    """Reprodução (com a integração de referência) ou inserção real (sem ela)."""
+    return bool(ctx.parametros.get("evidencias_referencia"))
 
 
 def _ref(ctx: Contexto, nome: str) -> Path:
@@ -228,26 +253,25 @@ def prevoo(ctx: Contexto) -> dict[str, Any]:
     ctx.checar(preflight.memoria(int(ctx.parametros["memoria_minima_gib"]) * GIB))
     ctx.checar(preflight.disco(ctx.pasta, int(ctx.parametros["reserva_disco_gib"]) * GIB))
     ctx.checar(preflight.sem_rede())
-    _gold_somente_leitura(ctx)
-    for nome in (
-        "manifesto_base",
-        "manifesto_remessa",
-        "semantica_remessa",
-        "evidencias_referencia",
-        "pares_anteriores",
-    ):
+    if _permanente(ctx) is None:
+        _gold_somente_leitura(ctx)
+    else:
+        _raiz_permanente_escrevivel(ctx)
+    nomes = ["manifesto_base", "manifesto_remessa", "semantica_remessa", "pares_anteriores"]
+    if _com_referencia(ctx):
+        nomes.append("evidencias_referencia")
+    for nome in nomes:
         ctx.checar(preflight.existe(_p(ctx, nome), nome))
     if ctx.parametros.get("catalogo"):
-        for nome in ("catalogo_base", "metadados_remessa", "referencia_catalogo"):
+        catalogo = ["catalogo_base", "metadados_remessa"]
+        if _com_referencia(ctx):
+            catalogo.append("referencia_catalogo")
+        for nome in catalogo:
             ctx.checar(preflight.existe(_p(ctx, nome), nome))
-        ativo = {a["scope"]: a["release_id"] for a in ativos(_engine())}
-        ctx.checar(
-            afirmar(
-                "prevoo.catalogo",
-                registro.ESCOPO in ativo,
-                f"catálogo acessível, com release ativo no escopo {registro.ESCOPO}",
-            )
-        )
+        if _com_referencia(ctx):
+            # Na inserção real a fase sem rede não alcança o catálogo: ele é
+            # conferido em ``prevoo_catalogo``, já na fase com o PostgreSQL.
+            _catalogo_acessivel(ctx)
     for tabela in COMPARTILHADAS:
         for manifesto in ("manifesto_base", "manifesto_remessa"):
             ctx.checar(
@@ -256,29 +280,103 @@ def prevoo(ctx: Contexto) -> dict[str, Any]:
     return {}
 
 
+def _catalogo_acessivel(ctx: Contexto) -> None:
+    ativo = {a["scope"]: a["release_id"] for a in ativos(_engine())}
+    ctx.checar(
+        afirmar(
+            "prevoo.catalogo",
+            registro.ESCOPO in ativo,
+            f"catálogo acessível, com release ativo no escopo {registro.ESCOPO}",
+        )
+    )
+
+
+def _raiz_permanente_escrevivel(ctx: Contexto) -> None:
+    """Modo real: só a raiz permanente aceita escrita; as outras pastas da Gold, não."""
+    gold = _p(ctx, "gold")
+    raiz = _exigir_permanente(ctx)
+    ctx.checar(
+        afirmar(
+            "prevoo.raiz_permanente.dentro_da_gold",
+            raiz.is_relative_to(gold) and len(raiz.relative_to(gold).parts) == 1,
+            f"raiz permanente {raiz} é uma pasta de primeiro nível da Gold {gold}",
+        )
+    )
+    ctx.checar(
+        afirmar(
+            "prevoo.raiz_permanente.consolidada",
+            (raiz / MARCA_CONSOLIDACAO).is_file(),
+            f"{raiz} tem a marca da consolidação inicial (D-I1)",
+        )
+    )
+    ctx.checar(preflight.escrevivel(raiz, "raiz_permanente"))
+    outras = sorted(d.name for d in gold.iterdir() if d.is_dir() and d != raiz)
+    for nome in outras:
+        ctx.checar(preflight.somente_leitura(gold / nome, f"gold_oficial.{nome}"))
+
+
+def prevoo_catalogo(ctx: Contexto) -> dict[str, Any]:
+    """Modo real, fase com rede: catálogo acessível antes de juntar e importar."""
+    _catalogo_acessivel(ctx)
+    return {}
+
+
 # ---------------------------------------------------------------- E7
 
 
-def _copiar_versao(origem: Path, destino: Path, versao: int) -> list[dict[str, Any]]:
-    """Copia os arquivos ativos e os commits JSON até ``versao``, conferindo SHA-256."""
-    if destino.exists():
-        msg = f"{destino} já existe; a consolidação não sobrescreve uma tabela integrada"
-        raise ContratoError(msg)
-    (destino / "_delta_log").mkdir(parents=True)
-    for v in range(versao + 1):
-        nome = f"{v:020d}.json"
-        shutil.copyfile(origem / "_delta_log" / nome, destino / "_delta_log" / nome)
-    inventario = []
-    for path, arquivo in sorted(arquivos_ativos(origem, versao).items()):
-        alvo = destino / path
-        alvo.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(origem / path, alvo)
-        sha_o, sha_d = sha256_arquivo(origem / path), sha256_arquivo(alvo)
-        if sha_o != sha_d:
-            msg = f"cópia divergente de {path}"
-            raise ContratoError(msg)
-        inventario.append({"file": path, "sha256": sha_d, "bytes": arquivo.size_bytes})
-    return inventario
+def ancorar(ctx: Contexto) -> dict[str, Any]:
+    """Modo real (D-I1): a base é a raiz permanente, na versão fixada pela base.
+
+    Nada é copiado. Para cada tabela compartilhada, a versão esperada é a do
+    release da base quando o manifesto aponta para a raiz permanente, ou a da
+    marca da consolidação inicial quando a base ainda está na pasta de origem.
+    A última versão da tabela tem de ser essa: um commit além dela (órfão de uma
+    inserção interrompida) para a execução antes de qualquer escrita.
+    """
+    raiz = _exigir_permanente(ctx)
+    marca = _json(raiz / MARCA_CONSOLIDACAO)
+    base = _manifesto(ctx, "manifesto_base")
+    saida: dict[str, Any] = {}
+    for tabela in COMPARTILHADAS:
+        destino = _integrado(ctx, tabela)
+        ref = base[tabela]
+        if _local(ctx, ref["uri"]) == destino:
+            esperada, origem = int(ref["version"]), "release_base"
+        else:
+            ctx.checar(
+                comparar(
+                    f"ancora.{tabela}.marca",
+                    ctx.parametros["release_base"],
+                    marca["release_origem"],
+                    "a marca da consolidação é do release da base",
+                )
+            )
+            esperada, origem = int(marca["tabelas"][tabela]["versao"]), "marca"
+            ctx.checar(
+                comparar(
+                    f"ancora.{tabela}.versao_da_base",
+                    int(ref["version"]),
+                    esperada,
+                    "versão consolidada = versão fixada no release da base",
+                )
+            )
+        atual = dl.DeltaTable(str(destino)).version()
+        ctx.checar(
+            comparar(
+                f"ancora.{tabela}.sem_commit_orfao",
+                esperada,
+                atual,
+                "última versão da raiz permanente = versão da base (nenhum commit órfão)",
+            )
+        )
+        ativos_base = arquivos_ativos(destino, esperada)
+        n = (
+            linhas(ativos_base)
+            if tabela in GRANDES
+            else pl.read_delta(str(destino), version=esperada).height
+        )
+        saida[tabela] = {"versao": esperada, "linhas": n, "origem": origem}
+    return saida
 
 
 def consolidar(ctx: Contexto) -> dict[str, Any]:
@@ -287,7 +385,7 @@ def consolidar(ctx: Contexto) -> dict[str, Any]:
     for tabela in COMPARTILHADAS:
         base = _tab(ctx, "manifesto_base", tabela)
         destino = _integrado(ctx, tabela)
-        inventario = _copiar_versao(base.caminho, destino, base.versao)
+        inventario = copiar_versao(base.caminho, destino, base.versao)
         ativos_origem = arquivos_ativos(base.caminho, base.versao)
         ativos_copia = arquivos_ativos(destino, base.versao)
         ctx.checar(
@@ -468,6 +566,14 @@ def promover_fatos(ctx: Contexto) -> dict[str, Any]:
     return saida
 
 
+def _extras_da_marca(ctx: Contexto) -> dict[str, dict[str, Any]]:
+    raiz = _permanente(ctx)
+    if raiz is None:
+        return {}
+    extras: dict[str, dict[str, Any]] = _json(raiz / MARCA_CONSOLIDACAO).get("extras", {})
+    return extras
+
+
 class _OpcoesLayout(TypedDict):
     target_size: int
     max_spill_size: int
@@ -634,7 +740,38 @@ def montar_manifesto(ctx: Contexto) -> dict[str, Any]:
         for nome in COMPARTILHADAS
     ]
     # Mesma ordem do combinar: compartilhadas, herdadas em ordem alfabética, fatos novos.
-    manifesto += [base[n] for n in sorted(base) if n not in COMPARTILHADAS]
+    # Na inserção real, uma herdada copiada para a raiz permanente (extras da marca)
+    # passa a apontar para a cópia, na mesma versão.
+    extras = _extras_da_marca(ctx)
+    for nome in sorted(base):
+        if nome in COMPARTILHADAS:
+            continue
+        if nome in extras:
+            ctx.checar(
+                comparar(
+                    f"manifesto.extras.{nome}.versao",
+                    int(base[nome]["version"]),
+                    int(extras[nome]["versao"]),
+                    "a cópia na raiz permanente tem a versão fixada na base",
+                )
+            )
+            manifesto.append({**base[nome], "uri": extras[nome]["uri"]})
+        else:
+            manifesto.append(base[nome])
+    fora = sorted(
+        t["table_id"]
+        for t in manifesto
+        if _permanente(ctx) is not None
+        and not _local(ctx, t["uri"]).is_relative_to(_p(ctx, "gold"))
+    )
+    ctx.checar(
+        comparar(
+            "manifesto.dentro_da_gold",
+            [],
+            fora,
+            "toda tabela do release fica no volume Gold",
+        )
+    )
     manifesto += [
         {
             "table_id": nome,
@@ -709,6 +846,8 @@ def pares_d3(ctx: Contexto) -> dict[str, Any]:
         destino = ctx.evidencias() / nome
         shutil.copyfile(_p(ctx, "pares_anteriores") / nome, destino)
         copias[nome] = sha256_arquivo(destino)
+        if not _com_referencia(ctx):
+            continue
         ctx.checar(
             comparar(
                 f"reproducao.pares.{nome}",
@@ -750,6 +889,9 @@ def verificar_integral(ctx: Contexto) -> dict[str, Any]:
             "DuckDB: contagem por dataset e amostra de valores iguais às origens",
         )
     )
+    _gravar(ctx, "verificacao-integrada.json", r)
+    if not _com_referencia(ctx):
+        return r
     referencia = _json(_ref(ctx, "verificacao-combinado.json"))
     deterministicos = {
         k: v
@@ -764,7 +906,6 @@ def verificar_integral(ctx: Contexto) -> dict[str, Any]:
             "mesmos resultados da verificação da referência (exceto amostra, tempo e memória)",
         )
     )
-    _gravar(ctx, "verificacao-integrada.json", r)
     return r
 
 
@@ -837,6 +978,9 @@ def juntar_catalogos(ctx: Contexto) -> dict[str, Any]:
     for nome in ("portal", "semantic"):
         destino = saida / f"{nome}.json"
         dados = _json(destino)
+        if not _com_referencia(ctx):
+            resultado[nome] = {"arquivo": str(destino), "sha256": sha256_arquivo(destino)}
+            continue
         referencia = _ref(ctx, "nativo") / f"{nome}.json"
         # Mesmo conteúdo, na mesma ordem; campos novos de modelos posteriores à
         # referência só com valor padrão. Com o código da referência, byte a byte.
@@ -920,15 +1064,16 @@ def registrar_release(ctx: Contexto) -> dict[str, Any]:
         manifesto,
         checks,
         linhas=_linhas_do_build(ctx),
-        rotulo=f"retomada{ctx.parametros['rotulo']}",
+        rotulo=f"{'retomada' if _com_referencia(ctx) else 'insercao'}{ctx.parametros['rotulo']}",
         code_version=str(ctx.parametros["code_version"]),
         entradas={
-            "perfil": "reproducao (ADR-0062)",
+            "perfil": "reproducao (ADR-0062)" if _com_referencia(ctx) else "insercao (ADR-0062)",
             "release_base": ctx.parametros["release_base"],
             "release_remessa": ctx.parametros["release_remessa"],
             "manifesto_sha256": registro.sha256(caminho_manifesto),
             "codigo_sha256": registro.sha256(Path(__file__)),
             "limits": "Integração incremental sem mudança de valores; nada ativado.",
+            "raiz_permanente": ctx.parametros.get("raiz_permanente"),
         },
         impressao=registro.sha256(caminho_manifesto),
     )
@@ -1245,11 +1390,21 @@ def comparar_referencia(ctx: Contexto) -> dict[str, Any]:
     }
 
 
-def etapas(*, catalogo: bool = False) -> list[Etapa]:
-    """Sequência do perfil de reprodução; ``catalogo`` acrescenta o registro (E7)."""
+def etapas(*, catalogo: bool = False, real: bool = False) -> list[Etapa]:
+    """Sequência do perfil; ``catalogo`` acrescenta o registro (E7).
+
+    ``real`` é a inserção (sem integração de referência): a base é a raiz
+    permanente (``ancorar`` no lugar da cópia), sem os confrontos com a referência,
+    e o catálogo é conferido já na fase com rede (``prevoo_catalogo``).
+    """
+    base = (
+        Etapa("consolidar", "base na raiz permanente, sem commit órfão (D-I1)", ancorar)
+        if real
+        else Etapa("consolidar", "cópia inicial da base (D-I1)", consolidar)
+    )
     sequencia = [
         Etapa("prevoo", "guardas de execução", prevoo),
-        Etapa("consolidar", "cópia inicial da base (D-I1)", consolidar),
+        base,
         Etapa("acrescentar_observacoes", "commit add das observações", acrescentar_observacoes),
         Etapa("acrescentar_recortes", "commit das chaves novas de recortes", acrescentar_recortes),
         Etapa("unir_dimensoes", "dimensões pequenas unidas pela chave", unir_dimensoes),
@@ -1261,7 +1416,11 @@ def etapas(*, catalogo: bool = False) -> list[Etapa]:
         Etapa("comparar_referencia", "confronto com a integração por cópia", comparar_referencia),
         Etapa("verificar_integral", "confronto integral periódico (D-I2)", verificar_integral),
     ]
+    if real:
+        sequencia = [e for e in sequencia if e.id != "comparar_referencia"]
     if catalogo:
+        if real:
+            sequencia.append(Etapa("prevoo_catalogo", "catálogo acessível", prevoo_catalogo))
         sequencia += [
             Etapa(
                 "juntar_catalogos",
@@ -1271,8 +1430,11 @@ def etapas(*, catalogo: bool = False) -> list[Etapa]:
             ),
             Etapa("importar_catalogo", "metadados da remessa no catálogo", importar_catalogo),
             Etapa("registrar_release", "build e release validated", registrar_release),
-            Etapa("comparar_registro", "registro igual ao da referência", comparar_registro),
         ]
+        if not real:
+            sequencia.append(
+                Etapa("comparar_registro", "registro igual ao da referência", comparar_registro)
+            )
     return sequencia
 
 
@@ -1338,6 +1500,22 @@ def _numeros(
     ]
 
 
+def _numeros_insercao(saidas: dict[str, Any]) -> list[tuple[str, Any, Any]]:
+    """Inserção real: base (antes) e integrada (depois), sem referência."""
+    base = saidas.get("consolidar", {})
+    obs = saidas.get("acrescentar_observacoes", {}).get("prova", {})
+    rec = saidas.get("acrescentar_recortes", {}).get("prova", {})
+    versoes = saidas.get("montar_manifesto", {}).get("versoes", {})
+    return [
+        ("Observações", base.get(OBS, {}).get("linhas"), obs.get("linhas_total")),
+        ("Recortes", base.get(REC, {}).get("linhas"), rec.get("linhas_total")),
+        ("Versão das observações", base.get(OBS, {}).get("versao"), versoes.get(OBS)),
+        ("Fatos nativos novos", "—", len(saidas.get("promover_fatos", {}))),
+        ("Tabelas no manifesto", "—", saidas.get("montar_manifesto", {}).get("tabelas")),
+        ("Release validated", "—", saidas.get("registrar_release", {}).get("release_id")),
+    ]
+
+
 def _argumentos_pacote(p: argparse.ArgumentParser) -> None:
     """Argumentos do pacote do catálogo (E8)."""
     p.add_argument(
@@ -1361,6 +1539,22 @@ def _argumentos_pacote(p: argparse.ArgumentParser) -> None:
     p.add_argument("--contador-publico", help="contador-publico.json (ADR-0048)")
     p.add_argument("--unidades-display", help="unidades de exibição (ADR-0047)")
     p.add_argument("--contas-release", help="release das contas públicas servido pela API")
+    p.add_argument(
+        "--portal-combinado-base", help="inserção: portal-combinado.json servido pela base"
+    )
+    p.add_argument(
+        "--panorama-combinado-base", help="inserção: panorama-combinado.json servido pela base"
+    )
+    p.add_argument(
+        "--decisoes-percentuais-base",
+        help="inserção: decisões dos % oficiais já aplicadas na base (ADR-0056)",
+    )
+    p.add_argument(
+        "--revisar-totais-base",
+        action="store_true",
+        default=None,  # ausente fora da impressão das etapas já feitas
+        help="inserção: aplica a ADR-0064 a todo o portal da base, não só aos KPIs novos",
+    )
     p.add_argument("--referencia-pacote", help="pasta do pacote de referência (catalogo-camadas)")
     p.add_argument("--referencia-integracao", help="pasta da integração de referência")
 
@@ -1379,7 +1573,7 @@ def argumentos_layout(p: argparse.ArgumentParser) -> None:
     )
 
 
-def main() -> None:
+def main() -> None:  # noqa: PLR0915 - linha de comando dos dois modos
     """Linha de comando da reprodução (executada no worker Docker, sem rede)."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--pasta", required=True, type=Path)
@@ -1390,8 +1584,16 @@ def main() -> None:
     p.add_argument("--semantica-remessa", required=True, help="semantic.json da remessa")
     p.add_argument(
         "--evidencias-referencia",
-        required=True,
-        help="pasta da integração por cópia (relatório, manifesto, verificação, recursos)",
+        help="pasta da integração por cópia (relatório, manifesto, verificação, recursos); "
+        "sem ela, inserção real na --raiz-permanente",
+    )
+    p.add_argument(
+        "--raiz-permanente",
+        help="inserção real: raiz permanente da Gold integrada (D-I1), consolidada antes",
+    )
+    p.add_argument(
+        "--ate",
+        help="para depois desta etapa (fase sem rede); não entra na impressão das etapas",
     )
     p.add_argument("--pares-anteriores", required=True, help="pasta da integração anterior")
     p.add_argument(
@@ -1437,8 +1639,13 @@ def main() -> None:
     parametros = {
         k: (str(v) if isinstance(v, Path) else v)
         for k, v in vars(args).items()
-        if k not in {"pasta", "avisos", "trava", "execucao", "estado_pg"}
+        if k not in {"pasta", "avisos", "trava", "execucao", "estado_pg", "ate"}
     }
+    real = not args.evidencias_referencia
+    if real and not (args.raiz_permanente and args.release_base):
+        p.error("sem --evidencias-referencia, a inserção exige --raiz-permanente e --release-base")
+    if not real and args.raiz_permanente:
+        p.error("--raiz-permanente é só da inserção real (sem --evidencias-referencia)")
     execucao = args.execucao or f"reproducao-{args.rotulo}-{uuid.uuid4().hex[:8]}"
     orq = Orquestrador(
         args.pasta,
@@ -1451,10 +1658,19 @@ def main() -> None:
     )
     if args.pacote and not args.catalogo:
         p.error("--pacote exige --catalogo (o pacote é do release registrado)")
-    sequencia = etapas(catalogo=args.catalogo)
+    sequencia = etapas(catalogo=args.catalogo, real=real)
     if args.pacote:
-        sequencia += pacote.etapas(reproducao=True)
+        sequencia += pacote_incremental.etapas() if real else pacote.etapas(reproducao=True)
+    if args.ate:
+        ids = [e.id for e in sequencia]
+        if args.ate not in ids:
+            p.error(f"--ate {args.ate}: etapa fora da sequência {ids}")
+        sequencia = sequencia[: ids.index(args.ate) + 1]
     estado = orq.executar(sequencia)
+    if real:
+        sucesso = Veredito.FASE if args.ate else Veredito.INTEGRADA
+        print(gerar(args.pasta, estado, sucesso, _numeros_insercao(orq.contexto.saidas), []))
+        return
     numeros = _numeros(estado, orq.contexto.saidas, Path(args.evidencias_referencia))
     notas = [
         "Referência: integração aprovada por cópia integral (combinar + verificar).",

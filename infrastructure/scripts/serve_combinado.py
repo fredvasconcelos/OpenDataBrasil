@@ -47,7 +47,11 @@ release = publication.get(release_id)
 if release.status != "validated":
     raise RuntimeError(f"A revisão exige release validated, não {release.status}")
 layout = LakehouseLayout(settings.lakehouse_root_uri)
-duck = DuckDBReadEngine(DuckDBConfig.from_settings(settings), [layout.layer_uri(Layer.GOLD)])
+# Raízes extras, só leitura (release de referência com tabelas fora do volume Gold).
+extras = [r for r in os.environ.get("ODB_REVIEW_EXTRA_ROOTS", "").split(",") if r]
+duck = DuckDBReadEngine(
+    DuckDBConfig.from_settings(settings), [layout.layer_uri(Layer.GOLD), *extras]
+)
 gold = GoldGateway(
     duck,
     geometry_cache_size=api.geometry_cache_size,

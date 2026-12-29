@@ -104,8 +104,13 @@ class EstadoExecucao:
         self.salvar()
 
     def limpar_checagens(self, etapa_id: str) -> None:
-        """Remove as checagens de uma etapa antes de reexecutá-la."""
+        """Remove as checagens e os pedidos de decisão de uma etapa antes de reexecutá-la."""
         self.dados["checagens"] = [c for c in self.dados["checagens"] if c["etapa"] != etapa_id]
+        self.dados.setdefault("decisoes", {}).pop(etapa_id, None)
+
+    def pedir_decisao(self, etapa_id: str, pedido: dict[str, Any]) -> None:
+        """Item da fila de decisões que não interrompe a execução (ex.: % separado)."""
+        self.dados.setdefault("decisoes", {}).setdefault(etapa_id, []).append(pedido)
 
     def registrar_erro(self, erro: ErroRegistro) -> None:
         """Acrescenta uma linha a ``erros.jsonl`` (nunca reescreve as anteriores)."""
