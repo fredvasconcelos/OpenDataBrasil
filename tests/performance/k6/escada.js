@@ -14,6 +14,7 @@
 // PERFIL: escada (10→2000 VUs), borda (25→100, curto), pesadas (rotas sem cache), rajada.
 import http from "k6/http";
 import { check, sleep } from "k6";
+import { Counter } from "k6/metrics";
 
 const BASE = __ENV.BASE;
 if (!BASE) throw new Error("defina BASE com a URL da origem antes de executar o teste");
@@ -71,26 +72,62 @@ export const options = {
   userAgent: UA,
 };
 
+const falhaHttp = new Counter("falha_http");
+const recusaEsperada = new Counter("recusa_esperada");
+const resposta503 = new Counter("resposta_503");
 const P = { timeout: "30s" };
 const sorteio = (lista) => lista[Math.floor(Math.random() * lista.length)];
 const UFS = [11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 35, 41, 42, 43, 50, 51, 52, 53];
 
+function origem503(r) {
+  const corpo = r.body || "";
+  if (
+    corpo.includes("<h1>Portal temporariamente indisponível</h1>") ||
+    corpo.includes("<h1>Manutenção em andamento</h1>")
+  ) return "caddy_indisponivel";
+
+  let codigo;
+  try {
+    codigo = r.json()?.error?.code;
+  } catch {
+    return "outro_503";
+  }
+  if (codigo === "service_unavailable") return "caddy_indisponivel";
+  if (codigo === "busy" && /^\d+$/.test(r.headers["Retry-After"]?.trim() || "")) {
+    return "api_ocupada";
+  }
+  return "outro_503";
+}
+
+function medir(r, tags) {
+  const { status } = r;
+  if (status === 503) resposta503.add(1, { ...tags, origem_503: origem503(r) });
+  if (status >= 500 || status === 0) falhaHttp.add(1, tags);
+  if (status === 422 || status === 413) recusaEsperada.add(1, tags);
+  return r;
+}
+
+function get(url, params) {
+  // O k6 precisa reter o corpo para identificar a origem do 503.
+  return medir(http.get(url, { ...params, responseType: "text" }), params.tags);
+}
+
 function api(caminho, nome, extra = {}) {
-  return http.get(`${BASE}/odb-api/${caminho}`, {
+  return get(`${BASE}/odb-api/${caminho}`, {
     ...P,
     headers: { "Accept-Encoding": "gzip, zstd", ...(extra.headers || {}) },
     tags: { name: nome, tipo: "api" },
   });
 }
 function pagina(caminho, nome) {
-  return http.get(`${BASE}${caminho}`, {
+  return get(`${BASE}${caminho}`, {
     ...P,
     headers: { "Accept-Encoding": "gzip, zstd" },
     tags: { name: nome, tipo: "pagina" },
   });
 }
 function prefetch(caminho) {
-  return http.get(`${BASE}${caminho}?_rsc=${Math.random().toString(36).slice(2, 7)}`, {
+  return get(`${BASE}${caminho}?_rsc=${Math.random().toString(36).slice(2, 7)}`, {
     ...P,
     headers: { Rsc: "1", "Next-Router-Prefetch": "1", "Accept-Encoding": "gzip, zstd" },
     tags: { name: "prefetch_rsc", tipo: "pagina" },
@@ -102,7 +139,7 @@ function prefetch(caminho) {
 const AMOSTRA = Number(__ENV.AMOSTRA || 300);
 
 function fichasDaAmostra(prefixo) {
-  const indice = http.get(`${prefixo}/portal/index`, { responseType: "text", timeout: "60s" }).json();
+  const indice = get(`${prefixo}/portal/index`, { timeout: "60s" }).json();
   const ids = [];
   for (const tema of indice.themes) for (const sub of tema.subthemes) for (const k of sub.kpis) ids.push(k.kpi_id);
   const passo = Math.max(1, Math.floor(ids.length / AMOSTRA));
@@ -110,6 +147,7 @@ function fichasDaAmostra(prefixo) {
   const respostas = http.batch(
     escolhidos.map((id) => ["GET", `${prefixo}/kpis/${id}`, null, { responseType: "text", timeout: "60s" }]),
   );
+  respostas.forEach((r) => medir(r));
   return { release: indice.release_id, fichas: respostas.filter((r) => r.status === 200).map((r) => r.json()) };
 }
 
@@ -146,9 +184,8 @@ export function visita(dados) {
   sleep(0.3 + Math.random() * 0.7);
 
   // 2. O painel carrega a busca do catálogo, metadados, geometria, mapa, série e tabela dinâmica.
-  http.get(`${BASE}/catalogo/${dados.release}/search.json`, {
+  get(`${BASE}/catalogo/${dados.release}/search.json`, {
     tags: { name: "catalogo_busca", tipo: "api" },
-    responseType: "none",
   });
   api(`kpis/${k.id}`, "kpi");
   api(`geometries/${nivel0}`, "geometria");
