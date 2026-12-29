@@ -170,16 +170,26 @@
 			versions ipv4
 		}
 		lb_policy least_conn
+		# D8 (relatório 2026-12-29-estresse-ram-e-carga-e2, §4): com uma só réplica,
+		# ejetar o portal por latência causa 503 em cascata, inclusive em /odb-api.
+		# A checagem passiva continua registrando falhas de conexão.
 		fail_duration 10s
-		unhealthy_latency 10s
 		lb_try_duration 3s
 		lb_try_interval 100ms
 		# A API limita por visitante pelo último IP do X-Forwarded-For. Com o túnel, a conexão
 		# vem do cloudflared; {client_ip} é o IP real (lido acima) e substitui o cabeçalho
 		# inteiro, para ninguém forjá-lo.
-		# Não transformar falhas pontuais da API em uma página HTML de sucesso.
-		@indisponivel status 502 503 504
+		# A API informa quando tentar de novo no 503 com Retry-After. Esse 503
+		# segue ao cliente com o status, o corpo e o cabeçalho originais.
+		@indisponivel status 502 504
 		handle_response @indisponivel {
+			import resposta-indisponivel indisponivel
+		}
+		@indisponivelSemRetry {
+			status 503
+			header !Retry-After
+		}
+		handle_response @indisponivelSemRetry {
 			import resposta-indisponivel indisponivel
 		}
 		header_up X-Forwarded-For {client_ip}
