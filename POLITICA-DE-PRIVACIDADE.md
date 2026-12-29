@@ -13,12 +13,11 @@ remetem a esta política no que se refere a dados pessoais.
 
 ## 1. Quem é o responsável
 
-- **Controlador:** {{CONTROLADOR — nome do mantenedor responsável pelo projeto}}, que
-  mantém o Open Data Brasil, um projeto aberto e sem fins lucrativos, sustentado por
-  financiamento coletivo.
+- **Controlador:** Carlos Frederico Alves de Vasconcelos Neto, que mantém o Open Data Brasil,
+  um projeto aberto e sem fins lucrativos, sustentado por financiamento coletivo.
 - **Contato para privacidade e direitos do titular:** `portal@opendatabrasil.org`.
-- **Encarregado (art. 41 da LGPD):** {{ENCARREGADO — o próprio mantenedor ou outra pessoa}},
-  pelo mesmo e-mail.
+- **Encarregado (art. 41 da LGPD):** Carlos Frederico Alves de Vasconcelos Neto, pelo mesmo
+  e-mail.
 
 ## 2. Resumo
 
@@ -160,8 +159,10 @@ fornecedores que fazem o serviço funcionar (operadores, art. 39 da LGPD), e só
   cabeçalhos técnicos de cada acesso. Garante a conexão segura (HTTPS), entrega as páginas,
   protege contra ataques e informa país e UF aproximados. Opera numa rede mundial, com sede
   nos Estados Unidos (seção 8).
-- **{{PROVEDOR DE E-MAIL — nome}}:** recebe o seu e-mail e o conteúdo das mensagens da conta,
-  para enviar a verificação, a recuperação de senha e os avisos. Local: {{país}}.
+- **Hostinger** (e-mail do portal, `portal@opendatabrasil.org`): envia a verificação, a
+  recuperação de senha e os avisos da conta e recebe as mensagens escritas ao projeto. Para
+  isso, trata o seu e-mail e o conteúdo dessas mensagens. É do grupo Hostinger, com sede na
+  Lituânia, e tem servidores na União Europeia e em outros países (seção 8).
 - **Servidor do projeto:** guarda os dados das seções 3 a 5 e hospeda o portal, a API e as
   contas, no Brasil.
 
@@ -174,10 +175,17 @@ fornecedores que fazem o serviço funcionar (operadores, art. 39 da LGPD), e só
 
 ## 8. Transferência internacional
 
-A Cloudflare pode tratar o endereço IP e os dados técnicos da conexão fora do Brasil,
-inclusive nos Estados Unidos. Essa transferência é necessária para entregar o portal com
-segurança e segue as condições de proteção de dados oferecidas pela Cloudflare aos seus
-clientes. {{MECANISMO — cláusulas-padrão contratuais da ANPD (Resolução CD/ANPD nº 19/2024) ou outro mecanismo do art. 33 da LGPD, a confirmar}}.
+Dois fornecedores podem tratar dados pessoais fora do Brasil:
+
+- **Cloudflare:** o endereço IP e os dados técnicos da conexão, inclusive nos Estados Unidos.
+  Isso é necessário para entregar o portal com segurança.
+- **Hostinger:** o seu e-mail e o conteúdo das mensagens da conta e do contato, na União
+  Europeia ou em outros países onde ela tem servidores. Isso é necessário para enviar e
+  receber os e-mails do portal.
+
+Essas transferências seguem as condições de proteção de dados que cada fornecedor oferece aos
+seus clientes, com base no art. 33 da LGPD. Os dois fornecedores são necessários para
+prestar o serviço que você usa.
 
 ## 9. Segurança
 
