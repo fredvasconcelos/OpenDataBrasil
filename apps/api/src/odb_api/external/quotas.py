@@ -82,9 +82,15 @@ class Quotas:
                 shared = [int(value or 0) for value in (await pipe.execute())[::2]]
             self._retry_at = 0
             return shared
-        except Exception:
+        except Exception as exc:
             if not self._retry_at:
-                logger.warning("Valkey indisponível. Quotas por processo por 30 segundos.")
+                # Tipo e mensagem distinguem timeout do cliente de conexão recusada (E2,
+                # 29/12/2026). A mensagem do cliente traz host e porta, nunca a senha.
+                logger.warning(
+                    "Valkey indisponível (%s: %s). Quotas por processo por 30 segundos.",
+                    type(exc).__name__,
+                    str(exc)[:200],
+                )
             self._retry_at = now + 30
             return None
 

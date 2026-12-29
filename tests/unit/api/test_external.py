@@ -494,7 +494,7 @@ def test_row_window_and_fallback(fail: bool, caplog: pytest.LogCaptureFixture) -
     assert quota.headers["X-ODB-Rows-Day-Remaining"] == "0"
     assert asyncio.run(quotas.check(KEY.key_id, plan)).retry_after == 40
     if fail:
-        assert "Valkey indisponível" in caplog.text
+        assert "Valkey indisponível (ConnectionError" in caplog.text
         store.fail = False
         now += 31
         assert asyncio.run(quotas.check(KEY.key_id, plan)).retry_after == 9

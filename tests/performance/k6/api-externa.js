@@ -2,7 +2,8 @@
 //
 // Autentica cada usuário virtual (VU) com uma chave pessoal odb_ no cabeçalho
 // Authorization: Bearer <chave>, respeita Retry-After e diferencia recusas
-// esperadas (429 com Retry-After e 503 com Retry-After de consulta cara) de
+// esperadas (429 com Retry-After, 503 com Retry-After de consulta cara e 503 "busy" com
+// Retry-After do motor em qualquer rota) de
 // erros reais (5xx sem Retry-After, 401/403, timeout, JSON inválido, ZIP vazio
 // ou cabeçalhos de quota negativos/crescentes).
 //
@@ -117,6 +118,7 @@ const ROTAS_ATIVAS = PERFIL === "bi" ? ROTAS_BI : ROTAS_MISTURA;
 // Métricas próprias da API externa.
 const recusa429 = new Counter("recusa_429");
 const recusa503Cara = new Counter("recusa_503_cara");
+const recusa503Ocupado = new Counter("recusa_503_ocupado");
 const erroReal = new Counter("erro_real");
 const resposta4xxInesperada = new Counter("resposta_4xx_inesperada");
 const aceitas = new Counter("aceitas");
@@ -125,8 +127,10 @@ const quotaSubiu = new Counter("quota_subiu");
 const latenciaRota = new Trend("latencia_rota", true);
 
 // Respostas HTTP consideradas esperadas por tipo de rota (para não inflar http_req_failed).
-// Ainda assim, 429 ou 503 sem Retry-After (ou 503 em rota leve) caem em erro_real.
-const ESPERADAS_LEVE = http.expectedStatuses({ min: 200, max: 299 }, 429);
+// Ainda assim, 429 ou 503 sem Retry-After (ou 503 em rota leve que não seja "busy") caem
+// em erro_real. Rotas leves como séries, mapa e geografias também passam pelo motor e
+// recebem 503 "busy" quando a fila do DuckDB enche (E2, 29/12/2026).
+const ESPERADAS_LEVE = http.expectedStatuses({ min: 200, max: 299 }, 429, 503);
 const ESPERADAS_CARA = http.expectedStatuses({ min: 200, max: 299 }, 429, 503);
 
 export const options = {
@@ -371,6 +375,16 @@ export function setup() {
   return { kpis, contasDisponivel, contasPeriodo, contasAgrupamentos };
 }
 
+// Código de erro do corpo JSON da API ({"error": {"code": ...}}), ou null.
+function codigoErro(r) {
+  try {
+    const corpo = r.json();
+    return corpo && corpo.error ? corpo.error.code || null : null;
+  } catch (_erro) {
+    return null;
+  }
+}
+
 function executar(metodo, caminho, rota, opcoes = {}) {
   const cara = Boolean(opcoes.cara);
   const esperadoBinario = Boolean(opcoes.binario);
@@ -428,7 +442,15 @@ function executar(metodo, caminho, rota, opcoes = {}) {
     return { status: 503, dormir };
   }
 
-  // Erro real: 5xx inesperado (sem Retry-After ou fora de consulta cara).
+  // Recusa esperada: motor ocupado ("busy") com Retry-After, em qualquer rota.
+  if (r.status === 503 && retryAfter !== null && codigoErro(r) === "busy") {
+    recusa503Ocupado.add(1, { rota });
+    const dormir = Math.max(1, retryAfter);
+    sleep(dormir);
+    return { status: 503, dormir };
+  }
+
+  // Erro real: 5xx inesperado (sem Retry-After, ou fora de consulta cara e sem "busy").
   if (r.status >= 500) {
     erroReal.add(1, { rota, motivo: `http_${r.status}` });
     console.error(`[${prefixo}] Erro HTTP ${r.status} em ${rota}.`);
