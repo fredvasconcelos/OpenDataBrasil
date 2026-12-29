@@ -1,0 +1,9 @@
+ARG BASE=debian:bookworm-slim
+FROM ${BASE}
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends stress-ng \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp
+USER 65534:65534

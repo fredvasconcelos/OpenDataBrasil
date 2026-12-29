@@ -1,0 +1,4 @@
+# Corte dos ensaios de carga autorizado pelo mantenedor em 20/11/2026.
+# Consumido pelas guardas local e remota preparadas para o próximo ensaio.
+# A política não instala bloqueio térmico contínuo no portal nem altera a BIOS.
+stop_temperature_c = 98.0
