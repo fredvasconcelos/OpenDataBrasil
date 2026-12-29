@@ -12,6 +12,9 @@ scrape_configs:
     static_configs:
       - targets: ["caddy:9180"]
   - job_name: node
+    # Temperatura a cada 5 s (29/12/2026): a guarda térmica dos ensaios corta a 100 °C em
+    # qualquer sensor, e um pico de 100 °C visto pelo Cooler Boost escapou da coleta de 10 s.
+    scrape_interval: 5s
     static_configs:
       - targets: ["node-exporter:9100"]
   - job_name: cadvisor

@@ -23,12 +23,13 @@ from urllib.request import urlopen
 LIMITE_PADRAO = Path(__file__).resolve().parents[1] / "k6" / "limite-termico.toml"
 PROMETHEUS = "http://127.0.0.1:9091"
 # Corte por persistência (decisão do mantenedor em 29/12/2026): o sensor do pacote, o mesmo que o
-# Cooler Boost lê, precisa ficar no limite por cerca de 10 s. Com a coleta a cada 10 s, o mínimo de
-# 20 s cobre ao menos duas leituras seguidas. Um núcleo isolado não corta antes de CORTE_IMEDIATO_C.
+# Cooler Boost lê, precisa ficar no limite por cerca de 10 s. Com a coleta do node_exporter a cada
+# 5 s, o mínimo de 15 s cobre três leituras seguidas. Um núcleo isolado não corta antes de
+# CORTE_IMEDIATO_C.
 TEMPERATURA = (
-    'min(min_over_time(node_hwmon_temp_celsius{chip=~"platform_coretemp_.*",sensor="temp1"}[20s]))'
+    'min(min_over_time(node_hwmon_temp_celsius{chip=~"platform_coretemp_.*",sensor="temp1"}[15s]))'
 )
-PICO = "max(max_over_time(node_hwmon_temp_celsius[20s]))"
+PICO = "max(max_over_time(node_hwmon_temp_celsius[15s]))"
 CORTE_IMEDIATO_C = 100.0
 IDADE_CPU = 'max(time()-timestamp(node_hwmon_temp_celsius{chip=~"platform_coretemp_.*"}))'
 TELEMETRIA_INVALIDA = "telemetria-ausente-ou-invalida"
