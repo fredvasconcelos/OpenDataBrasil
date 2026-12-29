@@ -3,6 +3,7 @@
 Estado: aprovada pelo mantenedor em 20/12/2026, com a consolidação inicial (D-I1) e o
 confronto integral periódico (D-I2). Reprodução da remessa 024d aprovada na fase O1;
 a adoção na operação começa na O2.
+Emenda 1 (29/12/2026, plano D, D10): manutenção física dentro do E7, sem VACUUM.
 
 ## Contexto
 
@@ -125,3 +126,59 @@ de `odb_modeling.integracao`, que é a mesma do `combinar`, e gravadas como vers
 (`overwrite`) só quando mudam. Isso é necessário porque um indicador já existente que
 recebe coordenadas novas tem a linha ampliada em `dim_indicator` (níveis, períodos e
 contagem). A versão anterior continua legível e é conferida depois de cada gravação.
+
+## Emenda 1 — manutenção física no E7 (29/12/2026)
+
+Aprovada pelo mantenedor com o plano D10 (`docs/architecture/plano-desempenho-portal.md`, §7.7,
+no repositório de operação). A integração por acréscimo faz o número de arquivos crescer a cada
+remessa. No 0c475f08, a `dim_breakdown` tinha 99 arquivos sem ordem, e uma faixa de recortes
+lia em mediana 18 deles. O fato tinha 9.928 arquivos em 7.728 partições.
+
+**Decisão.** O E7 ganha a etapa `manter_layout`, entre os acréscimos e o manifesto:
+
+1. **Fato:** `optimize.compact` só nas partições `dataset_id` que a remessa acrescentou, a cada
+   remessa. Sem partição acrescentada, não há commit.
+2. **`dim_breakdown`:** `optimize.z_order(["breakdown_key"])` da tabela inteira, só quando
+   pedido com `--ordenar-recortes`. O uso é na remessa do confronto integral (item 6), ou seja,
+   a cada cinco remessas e antes de beta ou produção. O z-order reescreve a tabela inteira, e,
+   sem VACUUM, cada execução soma esse volume ao disco e ao pacote da beta.
+3. **Tamanho alvo** de 64 MiB por arquivo e **limite de 8 GiB de memória** antes do spill
+   (`--layout-target-size` e `--layout-max-spill-size`). Sem limite, o z-order dos 31,9 M recortes
+   chegou a 26,6 GB de RSS.
+4. **O manifesto fixa a versão de saída** da etapa, e não mais `base + 1`. Cada remessa passa a
+   gerar até dois commits por tabela: o acréscimo e, se houver, a manutenção. O
+   confronto integral (D-I2) recebe as versões fixadas de cada release (`--versao-integrada`)
+   em vez de presumir versões consecutivas.
+5. **Checagens da etapa:** o commit novo é `OPTIMIZE`, com ações `add` e `remove` só com
+   `dataChange=false`; a contagem de linhas não muda; o protocolo e as features da tabela não
+   mudam. O commit leva no `commitInfo` uma marca (`odbManterLayout`) com o hash do código da
+   etapa e as versões de entrada. Uma retomada reaproveita o commit com a marca certa e recusa
+   qualquer outro.
+6. **Sem `VACUUM` e sem limpeza de log** (`cleanup_expired_logs=False`). Os arquivos removidos
+   pelo `OPTIMIZE` continuam no disco e servem às versões dos releases anteriores (item 7).
+7. `--sem-manter-layout` desliga a etapa e volta ao comportamento anterior.
+
+**Precisão dos itens 2, 3 e 5.** "Cada remessa é um commit" passa a valer para o acréscimo. O
+commit de manutenção vem depois dele e não muda dados. As provas de retenção da base e de
+"só `add`" valem para o commit do acréscimo. O commit de manutenção tem provas próprias:
+conteúdo e contagem iguais aos da versão do acréscimo e `dataChange=false`.
+
+**Validação (D10.4, 29/12/2026).** A prova foi feita em cópias por hardlink da Gold local
+428d9652, com a Gold original intacta. As evidências estão em `data/logs/d10-4-20261229/`, no
+repositório de operação.
+
+| | `dim_breakdown` (`z_order`) | fato (`compact`, todas as partições com >1 arquivo) |
+|---|---|---|
+| Arquivos | 99 → 5 (1,15 GB → 305 MB) | 9.936 → 7.729 (−22%) |
+| Tempo e RSS | 49 s e 8,6 GB (spill 8 GiB) | 68 s e 1,8 GB |
+| Conteúdo e protocolo | iguais | iguais (582,9 M linhas) |
+
+Uma API com a dimensão ordenada deu 357 de 358 respostas idênticas às da API atual, sem nenhuma
+diferente. A única exceção é um 422 que aparece igual dos dois lados. Os testes de contrato
+(`tests/contracts/delta_interop/test_optimize_interop.py`) cobrem a leitura pelo DuckDB e pelo
+Polars das versões anterior e nova depois de `compact` e `z_order`.
+
+**Consequências.** O pacote da beta fica menor: a dimensão ordenada ocupa um quarto do tamanho,
+em 5 arquivos em vez de 99. O ganho no tempo de consulta é pequeno, de 4% a 8% nas medianas. O
+disco cresce a cada z-order até haver política de retenção (item 7). Reparticionar o fato ficou
+fora: exigiria regravar tudo, e o custo de metadados medido é de 0,03 s a 0,06 s por consulta.
