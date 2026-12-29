@@ -2,14 +2,16 @@
 #
 # Valores do piloto no servidor doméstico, do relatório de 13/12/2026 (seção 4). São tetos
 # candidatos, não capacidade medida.
-# Aprovados pelo mantenedor em 27/12/2026. Rever depois do ensaio de carga (E2).
+# Aprovados pelo mantenedor em 27/12/2026. Teto global revisto após o ensaio de carga (E2) de
+# 29/12/2026: 1 worker sustenta ~6 respostas aceitas/s com p95 <= 2 s; 180/min (3 req/s) usa cerca
+# de metade disso e deixa folga para o portal no mesmo servidor (aprovado pelo mantenedor).
 #
 # O nome de cada plano é o que fica em account.plan no banco odb_access. Para renomear ou
 # remover um plano, mude antes as contas que o usam (`odb api-clients contas plano`).
 
 # Teto do serviço api-externa inteiro, somando todas as chaves.
 [global]
-requisicoes_por_minuto = 60
+requisicoes_por_minuto = 180
 requisicoes_por_dia = 5000
 # Consultas caras ao mesmo tempo; acima disso, fila curta e depois 503 com Retry-After.
 consultas_caras_simultaneas = 1

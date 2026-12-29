@@ -89,11 +89,16 @@ class RateLimiter:
 
 
 def valkey_client(url: str) -> Any:
-    """Cliente assíncrono com tempos curtos para os limitadores dos dois serviços."""
+    """Cliente assíncrono com tempos curtos para os limitadores dos dois serviços.
+
+    Leitura com 1 s: na E2 de 29/12/2026, com a API saturada, 200 ms estouravam com o Valkey
+    ocioso (a resposta chegava, mas o laço de eventos não a lia a tempo) e as quotas caíam para
+    a contagem por processo.
+    """
     import valkey.asyncio as valkey_asyncio  # noqa: PLC0415 - só quando configurado
 
     return valkey_asyncio.from_url(  # type: ignore[no-untyped-call]
-        url, socket_timeout=0.2, socket_connect_timeout=0.2, health_check_interval=30
+        url, socket_timeout=1.0, socket_connect_timeout=0.2, health_check_interval=30
     )
 
 
