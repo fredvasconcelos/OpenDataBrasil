@@ -98,6 +98,7 @@ class Settings(BaseSettings):
     duckdb_max_temp_directory_size: str = "20GB"
     duckdb_query_timeout_s: float = Field(default=30.0, gt=0)
     duckdb_max_rows: int = Field(default=100_000, ge=1)
+    duckdb_export_max_rows: int = Field(default=200_000, ge=1)
     duckdb_max_concurrent_queries: int = Field(default=4, ge=1)
     # Diretório com extensões pré-instaladas (imagem Docker). None = padrão do DuckDB.
     duckdb_extension_directory: str | None = None

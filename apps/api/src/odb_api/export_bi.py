@@ -137,7 +137,7 @@ def build_tables(
         FACT: fact,
         DIM_INDICATOR: _indicator(ctx, ind_key),
         DIM_TERRITORY: _territories(keyed, ctx),
-        DIM_PERIOD: _periods(keyed.get_column("periodo").unique().to_list()),
+        DIM_PERIOD: period_calendar(keyed.get_column("periodo").unique().to_list()),
         DIM_BREAKDOWN: _breakdowns(keyed, ctx, snow),
         DIM_STATUS: _statuses(keyed.get_column("status").unique().to_list(), legend),
     }
@@ -273,7 +273,7 @@ def _territories(data: pl.DataFrame, ctx: BiContext) -> pl.DataFrame:
     return pl.DataFrame(out, schema_overrides={c: pl.String for c in out if c != "nivel_ordem"})
 
 
-def _periods(codes: Sequence[str]) -> pl.DataFrame:
+def period_calendar(codes: Sequence[str]) -> pl.DataFrame:
     """Calendário só com os períodos usados, pelas mesmas regras da Gold (ADR-0013)."""
     out: dict[str, list[Any]] = {
         c: []

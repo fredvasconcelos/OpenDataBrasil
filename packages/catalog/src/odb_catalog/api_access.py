@@ -97,6 +97,7 @@ class Plan:
     burst: int
     requests_per_day: int
     rows_per_day: int
+    rows_per_file: int | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,9 @@ def load_plans(path: str | Path) -> tuple[GlobalLimits, dict[str, Plan]]:
             burst=_positive(table, "rajada", where),
             requests_per_day=_positive(table, "requisicoes_por_dia", where),
             rows_per_day=_positive(table, "linhas_por_dia", where),
+            rows_per_file=_positive(table, "linhas_por_arquivo", where)
+            if "linhas_por_arquivo" in table
+            else None,
         )
         if plan.requests_per_minute > limits.requests_per_minute:
             msg = f"{where}: requisicoes_por_minuto acima do teto global"

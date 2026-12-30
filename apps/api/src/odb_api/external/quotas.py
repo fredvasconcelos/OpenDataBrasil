@@ -184,6 +184,19 @@ class Quotas:
             retry,
         )
 
+    def passthrough(self, key_id: UUID, plan: Plan) -> Quota:
+        """Pedido sobre um Parquet já pronto (ADR-0067): não consome janelas.
+
+        O arquivo foi debitado ao ser gerado, e servi-lo de novo, inteiro ou por
+        intervalos, custa só a leitura do disco.
+        """
+        now = int(self.clock())
+        local = datetime.fromtimestamp(now, SAO_PAULO)
+        midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0)
+        end = int(midnight.timestamp())
+        rows = Window(f"odb:externa:{key_id}:rows:{end}", end)
+        return Quota(key_id, plan, local.date(), rows, {}, 0)
+
     async def _check_global(self, now: int, minute: int, end: int) -> int:
         """Somente pedidos dentro das quotas da chave consomem os dois tetos do serviço."""
         requests, daily = await self._count(

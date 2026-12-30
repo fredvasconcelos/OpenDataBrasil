@@ -153,6 +153,8 @@ services:
       ODB_API_PLANS_PATH: /app/configs/api_externa/planos.toml
       ODB_API_EXTERNA_SIGNUP_PLAN: ${ODB_API_EXTERNA_SIGNUP_PLAN-}
       ODB_API_EXTERNA_TERMS_VERSION: ${ODB_API_EXTERNA_TERMS_VERSION:-}
+      # Parquet dos dados planos prontos por 1 h para leituras por intervalo (ADR-0067).
+      ODB_API_EXTERNA_FLAT_CACHE_DIR: /lakehouse/tmp/dados-planos
       ODB_API_WARM_ON_START: ${ODB_API_WARM_ON_START:-true}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: odb-api-externa

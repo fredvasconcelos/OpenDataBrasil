@@ -6,13 +6,22 @@ from starlette.exceptions import HTTPException
 
 from odb_api.errors import error_response
 from odb_api.external import account
-from odb_api.external.service import EXPENSIVE, ExternalError, authorize, handle_error, measure
+from odb_api.external.service import (
+    CHALLENGE,
+    EXPENSIVE,
+    ExternalError,
+    authorize,
+    handle_error,
+    measure,
+)
 from odb_api.routes import catalog, contas, kpi, query, territory
 from odb_api.schemas import ErrorOut
 from odb_catalog.api_access import SelfServiceError
 
 DESCRIPTION = (
-    "Envie a chave pessoal no cabeçalho Authorization: Bearer. Há quotas por segundo, "
+    "Envie a chave pessoal no cabeçalho Authorization como Bearer ou como senha da "
+    "autenticação Básica (usuário ignorado). Em caso de 401, os dois esquemas são "
+    f"anunciados em um único cabeçalho `WWW-Authenticate: {CHALLENGE}`. Há quotas por segundo, "
     "minuto e dia, de linhas por dia (horário de São Paulo) e limites globais. "
     "RateLimit-Limit, RateLimit-Remaining e RateLimit-Reset informam o teto por minuto, "
     "o saldo e os segundos até a renovação. X-ODB-Quota-Day-Remaining e "
@@ -52,6 +61,7 @@ def install(app: FastAPI, page_max: int) -> None:
         territory.search_router(page_max),
         territory.router,
         kpi.router,
+        kpi.flat_router,
         query.router,
     ]
     # Sem dependências, a aplicação gera o OpenAPI completo. Em execução,

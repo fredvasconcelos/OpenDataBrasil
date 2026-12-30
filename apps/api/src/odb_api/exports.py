@@ -433,6 +433,10 @@ def _column_definition(column: str) -> str:
         "nivel": "Nível territorial consultado.",
         "grao": "Grão temporal efetivamente consultado.",
         "tipo": "Publicado ou derivado conforme a consulta executada.",
+        "periodo_inicio": "Primeiro dia do período (calendário da ADR-0013); vazio fora dele.",
+        "periodo_fim": "Último dia do período; vazio fora do calendário.",
+        "periodo_rotulo": "Rótulo curto do período, como no portal (ex.: jan 2024, T2 2024).",
+        "ano": "Ano do período; vazio fora do calendário.",
     }
     if column.endswith("_code"):
         return (
@@ -440,6 +444,11 @@ def _column_definition(column: str) -> str:
         )
     if column.endswith("_category_key"):
         return "Chave da categoria no release, com identificador da classificação."
+    if column.endswith("_e_total"):
+        return (
+            "Verdadeiro na linha do Total da classificação; filtre falso para somar categorias "
+            "sem contar o Total (dados planos, ADR-0067)."
+        )
     if column.endswith("_nome_original"):
         return (
             "Nome da categoria na tabela de origem da linha; difere do rótulo quando a série "

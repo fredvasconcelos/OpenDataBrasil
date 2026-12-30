@@ -1468,7 +1468,7 @@ def _bi_tables(
         "release_id",
     ).with_row_index("row_id", offset=1)
     dimensions = {
-        "dim_periodo": export_bi._periods(data["periodo_key"].unique().to_list()),
+        "dim_periodo": export_bi.period_calendar(data["periodo_key"].unique().to_list()),
         "dim_territorio": data.select(
             "territorio_key", "territorio", "nivel", "uf_sigla", "uf_codigo", "regiao_codigo"
         ).unique(),

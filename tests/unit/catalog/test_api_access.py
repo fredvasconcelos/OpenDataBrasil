@@ -59,9 +59,24 @@ def test_planos_do_repositorio_sao_validos() -> None:
     limits, plans = load_plans(ROOT / "configs/api_externa/planos.toml")
     assert "piloto" in plans
     piloto = plans["piloto"]
+    assert piloto.rows_per_file is None
+    assert plans["bi_piloto"].rows_per_file == 5_000_000
+    assert plans["bi_piloto"].rows_per_day == 50_000_000
     assert piloto.requests_per_minute <= limits.requests_per_minute
     assert piloto.burst >= 1
     assert limits.expensive_concurrent >= 1
+
+
+@pytest.mark.parametrize("valor", ["0", "-1", "true", "1.5", '"100"'])
+def test_teto_por_arquivo_exige_inteiro_positivo(tmp_path: Path, valor: str) -> None:
+    path = tmp_path / "planos.toml"
+    original = (ROOT / "configs/api_externa/planos.toml").read_text(encoding="utf-8")
+    path.write_text(
+        original.replace("linhas_por_arquivo = 5000000", f"linhas_por_arquivo = {valor}"),
+        encoding="utf-8",
+    )
+    with pytest.raises(AccessError, match=r"linhas_por_arquivo.*inteiro positivo"):
+        load_plans(path)
 
 
 @pytest.mark.parametrize(

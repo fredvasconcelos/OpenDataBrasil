@@ -29,7 +29,6 @@ from odb_catalog.api_access import (
     AuditEvent,
     DailyUsage,
     GlobalLimits,
-    Plan,
     Status,
 )
 from odb_common.settings import Settings
@@ -108,6 +107,18 @@ class KeyOut(BaseModel):
     last_used_at: AwareDatetime | None
 
 
+# O contrato administrativo expõe apenas as quotas da ADR-0066.
+class Plan(BaseModel):
+    """Quotas de um plano (``configs/api_externa/planos.toml``)."""
+
+    name: str
+    description: str
+    requests_per_minute: int
+    burst: int
+    requests_per_day: int
+    rows_per_day: int
+
+
 class Plans(BaseModel):
     plans: list[Plan]
     limits: GlobalLimits = Field(serialization_alias="global")
@@ -172,7 +183,10 @@ def audit(admin: Admin, limite: Annotated[int, Query(ge=1, le=500)] = 50) -> lis
 
 @router.get("/planos", summary="Consultar planos e limites globais")
 def plans(service: Service) -> Plans:
-    return Plans(plans=list(service.plans.values()), limits=service.limits)
+    return Plans(
+        plans=[Plan.model_validate(p, from_attributes=True) for p in service.plans.values()],
+        limits=service.limits,
+    )
 
 
 @router.get("/uso", summary="Consultar consumo diário por conta")

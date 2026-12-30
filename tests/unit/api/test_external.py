@@ -5,12 +5,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import io
 import json
 import re
+import threading
+import zipfile
 from collections.abc import Iterator
 from contextlib import nullcontext
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -18,6 +21,8 @@ from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import httpx
+import polars as pl
+import polars.selectors as cs
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -26,7 +31,9 @@ from pydantic import SecretStr
 from odb_api.app import create_app
 from odb_api.config import ApiSettings
 from odb_api.external import account, service
+from odb_api.external.flat_cache import FlatCache
 from odb_api.external.quotas import SAO_PAULO, Quotas
+from odb_api.release import ReleaseResolver
 from odb_catalog.api_access import (
     GlobalLimits,
     IssuedKey,
@@ -36,10 +43,13 @@ from odb_catalog.api_access import (
     generate_key,
 )
 from odb_common.settings import Settings
+from odb_query_engine import DuckDBConfig
 from tests.unit.api.test_api import stack as gold_stack  # noqa: F401 - fixture da Gold
 
 PREFIX, _, TOKEN = generate_key()
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+BASIC = {"Authorization": "Basic " + base64.b64encode(f"usuário:{TOKEN}".encode()).decode()}
+CHALLENGE = 'Bearer, Basic realm="OpenDataBrasil", charset="UTF-8"'
 KEY = KeyIdentity(uuid4(), uuid4(), PREFIX, "piloto")
 PATH = "/api/v1/sources"
 KPI = "/api/v1/kpis/populacao_residente"
@@ -121,10 +131,15 @@ def usage(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 
 @pytest.fixture
-def client(gold_stack: dict[str, Any], usage: Mock) -> Iterator[TestClient]:  # noqa: F811
+def client(
+    gold_stack: dict[str, Any],  # noqa: F811
+    usage: Mock,
+    tmp_path: Path,
+) -> Iterator[TestClient]:
     deps = replace(cast(FastAPI, gold_stack["client"].app).state.deps, settings=API, closers=[])
     with TestClient(create_app(deps, common=COMMON), client=("192.0.2.1", 50000)) as client:
         external = cast(FastAPI, client.app).state.external
+        external.flat_cache = FlatCache(tmp_path / "dados-planos", 3600)
         external.verifier.verify = Mock(side_effect=lambda token: KEY if token == TOKEN else None)
         external.quotas.clock = lambda: 125.0
         yield client
@@ -206,16 +221,17 @@ def test_openapi_externo_publico(client: TestClient, usage: Mock) -> None:
     assert "no-store" in response.headers["cache-control"]
     spec = response.json()
     schemes = spec["components"]["securitySchemes"]
-    assert set(schemes) == {"chave", "keycloak"}
-    for scheme in schemes.values():
+    assert set(schemes) == {"chave", "basica", "keycloak"}
+    for name, scheme in schemes.items():
         assert scheme["type"] == "http"
-        assert scheme["scheme"] == "bearer"
+        assert scheme["scheme"] == ("basic" if name == "basica" else "bearer")
     assert "/conta/chaves" in schemes["chave"]["description"]
     assert "odb_..." in schemes["chave"]["description"]
     paths = spec["paths"]
     assert not any(path.startswith("/docs") for path in paths)
     assert "security" not in paths["/health"]["get"]
-    assert paths[PATH]["get"]["security"] == [{"chave": []}]
+    for path in (PATH, "/api/v1/kpis/{kpi_id}/dados.{formato}"):
+        assert paths[path]["get"]["security"] == [{"chave": []}, {"basica": []}]
     assert paths["/api/v1/conta"]["get"]["security"] == [{"keycloak": []}]
     usage.assert_not_called()
 
@@ -242,7 +258,7 @@ def test_authentication_and_scope(client: TestClient, usage: Mock) -> None:
     for value in ("", "Basic teste", "Bearer jwt", "Bearer odb_invalida"):
         denied = client.get(PATH, headers={"Authorization": value})
         assert denied.status_code == 401
-        assert denied.headers["www-authenticate"] == "Bearer"
+        assert denied.headers["www-authenticate"] == CHALLENGE
         assert denied.json()["error"]["code"] == "nao_autorizado"
         errors.append(denied.text)
     assert len(set(errors)) == 1
@@ -269,6 +285,25 @@ def test_authentication_and_scope(client: TestClient, usage: Mock) -> None:
     assert TOKEN not in str(external.quotas.client.store)
     usage.side_effect = RuntimeError
     assert client.get(PATH, headers=AUTH).status_code == 200
+
+
+def test_basica_invalida_conta_falhas_sem_expor_segredo(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    external = cast(FastAPI, client.app).state.external
+    external.api = API.model_copy(update={"externa_auth_failures_per_10min": 2})
+    for header in (
+        BASIC["Authorization"] + "!",
+        "Basic " + base64.b64encode(TOKEN.encode()).decode(),
+    ):
+        response = client.get(PATH, headers={"Authorization": header})
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == CHALLENGE
+        assert response.json()["error"]["code"] == "nao_autorizado"
+        assert TOKEN not in response.text + caplog.text
+        assert header not in response.text + caplog.text
+    assert client.get(PATH, headers=BASIC).status_code == 429
+    external.verifier.verify.assert_not_called()
 
 
 def test_cache_lifetime_and_usage(
@@ -417,11 +452,246 @@ def test_rows_and_limits(client: TestClient, usage: Mock) -> None:
     assert client.post("/api/v1/exports", json=EXPORT, headers=AUTH).status_code == 200
 
 
-def test_busy_and_quota(client: TestClient, usage: Mock) -> None:
+PLANAS = cs.ends_with("_e_total") | cs.by_name(
+    "periodo_inicio", "periodo_fim", "periodo_rotulo", "ano", require_all=False
+)
+
+
+def _sem_total(content: bytes) -> pl.DataFrame:
+    """CSV como texto, sem as colunas que só os dados planos têm (ADR-0067)."""
+    frame = pl.read_csv(io.BytesIO(content), infer_schema_length=0)
+    return frame.drop(PLANAS, strict=False)
+
+
+def test_dados_planos_reproduzem_exportacao(client: TestClient, usage: Mock) -> None:
+    params = {"level": "uf", "dimensions": "c86,c2"}
+    body = {**EXPORT, "format": "csv", "dimensions": ["c86", "c2"]}
+    external = cast(FastAPI, client.app).state.external
+    external.api = API.model_copy(update={"externa_max_response_bytes": 100})
+    zipped = client.post("/api/v1/exports", json=body, headers=AUTH)
+    assert zipped.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(zipped.content)) as archive:
+        expected = archive.read("dados.csv")
+    csv = client.get(KPI + "/dados.csv", params=params, headers=BASIC)
+    assert csv.status_code == 200, csv.text
+    assert csv.headers["content-type"] == "text/csv; charset=utf-8"
+    assert csv.content.startswith(b"\xef\xbb\xbf")
+    plano = pl.read_csv(io.BytesIO(csv.content), infer_schema_length=0)
+    assert [c for c in plano.columns if c.endswith("_e_total")] == ["c86_e_total", "c2_e_total"]
+    for dim in ("c86", "c2"):
+        total = plano.filter(pl.col(f"{dim}_e_total") == "true")[f"{dim}_category_key"]
+        assert total.n_unique() == 1
+        assert total[0].startswith(f"{dim}:")
+    assert _sem_total(csv.content).equals(_sem_total(expected))
+    assert usage.call_args.args[3:] == (972, len(csv.content))
+    parquet = client.get(KPI + "/dados.parquet", params=params, headers=AUTH)
+    assert parquet.status_code == 200
+    assert parquet.headers["content-type"] == "application/vnd.apache.parquet"
+    assert usage.call_args.args[3:] == (972, len(parquet.content))
+    for response, fmt in ((csv, "csv"), (parquet, "parquet")):
+        headers = response.headers
+        assert (
+            headers["content-disposition"] == f'attachment; filename="populacao_residente_uf.{fmt}"'
+        )
+        assert headers["x-odb-release"] == "rel-1"
+        assert headers["x-odb-kpi"] == "populacao_residente"
+        assert headers["x-odb-format"] == fmt
+        assert headers["x-odb-rows"] == "972"
+    assert int(parquet.headers["x-odb-rows-day-remaining"]) == PLAN.rows_per_day - 3 * 972
+    frame = pl.read_parquet(io.BytesIO(parquet.content))
+    assert frame.schema["c2_e_total"] == pl.Boolean
+    assert frame.schema["periodo_inicio"] == pl.Date
+    datas = (
+        frame.select("periodo", "periodo_inicio", "periodo_rotulo", "ano").unique().sort("periodo")
+    )
+    assert datas.rows() == [
+        ("2010", date(2010, 1, 1), "2010", 2010),
+        ("2022", date(2022, 1, 1), "2022", 2022),
+    ]
+    assert _sem_total(frame.drop(PLANAS).write_csv().encode()).equals(_sem_total(expected))
+    assert set(frame["periodo"]) == {"2010", "2022"}
+    meta = json.loads(pl.read_parquet_metadata(io.BytesIO(parquet.content))["odb_metadata"])
+    assert meta["filtros"]["periods"] == "todos"
+    assert meta["linhas"] == frame.height
+    assert len(meta["blocos"]) == 1
+
+
+def test_dados_planos_parquet_por_intervalos(
+    client: TestClient, usage: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O Power BI lê o Parquet aos saltos: o arquivo fica pronto e responde a ``Range``."""
+    external = cast(FastAPI, client.app).state.external
+    path = KPI + "/dados.parquet?level=uf&dimensions=c2"
+    full = client.get(path, headers=AUTH)
+    assert full.status_code == 200
+    assert full.headers["accept-ranges"] == "bytes"
+    assert full.headers["cache-control"] == "private, max-age=3600"
+    assert "content-encoding" not in full.headers
+    size = len(full.content)
+
+    def chave() -> dict[str, int]:
+        return {k: v for k, v in external.quotas.client.store.items() if str(KEY.key_id) in k}
+
+    store = chave()
+    monkeypatch.setattr(service, "FLAT_QUEUE_SECONDS", 0.1)
+    # Com a fila fechada, só o arquivo pronto pode responder.
+    external.slots = asyncio.Semaphore(0)
+    tail = client.get(path, headers={**BASIC, "Range": "bytes=-8", "Accept-Encoding": "gzip"})
+    assert tail.status_code == 206
+    assert tail.content == full.content[-8:]
+    assert tail.headers["content-range"] == f"bytes {size - 8}-{size - 1}/{size}"
+    assert tail.headers["x-odb-rows"] == full.headers["x-odb-rows"]
+    info = client.head(path, headers=BASIC)
+    assert info.status_code == 200
+    assert info.headers["content-length"] == str(size)
+    assert info.content == b""
+    head = client.get(path, headers={**AUTH, "Range": "bytes=0-3"})
+    assert head.content == b"PAR1"
+    # Os saltos não consomem a quota da chave nem cobram linhas de novo.
+    assert chave() == store
+    assert usage.call_args.args[3] == 0
+    # Baixar de novo o arquivo pronto não consome a quota nem cobra as linhas.
+    for _ in range(PLAN.requests_per_minute + 1):
+        again = client.get(path, headers=AUTH)
+        assert again.status_code == 200
+    assert again.content == full.content
+    assert again.headers["x-odb-rows"] == full.headers["x-odb-rows"]
+    assert chave() == store
+    assert usage.call_args.args[3] == 0
+    assert client.get(path, headers={"Range": "bytes=0-3"}).status_code == 401
+    # Outro plano ou outra consulta não reaproveitam o arquivo.
+    other = client.get(path + "&periods=2022", headers={**AUTH, "Range": "bytes=0-3"})
+    assert other.status_code == 503
+
+
+def test_dados_planos_so_na_externa(client: TestClient, gold_stack: dict[str, Any]) -> None:  # noqa: F811
+    path = KPI + "/dados.csv?level=uf"
+    assert client.get(path).status_code == 401
+    portal = gold_stack["client"]
+    assert portal.get(path).status_code == 404
+    for app in (portal.app, create_app(None, ApiSettings(mode="admin"))):
+        assert "/api/v1/kpis/{kpi_id}/dados.{formato}" not in app.openapi()["paths"]
+    assert client.get(KPI + "/dados.csv", headers=AUTH).status_code == 422
+    assert client.get(path + "&level=brasil", headers=AUTH).status_code == 422
+    assert client.get(KPI + "/dados.json?level=uf", headers=AUTH).status_code == 422
+
+
+def test_dados_planos_recusam_blocos_exclusivos(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deps = cast(FastAPI, client.app).state.deps
+    cfg = deps.kpis.kpi(deps.resolver.current(), EXPORT["kpi_id"])
+    exclusive = cfg.model_copy(update={"exclusive_dimensions": True})
+    monkeypatch.setattr(deps.kpis, "kpi", lambda *_args: exclusive)
+    response = client.get(KPI + "/dados.csv?level=uf&dimensions=c86,c2", headers=AUTH)
+    assert response.status_code == 422
+    assert "um endereço para cada detalhamento" in response.json()["error"]["message"]
+
+
+def test_dados_planos_respeitam_tetos(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    state = cast(FastAPI, client.app).state
+    path = KPI + "/dados.csv?level=uf"
+    state.deps.settings = API.model_copy(update={"export_max_rows": 53})
+    assert client.get(path, headers=AUTH).status_code == 413
+    state.external.plans["piloto"] = replace(PLAN, rows_per_file=54)
+    assert client.get(path, headers=AUTH).status_code == 200
+    assert client.post("/api/v1/exports", json=EXPORT, headers=AUTH).status_code == 413
+    state.external.plans["piloto"] = replace(PLAN, rows_per_file=1)
+    refused = client.get(path + "&periods=2022", headers=AUTH)
+    assert refused.status_code == 413
+    assert refused.json()["error"]["code"] == "too_large"
+    assert "limite de 1" in refused.json()["error"]["message"]
+    state.external.plans["piloto"] = PLAN
+    engine = state.deps.engine
+    monkeypatch.setenv("ODB_DUCKDB_EXPORT_MAX_ROWS", "10")
+    ceiling = DuckDBConfig.from_settings(Settings()).export_max_rows
+    assert ceiling == 10
+    monkeypatch.setattr(engine, "_config", replace(engine._config, export_max_rows=ceiling))
+    cut = client.get(path + "&periods=2022", headers=AUTH)
+    assert cut.status_code == 413
+    assert "motor" in cut.json()["error"]["message"]
+
+
+def test_dados_planos_municipais_em_lotes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fixture só publica a 9606 até UF. Em duas tabelas Delta temporárias,
+    # associe as observações de teste a um município de cada UF da geografia real.
+    state = cast(FastAPI, client.app).state
+    deps = state.deps
+    ctx = deps.resolver.current()
+    indicator = deps.kpis.kpi(ctx, EXPORT["kpi_id"]).indicator
+    tables = dict(ctx.release.tables)
+    geo = pl.read_delta(tables["dim_geography"].storage_uri)
+    towns = (
+        geo.filter(pl.col("level_id") == "municipio")
+        .group_by("uf_code")
+        .agg(pl.col("geography_key").min().alias("municipio"))
+    )
+    mapping = dict(zip("uf:" + towns["uf_code"], towns["municipio"], strict=True))
+    obs = (
+        pl.read_delta(tables["indicator_observation"].storage_uri)
+        .filter((pl.col("indicator_id") == indicator) & (pl.col("level_id") == "uf"))
+        .with_columns(
+            pl.col("geography_key").replace_strict(mapping),
+            level_id=pl.lit("municipio"),
+        )
+    )
+    indicators = pl.read_delta(tables["dim_indicator"].storage_uri).with_columns(
+        pl.when(pl.col("indicator_id") == indicator)
+        .then(pl.lit(["municipio"]))
+        .otherwise(pl.col("available_levels"))
+        .alias("available_levels")
+    )
+    for name, data in (("indicator_observation", obs), ("dim_indicator", indicators)):
+        uri = tables[name].storage_uri + "-municipal"
+        data.write_delta(uri)
+        tables[name] = replace(tables[name], storage_uri=uri, delta_version=0)
+    release = replace(ctx.release, release_id="municipal", tables=tables)
+    deps.resolver = ReleaseResolver(lambda: release, ttl_s=0)
+    body = {**EXPORT, "format": "csv", "level": "municipio", "dimensions": ["c2"]}
+    single = client.post("/api/v1/exports", json=body, headers=AUTH)
+    assert single.status_code == 200, single.text
+    with zipfile.ZipFile(io.BytesIO(single.content)) as archive:
+        expected = archive.read("dados.csv")
+    read = Mock(wraps=deps.kpis.export_rows)
+    monkeypatch.setattr(deps.kpis, "export_rows", read)
+    path = KPI + "/dados.csv?level=municipio&dimensions=c2"
+    batched = client.get(path, headers=AUTH)
+    assert batched.status_code == 200, batched.text
+    assert _sem_total(batched.content).equals(_sem_total(expected))
+    assert int(batched.headers["x-odb-rows"]) == len(mapping) * 2 * 3
+    assert {call.kwargs["within"] for call in read.call_args_list} == set(mapping)
+    assert read.call_count == len(mapping)
+    parquet = client.get(path.replace(".csv", ".parquet"), headers=AUTH)
+    assert parquet.status_code == 200
+    meta = json.loads(pl.read_parquet_metadata(io.BytesIO(parquet.content))["odb_metadata"])
+    assert meta["filtros"]["within"] is None
+    assert len(meta["blocos"]) == 1
+    assert meta["blocos"][0]["rows"] == meta["linhas"] == len(mapping) * 2 * 3
+    assert meta["blocos"][0]["periods_exported"] == ["2010", "2022"]
+    read.reset_mock()
+    scoped = client.get(path + "&within=uf:29&periods=2022", headers=AUTH)
+    assert scoped.status_code == 200
+    assert scoped.headers["x-odb-rows"] == "3"
+    read.assert_called_once()
+    state.external.plans["piloto"] = replace(PLAN, rows_per_file=6)
+    assert client.get(path, headers=AUTH).status_code == 413
+
+
+@pytest.mark.parametrize("path", ["/api/v1/query", KPI + "/dados.csv?level=uf"])
+def test_busy_and_quota(
+    client: TestClient, usage: Mock, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "FLAT_QUEUE_SECONDS", 0.05)
     external = cast(FastAPI, client.app).state.external
     external.slots = asyncio.Semaphore(0)
     external.plans["piloto"] = replace(PLAN, requests_per_minute=1)
-    busy = client.post("/api/v1/query", json=QUERY, headers=AUTH)
+    busy = (
+        client.post(path, json=QUERY, headers=AUTH)
+        if path == "/api/v1/query"
+        else client.get(path, headers=AUTH)
+    )
     assert busy.status_code == 503
     assert busy.json()["error"]["code"] == "ocupado"
     assert busy.headers["retry-after"] == "5"
@@ -585,6 +855,7 @@ def test_keycloak_refusals(login: Login) -> None:
     for headers in ({}, AUTH, jwt("outro"), {"Authorization": "Bearer incompleto"}):
         response = client.get("/api/v1/conta", headers=headers)
         assert response.status_code == 401
+        assert response.headers["www-authenticate"] == CHALLENGE
         assert response.json()["error"]["code"] == "token_invalido"
     assert info.call_count == 2
     info.return_value = httpx.Response(403)
@@ -716,3 +987,17 @@ def test_cadastro_so_no_get_com_verificacao_do_userinfo(
     assert session.call_args.kwargs == {"signup_plan": ""}
     external.api = API.model_copy(update={"externa_signup_plan": "inexistente"})
     assert client.get(path, headers=jwt()).status_code == 503
+
+
+def test_dados_planos_esperam_na_fila(client: TestClient, usage: Mock) -> None:
+    """Um pedido de dados planos espera a vaga em vez de receber 503 na hora."""
+    external = cast(FastAPI, client.app).state.external
+    external.slots = asyncio.Semaphore(0)
+    portal = client.portal
+    assert portal is not None
+    # A vaga abre depois de 0,3 s, bem antes da espera máxima de 60 s.
+    timer = threading.Timer(0.3, lambda: portal.call(external.slots.release))
+    timer.start()
+    response = client.get(KPI + "/dados.csv?level=uf", headers=AUTH)
+    timer.join()
+    assert response.status_code == 200, response.text

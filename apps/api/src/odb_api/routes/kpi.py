@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import dataclasses
+import io
 from typing import Annotated, Any, Literal, cast
 
 import polars as pl
+import pyarrow.parquet as pq
 from fastapi import APIRouter, Path, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 
 from odb_api import export_bi, exports
 from odb_api.dictionaries import DictionaryEntryOut, DictionaryIndexOut, load_dictionaries
+from odb_api.external.flat_cache import flat_key
+from odb_api.gold import NotFoundError
 from odb_api.routes.common import ERRORS, GEOGRAPHY_KEY, ID, PERIOD, Cats, Ctx, Deps, Dims, Periods
 from odb_api.schemas import (
     MAX_OFFSET,
@@ -25,6 +29,7 @@ from odb_api.schemas import (
     NavigationOut,
     PivotOut,
     PortalIndexOut,
+    Provenance,
     SeasonalOut,
     SeriesOut,
     TableOut,
@@ -33,6 +38,7 @@ from odb_semantics import SemanticError
 
 navigation_router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
+flat_router = APIRouter(prefix="/api/v1", tags=["dados"], responses=ERRORS)
 KpiId = Annotated[str, Path(pattern=ID)]
 Level = Annotated[str, Query(pattern=ID, description="Nível territorial, ex.: uf.")]
 Period = Annotated[str | None, Query(pattern=PERIOD, description="Padrão: o mais recente.")]
@@ -431,18 +437,142 @@ def _bi_package(
     return export_bi.render_bi(data, meta, bi_ctx), f"{base.kpi_id}_{where}_bi.zip"
 
 
-@router.post(
-    "/exports",
-    summary="Exportação de um KPI",
-    response_class=Response,
-    responses={
-        200: {"content": {t: {} for t in exports.MEDIA_TYPES.values()}},
-        413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
-    },
-)
-def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
-    """CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados."""
-    limit = exports.row_limit(body.kpi_id, d.settings.export_max_rows)
+def _export_block(
+    d: Deps,
+    ctx: Ctx,
+    body: ExportIn,
+    *,
+    level: str,
+    grain: str | None,
+    periods: list[str],
+    dimensions: list[str],
+    limit: int,
+    total: int,
+    by_address: bool,
+    labels: dict[str, str],
+    unit: str,
+) -> tuple[pl.DataFrame, list[str], Provenance, str]:
+    """Lê um recorte lógico. Cada lote municipal usa o mesmo release e o saldo do arquivo."""
+    cuts: list[str | None] = [body.within]
+    if by_address and level == "municipio" and body.within is None:
+        cuts = [
+            g["geography_key"]
+            for g in d.gold.search_geographies(
+                ctx, text=None, levels=("uf",), within=None, limit=100
+            )
+        ]
+        if not cuts or len(cuts) != d.gold.geography_counts(ctx, None).get("uf"):
+            raise SemanticError("não foi possível identificar todas as UFs do release")
+
+    frames: list[pl.DataFrame] = []
+    provenances = []
+    for within in cuts:
+        cfg, dims, obs, prov = d.kpis.export_rows(
+            ctx,
+            body.kpi_id,
+            level=level,
+            periods=periods,
+            within=within,
+            dimensions=dimensions,
+            max_rows=limit - total,
+            grain=grain,
+            correction=body.correction,
+            categories=body.categories,
+        )
+        total += len(obs)
+        if total > limit or prov.truncated:
+            if by_address:
+                reason = (
+                    f"o arquivo excede o limite de {limit:,} linhas".replace(",", ".")
+                    if total > limit
+                    else "um lote excede o limite de linhas do motor de consulta"
+                )
+                raise exports.ExportTooLargeError(
+                    f"{reason}. Restrinja os períodos ou o território."
+                )
+            msg = (
+                f"a exportação passa do limite de {limit:,} linhas".replace(",", ".")
+                + "; desmarque níveis, grãos ou detalhes, ou recorte por um estado; "
+                "para um extrato completo, use o contato do portal"
+            )
+            raise exports.ExportTooLargeError(msg)
+        provenances.append(prov)
+        if not frames:
+            # Só depois de validar o primeiro lote, uma vez para o recorte inteiro.
+            category_names = {k: c["name"] for k, c in d.gold.categories(ctx).items()}
+            ufs = {
+                g["geography_key"]: g["uf_abbreviation"]
+                for g in d.gold.search_geographies(
+                    ctx, text=None, levels=(level,), within=body.within, limit=50_000
+                )
+            }
+            series = d.gold.series(ctx).get(cfg.indicator)
+        unit_text = (
+            f"{unit} a preços de {prov.price_base} ({prov.correction_label})"
+            if prov.correction
+            else unit
+        )
+        frames.append(
+            exports.frame(
+                obs,
+                series=series,
+                dims=dims,
+                labels=labels,
+                category_names=category_names,
+                ufs=ufs,
+                unit=unit_text,
+            )
+        )
+        del obs
+    data = exports.concat(frames)
+    if by_address and level == "municipio":
+        # A consulta ordena por período, território e breakdown_key. Cada município
+        # pertence a um lote só, então a ordenação estável conserva as categorias.
+        data = data.sort("periodo", "geography_key", maintain_order=True)
+    return data, dims, exports.merge_provenance(provenances, ctx.release_id), unit_text
+
+
+def _total_flags(d: Deps, ctx: Ctx, data: pl.DataFrame, dims: list[str]) -> pl.DataFrame:
+    """Uma coluna ``<classificação>_e_total`` por dimensão (dados planos, ADR-0067).
+
+    O arquivo traz o Total e as categorias juntos; no BI, filtrar ``_e_total`` falso evita
+    somar o mesmo total duas vezes. Classificação sem Total no release não ganha a coluna.
+    """
+    flags = []
+    for dim in dims:
+        column = f"{dim}_category_key"
+        if column not in data.columns:
+            continue
+        try:
+            total = d.gold.total_category(ctx, dim)["category_key"]
+        except NotFoundError:
+            continue
+        flags.append((pl.col(column) == total).alias(f"{dim}_e_total"))
+    return data.with_columns(flags) if flags else data
+
+
+def _period_columns(data: pl.DataFrame) -> pl.DataFrame:
+    """Datas e rótulo do período ao lado do código (dados planos, ADR-0067).
+
+    Mesmas regras do calendário do pacote BI (ADR-0013, ADR-0065): o Power BI ganha um
+    eixo de datas sem converter ``2024M01``. Período fora do calendário fica sem datas.
+    """
+    if data.is_empty():
+        return data
+    calendar = export_bi.period_calendar(data["periodo"].unique().to_list()).select(
+        pl.col("periodo_key").alias("periodo"),
+        pl.col("inicio").alias("periodo_inicio"),
+        pl.col("fim").alias("periodo_fim"),
+        pl.col("rotulo_curto").alias("periodo_rotulo"),
+        pl.col("ano"),
+    )
+    return data.join(calendar, on="periodo", how="left", maintain_order="left")
+
+
+def _flat_export(
+    d: Deps, ctx: Ctx, body: ExportIn, *, limit: int, by_address: bool
+) -> tuple[pl.DataFrame, dict[str, Any], export_bi.BiContext]:
+    """Linhas e metadados da ADR-0043, antes da escolha do formato de entrega."""
     levels = body.levels or [body.level]
     grains: list[str | None] = list(body.grains) or [body.grain]
     multi = len(levels) > 1 or len(grains) > 1 or bool(body.levels or body.grains)
@@ -450,11 +580,11 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
     blocks: list[dict[str, Any]] = []
     provenances = []
     all_dims: list[str] = []
-    all_labels: dict[str, str] = {}
     unit_text = ""
     total = 0
     published = d.kpis.published_grain(ctx, body.kpi_id)
     cfg = d.kpis.kpi(ctx, body.kpi_id)
+    labels = {dim.classification: dim.label for dim in cfg.dimensions}
     indicator = d.gold.indicators(ctx)[cfg.indicator]
     selected_grains = {grain or published for grain in grains}
     if set(body.periods_by_grain) - selected_grains:
@@ -468,23 +598,30 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
             or len(body.dimensions) <= 1
             or cfg.can_cross(list(body.dimensions), level)
         )
+        if by_address and not crossable:
+            raise SemanticError(
+                "Essas dimensões não se cruzam neste nível. Use um endereço para cada detalhamento."
+            )
         dim_sets = [list(body.dimensions)] if crossable else [[x] for x in body.dimensions]
         for grain, dim_set in ((g, ds) for g in grains for ds in dim_sets):
-            kpi_cfg, dims, obs, prov = d.kpis.export_rows(
-                ctx,
-                body.kpi_id,
-                level=level,
-                periods=body.periods_by_grain.get(
-                    cast(Grain, grain or published), body.periods if not multi else []
-                ),
-                within=body.within,
-                dimensions=dim_set,
-                max_rows=limit - total,
-                grain=grain,
-                correction=body.correction,
-                categories=body.categories,
+            periods = body.periods_by_grain.get(
+                cast(Grain, grain or published), body.periods if not multi else []
             )
-            total += len(obs)
+            part, dims, prov, unit_text = _export_block(
+                d,
+                ctx,
+                body,
+                level=level,
+                periods=periods,
+                dimensions=dim_set,
+                limit=limit,
+                total=total,
+                grain=grain,
+                by_address=by_address,
+                labels=labels,
+                unit=indicator["unit"],
+            )
+            total += part.height
             all_dims = list(dict.fromkeys([*all_dims, *dims]))
             provenances.append(prov)
             block_id = f"bloco-{len(blocks) + 1}"
@@ -495,11 +632,9 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                     "grain": grain or published,
                     "dimensions": dims,
                     "categories": body.categories,
-                    "periods_requested": body.periods_by_grain.get(
-                        cast(Grain, grain or published), body.periods if not multi else []
-                    ),
-                    "periods_exported": sorted({o.period for o in obs}),
-                    "rows": len(obs),
+                    "periods_requested": periods,
+                    "periods_exported": part["periodo"].unique().sort().to_list(),
+                    "rows": part.height,
                     "provenance": prov.model_dump(),
                     "time_aggregation": indicator.get("time_aggregation")
                     if grain and grain != published
@@ -509,43 +644,10 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                     ),
                 }
             )
-            # prov.truncated: o motor de consulta cortou o resultado no próprio teto
-            # (duckdb_max_rows). Nunca entregar um arquivo incompleto como se fosse inteiro.
-            if total > limit or prov.truncated:
-                msg = (
-                    f"a exportação passa do limite de {limit:,} linhas".replace(",", ".")
-                    + "; desmarque níveis, grãos ou detalhes, ou recorte por um estado; "
-                    "para um extrato completo, use o contato do portal"
-                )
-                raise exports.ExportTooLargeError(msg)
-            categories = d.gold.categories(ctx)
-            labels = {dim.classification: dim.label for dim in kpi_cfg.dimensions}
-            all_labels.update(labels)
-            ufs = {
-                g["geography_key"]: g["uf_abbreviation"]
-                for g in d.gold.search_geographies(
-                    ctx, text=None, levels=(level,), within=body.within, limit=50_000
-                )
-            }
-            series = d.gold.series(ctx).get(kpi_cfg.indicator)
-            unit_text = (
-                f"{indicator['unit']} a preços de {prov.price_base} ({prov.correction_label})"
-                if prov.correction
-                else indicator["unit"]
-            )
-            part = exports.frame(
-                obs,
-                series=series,
-                dims=dims,
-                labels=labels,
-                category_names={k: c["name"] for k, c in categories.items()},
-                ufs=ufs,
-                unit=unit_text,
-            )
             part = part.with_columns(
                 pl.lit(block_id).alias("block_id"),
-                pl.lit(kpi_cfg.id).alias("kpi_id"),
-                pl.lit(kpi_cfg.indicator).alias("indicator_id"),
+                pl.lit(cfg.id).alias("kpi_id"),
+                pl.lit(cfg.indicator).alias("indicator_id"),
                 pl.lit(ctx.release_id).alias("release_id"),
             )
             if multi:
@@ -558,12 +660,14 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
                 )
             frames.append(part)
     data = exports.concat(frames)
+    if by_address:
+        data = _period_columns(_total_flags(d, ctx, data, all_dims))
     data = data.with_row_index("row_id", offset=1)
     prov = exports.merge_provenance(provenances, ctx.release_id)
     found = d.catalog.datasets(indicator["dataset_id"])
     meta = exports.metadata(
         display=d.kpis.display(str(indicator.get("unit") or "")),
-        kpi={"kpi_id": kpi_cfg.id, "label": kpi_cfg.label},
+        kpi={"kpi_id": cfg.id, "label": cfg.label},
         indicator=indicator,
         dataset=(
             {k: v for k, v in found[0].items() if k not in {"description"}} if found else None
@@ -580,40 +684,49 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
         },
         provenance=prov,
         rows=data.height,
-        documentation=(
-            dictionaries.entry(kpi_cfg.id) if kpi_cfg.id in dictionaries.documents else None
-        )
+        documentation=(dictionaries.entry(cfg.id) if cfg.id in dictionaries.documents else None)
         if (dictionaries := load_dictionaries(d.settings.dictionaries_dir))
         else None,
         blocks=blocks,
         columns=data.schema,
-        series=d.gold.series(ctx).get(kpi_cfg.indicator),
+        series=d.gold.series(ctx).get(cfg.indicator),
     )
+    base = export_bi.BiContext(
+        kpi_id=cfg.id,
+        kpi_label=cfg.label,
+        indicator=indicator,
+        unit=unit_text,
+        correction=body.correction,
+        release_id=ctx.release_id,
+        dims=all_dims,
+        labels=labels,
+        categories={},
+        geographies=[],
+    )
+    return data, meta, base
+
+
+@router.post(
+    "/exports",
+    summary="Exportação de um KPI",
+    response_class=Response,
+    responses={
+        200: {"content": {t: {} for t in exports.MEDIA_TYPES.values()}},
+        413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
+    },
+)
+def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
+    """CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados."""
+    limit = exports.row_limit(body.kpi_id, d.settings.export_max_rows)
+    data, meta, base = _flat_export(d, ctx, body, limit=limit, by_address=False)
+    levels = body.levels or [body.level]
     where = "niveis" if len(levels) > 1 else levels[0]
     content, name = (
-        _bi_package(
-            d,
-            ctx,
-            data,
-            meta,
-            export_bi.BiContext(
-                kpi_id=kpi_cfg.id,
-                kpi_label=kpi_cfg.label,
-                indicator=indicator,
-                unit=unit_text,
-                correction=body.correction,
-                release_id=ctx.release_id,
-                dims=all_dims,
-                labels=all_labels,
-                categories={},
-                geographies=[],
-            ),
-            where,
-        )
+        _bi_package(d, ctx, data, meta, base, where)
         if body.format == "bi"
         else (
             exports.render(data, meta, body.format),
-            f"{kpi_cfg.id}_{where}.{exports.EXTENSIONS[body.format]}",
+            f"{base.kpi_id}_{where}.{exports.EXTENSIONS[body.format]}",
         )
     )
     request.state.rows = data.height
@@ -625,7 +738,108 @@ def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
             "X-ODB-Release": ctx.release_id,
             # Lidos pelo log de acesso do Caddy para contar downloads (ADR-0027): o corpo
             # do POST não aparece no log.
-            "X-ODB-KPI": kpi_cfg.id,
+            "X-ODB-KPI": base.kpi_id,
             "X-ODB-Format": body.format,
         },
     )
+
+
+@flat_router.get(
+    "/kpis/{kpi_id}/dados.{formato}",
+    summary="Dados planos de um KPI para BI",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "CSV com BOM ou Parquet com metadados, uma linha por observação",
+            "content": {"text/csv": {}, exports.MEDIA_TYPES["parquet"]: {}},
+            "headers": {
+                name: {"schema": {"type": "integer" if name == "X-ODB-Rows" else "string"}}
+                for name in (
+                    "Content-Disposition",
+                    "X-ODB-Release",
+                    "X-ODB-Rows",
+                    "X-ODB-KPI",
+                    "X-ODB-Format",
+                )
+            },
+        },
+        413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
+    },
+)
+def flat_data(
+    request: Request,
+    d: Deps,
+    ctx: Ctx,
+    kpi_id: KpiId,
+    formato: Literal["csv", "parquet"],
+    level: Level,
+    dims: Dims,
+    cats: Cats,
+    periods: Periods,
+    within: Within = None,
+    grain: GrainQ = None,
+    correction: CorrectionQ = None,
+) -> Response:
+    """Um nível por endereço. Sem ``periods``, inclui todos os períodos publicados."""
+    if len(request.query_params.getlist("level")) != 1:
+        raise SemanticError("Use um endereço para cada nível territorial.")
+    # Os parâmetros já passaram pelos validadores das rotas de KPI. A lista de
+    # períodos do GET não tem o teto de 50 itens do corpo do POST.
+    body = ExportIn.model_construct(
+        kpi_id=kpi_id,
+        level=level,
+        within=within,
+        periods=periods,
+        dimensions=dims,
+        categories=cats,
+        grain=grain,
+        correction=correction,
+        format=formato,
+    )
+    plan = request.state.quota.plan
+    limit = plan.rows_per_file
+    if limit is None:
+        limit = exports.row_limit(kpi_id, d.settings.export_max_rows)
+
+    def headers(rows: int) -> dict[str, str]:
+        return {
+            "Content-Disposition": f'attachment; filename="{kpi_id}_{level}.{formato}"',
+            "X-ODB-Release": ctx.release_id,
+            "X-ODB-Rows": str(rows),
+            "X-ODB-KPI": kpi_id,
+            "X-ODB-Format": formato,
+        }
+
+    if formato == "csv":
+        data, _, _ = _flat_export(d, ctx, body, limit=limit, by_address=True)
+        buffer = io.BytesIO()
+        data.write_csv(buffer, include_bom=True)
+        request.state.rows = data.height
+        return Response(
+            buffer.getvalue(), media_type="text/csv; charset=utf-8", headers=headers(data.height)
+        )
+    # O conector Parquet do Power BI lê aos saltos (``Range``): o arquivo fica pronto
+    # por uma hora e o FileResponse atende os intervalos.
+    cache = request.app.state.external.flat_cache
+    key = flat_key(ctx.release_id, plan.name, request.url.path, request.query_params.multi_items())
+    # As linhas contam na quota só quando o arquivo é gerado: o Power BI baixa o mesmo
+    # arquivo várias vezes (prévia, carga, novas tentativas), e servi-lo pronto é barato.
+    path = cache.get(key)
+    if path is None:
+        data, meta, _ = _flat_export(d, ctx, body, limit=limit, by_address=True)
+        path = cache.put(key, exports.render(data, meta, "parquet"))
+        rows = request.state.rows = data.height
+    else:
+        rows = pq.read_metadata(path).num_rows
+    return FileResponse(path, media_type=exports.MEDIA_TYPES["parquet"], headers=headers(rows))
+
+
+# HEAD informa tamanho e ``Accept-Ranges`` antes da leitura aos saltos. Fica fora do
+# OpenAPI para não duplicar a operação.
+flat_router.add_api_route(
+    "/kpis/{kpi_id}/dados.{formato}",
+    flat_data,
+    methods=["HEAD"],
+    include_in_schema=False,
+    response_class=Response,
+)

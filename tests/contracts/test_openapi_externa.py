@@ -32,6 +32,14 @@ def test_external_openapi_matches_reference() -> None:
                 assert "security" not in operation
             else:
                 account = path == "/api/v1/conta" or path.startswith("/api/v1/conta/")
-                scheme = "keycloak" if account else "chave"
-                assert operation["security"] == [{scheme: []}]
-                assert current["components"]["securitySchemes"][scheme]["scheme"] == "bearer"
+                if account:
+                    assert operation["security"] == [{"keycloak": []}]
+                else:
+                    # A chave vale como Bearer ou como senha da Básica (ADR-0067).
+                    assert operation["security"] == [{"chave": []}, {"basica": []}]
+    schemes = current["components"]["securitySchemes"]
+    assert schemes["keycloak"]["scheme"] == "bearer"
+    assert schemes["chave"]["scheme"] == "bearer"
+    assert schemes["basica"]["scheme"] == "basic"
+    flat = current["paths"]["/api/v1/kpis/{kpi_id}/dados.{formato}"]["get"]
+    assert {p["name"] for p in flat["parameters"]} >= {"kpi_id", "formato", "level", "periods"}

@@ -3,8 +3,11 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
+import { PowerQuerySteps } from "@/app/api/documentacao/PowerQuerySteps";
+import { CodeBlock } from "@/components/docs/CodeBlock";
 import { PeriodFilter } from "@/components/PeriodFilter";
-import { grainPeriods } from "@/lib/state";
+import { buildPowerQuery } from "@/lib/powerQuery";
+import { canCross, familyCrosses, grainPeriods } from "@/lib/state";
 import { useAsync } from "@/lib/useAsync";
 import { api } from "@/lib/api";
 import { legendLine, pngBlob, saveBlob, svgBlob } from "@/lib/download";
@@ -17,12 +20,14 @@ import type { ExportFormat, Kpi } from "@/lib/types";
 
 // "bi" (ADR-0065): ZIP com fato e dimensões, em estrela ou floco de neve; o rótulo
 // tem texto e vem das mensagens.
-const FORMATS: { id: ExportFormat; label?: string }[] = [
+type Format = ExportFormat | "powerbi";
+const FORMATS: { id: Format; label?: string }[] = [
   { id: "csv", label: "CSV" },
   { id: "xlsx", label: "XLSX" },
   { id: "parquet", label: "Parquet" },
   { id: "json", label: "JSON" },
   { id: "bi" },
+  { id: "powerbi" },
 ];
 
 function useExportRun() {
@@ -108,7 +113,9 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
   const states = useAsync(open ? () => api.geographies("uf") : null, [open]);
   const [optionsRetry, setOptionsRetry] = useState(0);
   const options = useAsync(open ? () => api.exportOptions(kpi.kpi_id, chosenWithin) : null, [open, kpi.kpi_id, chosenWithin], optionsRetry);
-  const [format, setFormat] = useState<ExportFormat>("csv");
+  const [format, setFormat] = useState<Format>("csv");
+  const powerBi = format === "powerbi";
+  const [queries, setQueries] = useState<ReturnType<typeof buildPowerQuery>[] | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
@@ -124,6 +131,7 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
   };
   const close = () => {
     setOpen(false);
+    setQueries(null);
     opener.current?.focus();
   };
   useEffect(() => {
@@ -132,7 +140,7 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, queries]);
 
   const all = chosenLevels.length === levels.length && chosenGrains.length === grains.length && chosenDims.length === kpi.dimensions.length;
   const selectAll = () => {
@@ -141,7 +149,16 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
     setDims(kpi.dimensions.map((d) => d.classification_id));
     setPeriodSelection({});
   };
-  const crossable = !kpi.exclusive_dimensions || chosenDims.length < 2;
+  const compatible = (dims: string[]) =>
+    familyCrosses(kpi, dims) && chosenLevels.every((l) =>
+      (!kpi.exclusive_dimensions || canCross(kpi, dims, l)) &&
+      kpi.dimensions.every((d) => !dims.includes(d.classification_id) || !d.levels?.length || d.levels.includes(l)),
+    );
+  const invalidDetails = powerBi && !compatible(chosenDims);
+  const blockedDetails = powerBi ? kpi.dimensions.filter((d) =>
+    !chosenDims.includes(d.classification_id) && !compatible([...chosenDims, d.classification_id]),
+  ) : [];
+  const crossable = powerBi ? !invalidDetails : !kpi.exclusive_dimensions || chosenDims.length < 2;
   const grainList = chosenGrains.length ? chosenGrains : [""];
   const availablePeriods = (g: string) => {
     const lists = chosenLevels.map((l) => grainPeriods(kpi, g || null, l).periods);
@@ -153,11 +170,28 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
   const rows = options.data ? estimateRows(kpi, chosenLevels, chosenGrains, chosenDims, crossable, { counts: options.data.territory_counts, periods: Object.fromEntries(grainList.filter((g) => periodSelection[g]).map((g) => [g, effectivePeriods[g]!])) }) : null;
   const maxRows = options.data?.max_rows ?? exportRowLimit(kpi.kpi_id);
   const tooMany = rows !== null && rows > maxRows;
-  const emptyPeriods = grainList.some((g) => !effectivePeriods[g]?.length);
+  const emptyPeriods = grainList.some((g) => (powerBi && !periodSelection[g])
+    ? chosenLevels.some((l) => !grainPeriods(kpi, g || null, l).periods.length)
+    : !effectivePeriods[g]?.length);
   const excessiveSelection = grainList.some((g) => periodSelection[g] && (effectivePeriods[g]?.length ?? 0) > 120);
   const noTerritories = options.data && chosenLevels.every((l) => !options.data!.territory_counts[l]);
   const toggle = (list: string[], set: (v: string[]) => void, order: string[], id: string, on: boolean) =>
     set(order.filter((x) => (x === id ? on : list.includes(x))));
+  const showQueries = () => {
+    const queries = chosenLevels.flatMap((level) =>
+      grainList.map((grain) => buildPowerQuery({
+        kpiId: kpi.kpi_id,
+        level,
+        dimensions: chosenDims,
+        categories,
+        within: chosenWithin,
+        grain: grain === grains[0]?.grain ? null : grain,
+        periods: periodSelection[grain] ? effectivePeriods[grain] : undefined,
+        correction,
+      })),
+    );
+    setQueries(queries);
+  };
 
   return (
     <div className="export-wrap">
@@ -181,17 +215,32 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
           {error}
         </p>
       ) : null}
+      {open ? <button type="button" className="dialog-backdrop" tabIndex={-1} aria-label={t("cancel")} onClick={close} /> : null}
       {open ? (
-        <>
-          <button type="button" className="dialog-backdrop" tabIndex={-1} aria-label={t("cancel")} onClick={close} />
-          <div ref={dialog} className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
-            <div className="export-dialog-head">
-              <h2 id="export-title">{t("dialogTitle")}</h2>
+        <div ref={dialog} className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
+          <div className="export-dialog-head">
+            <h2 id="export-title">{t(queries ? "formatPowerBi" : "dialogTitle")}</h2>
+            {queries ? (
+              <button type="button" className="text-btn" onClick={() => setQueries(null)}>{t("editQuery")}</button>
+            ) : (
               <button type="button" className="text-btn" onClick={all ? reset : selectAll}>
                 {all ? t("selectCurrent") : t("selectAll")}
               </button>
+            )}
+          </div>
+          {queries ? <>
+            {queries.map(({ name, code }) => (
+              <section key={name} aria-label={name}>
+                <h3>{name}</h3>
+                <CodeBlock language="powerquery" code={code} />
+              </section>
+            ))}
+            <PowerQuerySteps />
+            <div className="export-dialog-actions">
+              <button type="button" onClick={close}>{t("closeQueries")}</button>
             </div>
-            <p className="muted small">{t("dialogLead")}</p>
+          </> : <>
+            <p className="muted small">{t(powerBi ? "powerBiNote" : "dialogLead")}</p>
             <div className="export-dialog-body">
               <label className="field">
                 {t("state")}
@@ -226,7 +275,7 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
                         disabled={chosenGrains.length === 1 && chosenGrains.includes(g.grain)}
                         onChange={(e) => toggle(chosenGrains, setGrains, grains.map((x) => x.grain), g.grain, e.target.checked)}
                       />
-                      {g.label}
+                      {g.label}{" "}
                       <span className="check-note">{i === 0 ? t("published") : t("derived")}</span>
                     </label>
                   ))}
@@ -262,6 +311,7 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
                       <input
                         type="checkbox"
                         checked={chosenDims.includes(d.classification_id)}
+                        disabled={blockedDetails.includes(d)}
                         onChange={(e) =>
                           toggle(chosenDims, setDims, kpi.dimensions.map((x) => x.classification_id), d.classification_id, e.target.checked)
                         }
@@ -269,7 +319,8 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
                       {d.label}
                     </label>
                   ))}
-                  {!crossable ? <p className="grain-note">{t("marginal")}</p> : null}
+                  {invalidDetails || blockedDetails.length ? <p className="muted small">{t("powerBiDetails")}</p> : null}
+                  {!powerBi && !crossable ? <p className="grain-note">{t("marginal")}</p> : null}
                 </fieldset>
               ) : null}
               <fieldset>
@@ -277,20 +328,23 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
                 {FORMATS.map((f) => (
                   <label key={f.id} className="check small">
                     <input type="radio" name="formato" checked={format === f.id} onChange={() => setFormat(f.id)} />
-                    {f.label ?? t("formatBi")}
+                    {f.label ?? t(f.id === "powerbi" ? "formatPowerBi" : "formatBi")}
                   </label>
                 ))}
                 {format === "bi" ? <p className="muted small">{t("biNote")}</p> : null}
               </fieldset>
             </div>
-            <p className={tooMany ? "error" : "muted small"} role="status">
-              {rows === null ? t("estimating") : t(tooMany ? "estimateTooMany" : "estimate", { rows: rows.toLocaleString("pt-BR"), max: maxRows.toLocaleString("pt-BR") })}
+            <p className={tooMany && !powerBi ? "error" : "muted small"} role="status">
+              {rows === null ? t("estimating") : t(
+                powerBi ? (tooMany ? "powerBiWarning" : "powerBiEstimate") : (tooMany ? "estimateTooMany" : "estimate"),
+                { rows: rows.toLocaleString("pt-BR"), max: maxRows.toLocaleString("pt-BR") },
+              )}
             </p>
             {options.error ? <p className="error" role="alert">{t("optionsError")} <button type="button" onClick={() => setOptionsRetry((n) => n + 1)}>{t("retry")}</button></p> : null}
             {emptyPeriods ? <p className="error" role="alert">{t("choosePeriods")}</p> : null}
             {excessiveSelection ? <p className="error" role="alert">{t("periodLimit")}</p> : null}
             {noTerritories ? <p className="error" role="alert">{t("noTerritories")}</p> : null}
-            {tooMany ? <p className="muted small">{t("fullExtract")} {process.env.NEXT_PUBLIC_CONTACT_URL ? <a href={process.env.NEXT_PUBLIC_CONTACT_URL}>{t("contact")}</a> : null}</p> : null}
+            {tooMany && !powerBi ? <p className="muted small">{t("fullExtract")} {process.env.NEXT_PUBLIC_CONTACT_URL ? <a href={process.env.NEXT_PUBLIC_CONTACT_URL}>{t("contact")}</a> : null}</p> : null}
             <p className="muted small">{t("neverAccumulated")}</p>
             <div className="export-dialog-actions">
               <button type="button" onClick={close}>
@@ -299,8 +353,8 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
               <button
                 type="button"
                 className="primary"
-                disabled={busy || !options.data || emptyPeriods || excessiveSelection || Boolean(noTerritories)}
-                onClick={() =>
+                disabled={busy || !options.data || emptyPeriods || excessiveSelection || Boolean(noTerritories) || invalidDetails}
+                onClick={powerBi ? showQueries : () =>
                   run(async () => {
                     const { blob, filename } = await api.exportFile({
                       kpi_id: kpi.kpi_id,
@@ -320,11 +374,11 @@ export function DataExport({ kpi, level, within = null, dimensions, periods: pan
                   })
                 }
               >
-                {t("download")}
+                {t(powerBi ? "showQueries" : "download")}
               </button>
             </div>
-          </div>
-        </>
+          </>}
+        </div>
       ) : null}
     </div>
   );

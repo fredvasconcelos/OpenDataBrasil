@@ -1,4 +1,5 @@
 import type { CodeSample } from "@/components/docs/CodeTabs";
+import { buildPowerQuery } from "@/lib/powerQuery";
 
 export function tableSamples(texts: { dailyQuota: string; incompletePage: string }): CodeSample[] {
   const dailyQuota = JSON.stringify(texts.dailyQuota);
@@ -187,5 +188,51 @@ resposta <- pedido |>
   req_timeout(120) |>
   requisitar()
 writeBin(resp_body_raw(resposta), paste0("populacao.", extensao))`,
+  },
+];
+
+// Dados planos (ADR-0067): o mesmo endereço do Power BI, sem paginação.
+export const FLAT_QUERY = buildPowerQuery({
+  kpiId: "sinesp_homicidio_doloso",
+  level: "municipio",
+  dimensions: ["sexosinesp"],
+});
+
+export const FLAT_SAMPLES: CodeSample[] = [
+  {
+    language: "python",
+    code: `import io
+import os
+
+import polars as pl
+import requests
+
+resposta = requests.get(
+    "https://api.opendatabrasil.org/api/v1/kpis/sinesp_homicidio_doloso/dados.parquet",
+    params={"level": "uf", "dimensions": "sexosinesp"},
+    headers={"Authorization": f"Bearer {os.environ['ODB_CHAVE']}"},
+    timeout=300,
+)
+resposta.raise_for_status()
+dados = pl.read_parquet(io.BytesIO(resposta.content))
+# Para somar categorias, deixe de fora a linha do Total.
+categorias = dados.filter(~pl.col("sexosinesp_e_total"))
+print(categorias.group_by("ano", "Sexo").agg(pl.col("valor").sum()).sort("ano", "Sexo"))`,
+  },
+  {
+    language: "r",
+    code: `library(httr2)
+library(arrow)
+
+resposta <- request("https://api.opendatabrasil.org/api/v1/kpis/sinesp_homicidio_doloso/dados.parquet") |>
+  req_url_query(level = "uf", dimensions = "sexosinesp") |>
+  req_auth_bearer_token(Sys.getenv("ODB_CHAVE")) |>
+  req_timeout(300) |>
+  req_perform()
+
+dados <- read_parquet(resp_body_raw(resposta))
+# Para somar categorias, deixe de fora a linha do Total.
+categorias <- dados[!dados$sexosinesp_e_total, ]
+aggregate(valor ~ ano + Sexo, data = categorias, FUN = sum)`,
   },
 ];

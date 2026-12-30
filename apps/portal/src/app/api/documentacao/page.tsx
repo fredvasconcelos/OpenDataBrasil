@@ -13,7 +13,8 @@ import { apiRoutes } from "@/lib/apiRoutes";
 import { LICENSE_URLS } from "@/lib/licenses";
 import externalOpenApi from "@/lib/openapi-externa.json";
 
-import { EXPORT_SAMPLES, tableSamples } from "./examples";
+import { EXPORT_SAMPLES, FLAT_QUERY, FLAT_SAMPLES, tableSamples } from "./examples";
+import { PowerQuerySteps } from "./PowerQuerySteps";
 
 export const dynamic = "force-static";
 
@@ -25,7 +26,6 @@ export async function generateMetadata(): Promise<Metadata> {
 const API = "https://api.opendatabrasil.org";
 const SWAGGER = `${API}/docs`;
 const ROUTES = apiRoutes(externalOpenApi, SWAGGER);
-const POWER_QUERY_DOWNLOAD = "/downloads/opendatabrasil-power-query.pq";
 const PYTHON_DOWNLOAD = "/downloads/opendatabrasil_api.py";
 
 // Só rotas que existem em tests/contracts/openapi-externa.json.
@@ -253,19 +253,18 @@ export default async function ApiDocsPage() {
           </Callout>
 
           <h3 id="conexao-direta">{t("powerBi.direct.title")}</h3>
-          <ol>
-            <li>{rich("powerBi.direct.parameter")}</li>
-            <li>{rich("powerBi.direct.editor")}</li>
-            <li>{rich("powerBi.direct.credentials")}</li>
-            <li>{rich("powerBi.direct.functions")}</li>
-          </ol>
-          <p>{rich("powerBi.direct.exportLimit")}</p>
-          <p>
-            <a className="btn-outline" href={POWER_QUERY_DOWNLOAD} download>
-              {t("powerBi.direct.download")}
-            </a>
-          </p>
-          <CodeBlock language="powerquery" code={t.raw("powerBi.direct.code")} />
+          <p>{rich("powerBi.direct.portal")}</p>
+          <p>{rich("powerBi.direct.buffer")}</p>
+          <CodeBlock language="powerquery" code={FLAT_QUERY.code} />
+          <PowerQuerySteps />
+          <p>{rich("powerBi.direct.privacy")}</p>
+          <p>{rich("powerBi.direct.address")}</p>
+          <p>{rich("powerBi.direct.columns")}</p>
+          <Callout kind="warning">
+            <p>{rich("powerBi.direct.totals")}</p>
+          </Callout>
+          <p>{rich("powerBi.direct.oneCut")}</p>
+          <p>{rich("powerBi.direct.limit")}</p>
           <Callout kind="danger">
             <p>{rich("powerBi.keyWarning")}</p>
           </Callout>
@@ -298,6 +297,9 @@ export default async function ApiDocsPage() {
               {t("tools.scripts.download")}
             </a>
           </p>
+          <h4>{t("tools.scripts.flatTitle")}</h4>
+          <p>{rich("tools.scripts.flat")}</p>
+          <CodeTabs label={t("tools.scripts.flatTitle")} samples={FLAT_SAMPLES} />
           <h4>{t("tools.scripts.tableTitle")}</h4>
           <p>{rich("tools.scripts.table")}</p>
           <CodeTabs

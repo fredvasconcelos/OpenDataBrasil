@@ -1168,6 +1168,7 @@ mark { background: #FFE58A; color: #071D41; border-radius: 3px; padding: 0 1px; 
 }
 .export-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .export-dialog-head h2 { margin: 0; font-size: var(--odbr-scale-up-02); font-weight: 900; }
+.export-dialog section h3 { margin: 0 0 var(--odbr-space-2); font-size: var(--odbr-fs-ui); overflow-wrap: anywhere; }
 .export-dialog-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1.25rem; }
 .export-dialog-body fieldset { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; border: none; }
 .export-dialog-body legend { margin-bottom: 0.375rem; font-size: var(--odbr-fs-ui); font-weight: 900; color: var(--odbr-text); }

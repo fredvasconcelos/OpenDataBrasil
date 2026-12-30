@@ -8,6 +8,8 @@
 #
 # O nome de cada plano é o que fica em account.plan no banco odb_access. Para renomear ou
 # remover um plano, mude antes as contas que o usam (`odb api-clients contas plano`).
+# linhas_por_arquivo é opcional e limita cada CSV ou Parquet por endereço (ADR-0067).
+# Se omitido, vale o teto de exportação do KPI na API.
 
 # Teto do serviço api-externa inteiro, somando todas as chaves.
 [global]
@@ -22,3 +24,11 @@ requisicoes_por_minuto = 30
 rajada = 5
 requisicoes_por_dia = 2000
 linhas_por_dia = 500000
+
+[planos.bi_piloto]
+descricao = "Piloto do acesso BI por endereço (ADR-0067): sem teto prático de linhas"
+requisicoes_por_minuto = 30
+rajada = 5
+requisicoes_por_dia = 2000
+linhas_por_dia = 50000000
+linhas_por_arquivo = 5000000

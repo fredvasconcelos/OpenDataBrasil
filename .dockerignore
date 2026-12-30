@@ -20,6 +20,7 @@ docs
 !DEVLOG.md
 !COLABORADORES.md
 !TERMOS-DE-USO.md
+!POLITICA-DE-PRIVACIDADE.md
 **/node_modules
 apps/portal/.next
 apps/portal/test-results

@@ -42,7 +42,12 @@ class PortalGZipMiddleware(GZipMiddleware):
     """Deixa a malha negociar e servir o gzip já pronto, inclusive quando q=0 (D3)."""
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["path"].startswith("/api/v1/geometries/"):
+        # O Parquet dos dados planos (ADR-0067) já vem comprimido e responde a ``Range``,
+        # que o gzip quebraria.
+        if scope["type"] == "http" and (
+            scope["path"].startswith("/api/v1/geometries/")
+            or scope["path"].endswith("/dados.parquet")
+        ):
             await self.app(scope, receive, send)
         else:
             await super().__call__(scope, receive, send)

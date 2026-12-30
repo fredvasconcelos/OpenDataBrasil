@@ -244,7 +244,7 @@ def test_categorias_do_mesmo_nivel_ficam_na_estrela() -> None:
 
 
 def test_periodo_fora_do_calendario_nao_inventa_datas() -> None:
-    table = export_bi._periods(["2017-2018"])
+    table = export_bi.period_calendar(["2017-2018"])
     row = table.row(0, named=True)
     assert row["grao"] == "outro"
     assert row["inicio"] is None

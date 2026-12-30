@@ -71,6 +71,7 @@ class DuckDBConfig:
             max_temp_directory_size=settings.duckdb_max_temp_directory_size,
             timeout_s=settings.duckdb_query_timeout_s,
             max_rows=settings.duckdb_max_rows,
+            export_max_rows=settings.duckdb_export_max_rows,
             max_concurrent=settings.duckdb_max_concurrent_queries,
             extension_directory=settings.duckdb_extension_directory,
         )

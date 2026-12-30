@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Plataforma de Dados Abertos do Brasil — API externa",
-    "description": "Envie a chave pessoal no cabeçalho Authorization: Bearer. Há quotas por segundo, minuto e dia, de linhas por dia (horário de São Paulo) e limites globais. RateLimit-Limit, RateLimit-Remaining e RateLimit-Reset informam o teto por minuto, o saldo e os segundos até a renovação. X-ODB-Quota-Day-Remaining e X-ODB-Rows-Day-Remaining mostram os saldos diários de pedidos e linhas. Em caso de excesso, aguarde os segundos indicados em Retry-After. Minhas chaves exige o token de acesso do Keycloak.",
+    "description": "Envie a chave pessoal no cabeçalho Authorization como Bearer ou como senha da autenticação Básica (usuário ignorado). Em caso de 401, os dois esquemas são anunciados em um único cabeçalho `WWW-Authenticate: Bearer, Basic realm=\"OpenDataBrasil\", charset=\"UTF-8\"`. Há quotas por segundo, minuto e dia, de linhas por dia (horário de São Paulo) e limites globais. RateLimit-Limit, RateLimit-Remaining e RateLimit-Reset informam o teto por minuto, o saldo e os segundos até a renovação. X-ODB-Quota-Day-Remaining e X-ODB-Rows-Day-Remaining mostram os saldos diários de pedidos e linhas. Em caso de excesso, aguarde os segundos indicados em Retry-After. Minhas chaves exige o token de acesso do Keycloak.",
     "version": "0.1.0"
   },
   "paths": {
@@ -99,6 +99,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
       }
@@ -200,6 +203,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
       }
@@ -301,6 +307,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
       }
@@ -316,6 +325,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -425,6 +437,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -581,6 +596,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -737,6 +755,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -846,6 +867,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -1016,6 +1040,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -1125,6 +1152,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -1329,6 +1359,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
       }
@@ -1344,6 +1377,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -1453,6 +1489,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -1562,6 +1601,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -1818,6 +1860,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -2076,6 +2121,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -2357,6 +2405,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -2606,6 +2657,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -2834,6 +2888,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -3193,6 +3250,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -3394,6 +3454,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -3643,6 +3706,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -3862,8 +3928,297 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
+      }
+    },
+    "/api/v1/kpis/{kpi_id}/dados.{formato}": {
+      "get": {
+        "tags": [
+          "dados"
+        ],
+        "summary": "Dados planos de um KPI para BI",
+        "description": "Um nível por endereço. Sem ``periods``, inclui todos os períodos publicados.",
+        "operationId": "flat_data_api_v1_kpis__kpi_id__dados__formato__get",
+        "security": [
+          {
+            "chave": []
+          },
+          {
+            "basica": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kpi_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "title": "Kpi Id"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "csv",
+                "parquet"
+              ],
+              "type": "string",
+              "title": "Formato"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "description": "Nível territorial, ex.: uf.",
+              "title": "Level"
+            },
+            "description": "Nível territorial, ex.: uf."
+          },
+          {
+            "name": "within",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Recorte, ex.: uf:29.",
+              "title": "Within"
+            },
+            "description": "Recorte, ex.: uf:29."
+          },
+          {
+            "name": "grain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mes",
+                    "trimestre",
+                    "semestre",
+                    "ano"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos).",
+              "title": "Grain"
+            },
+            "description": "Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos)."
+          },
+          {
+            "name": "correction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo.",
+              "title": "Correction"
+            },
+            "description": "Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo."
+          },
+          {
+            "name": "dimensions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dimensões do KPI (repetível ou separadas por vírgula), ex.: c86,c2.",
+              "title": "Dimensions"
+            },
+            "description": "Dimensões do KPI (repetível ou separadas por vírgula), ex.: c86,c2."
+          },
+          {
+            "name": "categories",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtro de categorias das dimensões detalhadas (repetível ou separadas por vírgula), ex.: c79:2670,c79:2681. Sem filtro numa dimensão: todas. Em indicadores somáveis, o Total vira a soma das categorias escolhidas.",
+              "title": "Categories"
+            },
+            "description": "Filtro de categorias das dimensões detalhadas (repetível ou separadas por vírgula), ex.: c79:2670,c79:2681. Sem filtro numa dimensão: todas. Em indicadores somáveis, o Total vira a soma das categorias escolhidas."
+          },
+          {
+            "name": "periods",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026).",
+              "title": "Periods"
+            },
+            "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV com BOM ou Parquet com metadados, uma linha por observação",
+            "content": {
+              "text/csv": {},
+              "application/vnd.apache.parquet": {}
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Release": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Rows": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-ODB-KPI": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Format": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente ou inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Exportação acima do limite de linhas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente no release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra semântica ou parâmetro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sem release ativo ou motor ocupado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Tempo de consulta excedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/query": {
@@ -3969,6 +4324,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
       }
@@ -4066,6 +4424,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ]
       }
@@ -4081,6 +4442,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -4289,6 +4653,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -4459,6 +4826,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -4660,6 +5030,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -4820,6 +5193,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -5041,6 +5417,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -5244,6 +5623,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -5374,6 +5756,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -5496,6 +5881,9 @@
         "security": [
           {
             "chave": []
+          },
+          {
+            "basica": []
           }
         ],
         "parameters": [
@@ -11022,6 +11410,11 @@
         "description": "Chave pessoal `odb_...` emitida em `/conta/chaves` do portal (Minhas chaves).",
         "scheme": "bearer",
         "bearerFormat": "odb_..."
+      },
+      "basica": {
+        "type": "http",
+        "description": "Use a chave pessoal como senha. O nome de usuário é ignorado.",
+        "scheme": "basic"
       },
       "keycloak": {
         "type": "http",

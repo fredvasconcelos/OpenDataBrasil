@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -91,32 +91,30 @@ describe("página da documentação da API", () => {
     expect(routes.queryByRole("link", { name: "/health" })).toBeNull();
   });
 
-  it("mostra as duas opções de Power BI em ordem, o código M e os avisos", async () => {
+  it("mantém o pacote BI e ensina a conexão direta pela consulta nula com o arquivo em memória", async () => {
     await page();
     const powerBi = within(screen.getByRole("region", { name: messages.apiDocs.powerBi.title }));
     expect(powerBi.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual([
       messages.apiDocs.powerBi.package.title,
       messages.apiDocs.powerBi.direct.title,
     ]);
-    expect(powerBi.getByRole("link", { name: messages.apiDocs.powerBi.direct.download }).getAttribute("href")).toBe(
-      "/downloads/opendatabrasil-power-query.pq",
-    );
     const code = powerBi.getByRole("group", { name: "Código em Power Query M" }).textContent;
-    expect(code).toContain("ODB_Tabela =");
-    expect(code).toContain("ODB_Exportar =");
-    expect(code).toContain("Pagina[total_rows]");
-    // Consulta única: a saída é a etapa Dados, como o Power Query pede.
-    expect(code).toContain("Dados = ODB_Tabela(KPI, Nivel, Opcoes)");
-    expect(code).toContain("e_total = Coluna[depth] = 0");
-    expect(powerBi.getAllByRole("note")).toHaveLength(5);
+    expect(code).toMatch(/Parquet\.Document\(\s*Binary\.Buffer\(\s*Web\.Contents\(/);
+    expect(code).toContain('RelativePath = "api/v1/kpis/sinesp_homicidio_doloso/dados.parquet"');
+    expect(code).toContain('Query = [level = "municipio", dimensions = "sexosinesp"]');
+    expect(code).not.toMatch(/Authorization|Bearer|chave|token/i);
+    expect(powerBi.queryByRole("link", { name: /\.pq/ })).toBeNull();
+    expect(powerBi.getByText(messages.export.showQueries).closest("p")?.textContent).toContain(messages.export.openDialog);
+    expect(powerBi.getByText("Obter dados → Consulta nula")).toBeTruthy();
+    expect(powerBi.getByText("Página Inicial → Editor Avançado")).toBeTruthy();
+    expect(screen.queryByText(/Obter dados → (Parquet|Web)/i)).toBeNull();
+    expect(powerBi.getAllByText("Básica", { selector: "strong" }).length).toBeGreaterThan(0);
+    expect(powerBi.getAllByRole("note")).toHaveLength(6);
     expect(powerBi.getByText(messages.apiDocs.powerBi.validationWarning).closest(".callout")?.classList.contains("is-warning")).toBe(true);
   });
 
-  it("exibe o código M idêntico ao arquivo para download", async () => {
-    await page();
-    const arquivo = join(process.cwd(), "public", "downloads", "opendatabrasil-power-query.pq");
-    const codigo = screen.getByRole("group", { name: "Código em Power Query M" });
-    expect(codigo.textContent).toBe(readFileSync(arquivo, "utf8"));
+  it("não publica mais o kit do Power Query", () => {
+    expect(existsSync(join(process.cwd(), "public", "downloads", "opendatabrasil-power-query.pq"))).toBe(false);
   });
 
   it("oferece o cliente Python e alterna os exemplos de paginação e exportação entre Python e R", async () => {
@@ -127,11 +125,13 @@ describe("página da documentação da API", () => {
     );
     const tableTabs = within(tools.getByRole("tablist", { name: messages.apiDocs.tools.scripts.tableTitle }));
     expect(tools.getAllByRole("tabpanel", { name: "Python" }).map((node) => node.textContent)).toEqual([
+      expect.stringContaining('~pl.col("sexosinesp_e_total")'),
       expect.stringContaining('pagina["total_rows"]'),
       expect.stringContaining('f"{base}/exports"'),
     ]);
     fireEvent.click(tableTabs.getByRole("tab", { name: "R" }));
     expect(tools.getAllByRole("tabpanel", { name: "R" }).map((node) => node.textContent)).toEqual([
+      expect.stringContaining("!dados$sexosinesp_e_total"),
       expect.stringContaining("pagina$total_rows"),
       expect.stringContaining('req_url_path_append("exports")'),
     ]);
