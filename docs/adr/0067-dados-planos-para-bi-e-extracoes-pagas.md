@@ -3,6 +3,9 @@
 - **Data:** 30/12/2026.
 - **Estado:** aceita pelo mantenedor em 30/12/2026 ("tome todas as decisões necessárias e
   implemente tudo"). Etapa 1 (rota de dados planos e piloto Sinesp) implementada localmente;
+  etapa 1b (conferência da soma dos municípios) proposta em 30/12 e aguardando aprovação;
+  formato Power BI com `.pbit` como caminho principal aprovado em 30/12 (item 21), sem
+  implementação;
   etapa 2 (extrações pagas) só desenhada.
 - **Relacionadas:** ADR-0043 (exportação rastreável), ADR-0065 (pacote BI), ADR-0066 (API
   externa, chaves e quotas), ADR-0027 (contagem de downloads), §11.4 e §18.5 do prompt mestre.
@@ -134,6 +137,96 @@ Também foram avaliados, e adiados:
     contas públicas com pessoas físicas entram no plano pago, atualizar os termos de uso e a
     política de privacidade, e aprovar o gateway de pagamento (§28.5).
 
+### Etapa 1b: conferência da soma dos municípios (proposta, não implementada)
+
+A medição de 30/12 (Andamento) mostrou que somar os municípios reproduz o valor oficial em alguns
+indicadores, mas não em todos. Na população por sexo e idade, a soma bateu em 100% das linhas de
+UF, região e Brasil. No homicídio doloso do Sinesp, o Total oficial ficou 0,16% acima da soma no
+Brasil, por causa de vítimas que a fonte atribui à UF sem município. O recorte por sexo, além
+disso, só existe no município. Por isso, hoje a consulta pronta entrega um endereço por nível.
+
+15. **Conferência no fechamento do release, na Fábrica.** Para cada indicador publicado com nível
+    municipal, um passo Polars soma os municípios por UF, região e Brasil, para cada período e
+    recorte, e compara a soma com a linha oficial do mesmo nível. Só entram linhas oficiais com
+    valor (válido ou zero verdadeiro). A Vitrine não calcula nada (§26.2).
+
+16. **O resultado vira metadado do release**, guardado no manifesto e no catálogo como estatística
+    resumida (§12.5): linhas comparadas, linhas iguais, diferença líquida e absoluta, e linhas
+    oficiais indisponíveis em que o município tem valor. Com isso, cada indicador recebe uma
+    classe:
+    - `soma_confere`: todas as linhas comparadas são iguais;
+    - `soma_diverge`: há diferença em alguma linha ou nível;
+    - `nao_somavel`: medida não aditiva pelo descritor (taxa, percentual, média, mediana), sem
+      conferência;
+    - `sem_municipio`: o indicador não chega ao município.
+
+17. **A classe decide o que a exportação oferece:**
+    - `soma_confere`: a consulta pronta e o `.pbit` entregam só o arquivo municipal, e o modelo
+      monta a hierarquia região → UF → município;
+    - `soma_diverge`: o arquivo municipal vem junto com o oficial de UF e de Brasil, com uma
+      medida "Diferença para o oficial" e uma nota que explica a origem da diferença;
+    - `nao_somavel` e `sem_municipio`: um endereço por nível, como hoje.
+
+    A escolha pode ser trocada pelo usuário; a classe só define a sugestão.
+
+18. **Coluna de região no arquivo municipal.** A linha municipal já traz `uf`; passa a trazer
+    também `regiao` (o nome da grande região). É uma coluna nova, compatível com o contrato
+    atual, e nenhuma coluna muda.
+
+19. **Região calculada não é valor oficial.** O Sinesp não publica região: a Gold a calcula
+    somando UFs (`derived_sum`, ou `partial_sum` quando falta alguma UF). A exportação e o `.pbit`
+    mostram esse estado e nunca o apresentam como valor da fonte.
+
+20. **Custo e riscos, a medir antes de aprovar:**
+    - o tempo da conferência por release depende de quantos indicadores municipais há. Só se
+      mediram dois. Pela API, o arquivo municipal do Sinesp leva cerca de 50 s; lido direto da
+      Gold pelo Polars, deve levar menos, a medir;
+    - a classe vale por release: um release novo pode fazer um indicador passar de
+      `soma_confere` a `soma_diverge`, e a consulta pronta muda junto;
+    - a explicação da diferença (vítimas sem município, revisões, sigilo) depende da fonte. A
+      conferência mostra quanto difere, não por quê.
+
+### Formato Power BI: `.pbit` principal, consulta como alternativa (aprovado em 30/12)
+
+21. **O pedido de Power BI entrega os dois.** O mantenedor decidiu em 30/12 ("os dois, com o
+    .pbit como principal").
+    - **Principal:** o botão baixa um modelo `.pbit` sem dados e sem chave. O usuário abre o
+      arquivo, confirma o parâmetro Servidor e informa a chave como credencial Básica. O modelo
+      já traz a tabela, o calendário, a relação, as medidas básicas e a ordenação das
+      categorias. Com a etapa 1b, traz também a hierarquia, ou o oficial de UF e Brasil ao lado.
+    - **Alternativa, na mesma janela:** a consulta M de hoje, para quem acrescenta a tabela a um
+      modelo que já tem. Serve também de saída de emergência se o `.pbit` falhar numa versão do
+      Power BI.
+
+22. **Gerador genérico, sem receita por indicador.** O modelo sai do catálogo do release:
+    - as colunas, do contrato do arquivo da rota;
+    - o calendário, do grão;
+    - as medidas básicas (Total oficial, Soma das categorias e Municípios com registro), da
+      aditividade e do tipo do indicador: fluxo ou estoque (no estoque, vale o último período
+      do contexto);
+    - a ordem das categorias, do descritor, por coluna calculada na consulta Power Query (a
+      coluna DAX equivalente dá dependência circular).
+
+    Medidas analíticas próprias, como "Crescimento desde 2010", ficam fora do gerador genérico.
+    Os dois recortes de `infrastructure/scripts/powerbi/gerar_pbit.py` passam a ser exemplos e
+    testes de regressão.
+
+23. **Onde é gerado.**
+    - Endereço proposto: `GET /api/v1/kpis/{kpi_id}/modelo.pbit`, com os mesmos parâmetros do
+      arquivo de dados. O código do gerador sai do script e vai para um pacote.
+    - O arquivo tem cerca de 6 KB e não lê a Gold. Por isso não usa a fila de consultas caras
+      nem cobra linhas: só o limite de pedidos por minuto. Sem dados e sem chave, pode ser
+      baixado sem login.
+    - O parâmetro Servidor vem preenchido com a base da API externa
+      (`NEXT_PUBLIC_API_EXTERNA_URL` no portal, a mesma base na API).
+
+24. **Risco aceito: a Microsoft não documenta o formato `.pbit`.**
+    - Os testes automáticos conferem a estrutura do pacote.
+    - A cada versão nova do Power BI Desktop, abrir à mão um dos modelos de exemplo antes de
+      publicar.
+    - Se o modelo deixar de abrir, o botão principal volta a ser a consulta, sem mudar a rota de
+      dados.
+
 ## Consequências e limites
 
 - O uso aberto e o pago usam o mesmo endereço; não há dois produtos para manter.
@@ -202,5 +295,18 @@ Também foram avaliados, e adiados:
     2010 e 2022, 735 mil linhas) também carregou, com medidas de estoque (último ano do contexto)
     e "Idade" ordenada por uma coluna calculada na consulta Power Query (a coluna DAX equivalente
     deu dependência circular);
+  - medição da soma dos municípios contra o oficial, nos arquivos da rota, release `0c475f08`:
+
+    | Indicador | Nível | Linhas comparadas | Iguais | Diferença líquida |
+    |---|---|---:|---:|---:|
+    | população por sexo e idade (735.240 linhas municipais) | UF / região / Brasil | 3.564 / 660 / 132 | 100% | 0 |
+    | homicídio doloso por sexo (3.137.736 linhas municipais) | UF | 13.408 | 13.257 | −1.196 (−0,14%) |
+    | homicídio doloso por sexo | Brasil | 151 | 91 | −791 (−0,16%) |
+
+    No Sinesp, a soma dos municípios fica abaixo do oficial em 7 UFs; Roraima tem 1.094 das
+    1.196 vítimas a menos, em 31 meses. No recorte por sexo, 1.772 linhas de UF e 413 de Brasil
+    estão indisponíveis na fonte, mas 1.375 dessas linhas de UF têm 106 mil vítimas nos
+    municípios. A região, calculada pela Gold a partir das UFs, fica 12% abaixo da soma dos
+    municípios por causa dessas UFs sem recorte por sexo. Daí a proposta da etapa 1b;
   - falta: o teste do mantenedor no Power BI Desktop, no Excel e na atualização agendada do
     Serviço do Power BI (relatório do piloto no ops, `docs/relatorios/2026-12-30-piloto-dados-planos-bi.md`).
