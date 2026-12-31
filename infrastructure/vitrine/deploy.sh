@@ -95,6 +95,11 @@ compose_remoto "up -d --wait postgres" >/dev/null
 compose_remoto "exec -T postgres bash /docker-entrypoint-initdb.d/02-metrics-database.sh" >/dev/null
 # As métricas só existem na Vitrine: backup antes de trocar qualquer coisa.
 infrastructure/vitrine/backup-metrics.sh
+# Mudanças de esquema do odb_metrics (idempotentes), só depois do backup.
+for migracao in infrastructure/postgres/metrics-migrations/*.sql; do
+  compose_remoto "exec -T postgres sh -c 'psql -q -X -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d odb_metrics'" \
+    < "$migracao" >/dev/null
+done
 # Bancos da API externa (ADR-0066): cria ou atualiza (idempotente), faz o backup e só
 # então aplica as migrações do odb_access.
 compose_remoto "exec -T postgres bash /docker-entrypoint-initdb.d/03-access-database.sh" >/dev/null

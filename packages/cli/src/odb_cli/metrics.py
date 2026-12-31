@@ -5,7 +5,7 @@ sem IP e o roda de hora em hora (``roll_interval``); o tique do healthcheck gara
 escrita por intervalo, sem a qual a rotação não acontece. A cada ciclo:
 
 1. lê cada arquivo já rodado (``access-*.log``; o ``access.log`` ativo fica para depois);
-2. classifica e soma por dia, evento, país, UF, rota, indicador, formato e origem;
+2. classifica e soma por dia, evento, país, UF, rota, indicador, formato, modelo e origem;
 3. grava as somas e o nome do arquivo numa transação só (``MetricsWriter.record``);
 4. apaga o arquivo.
 

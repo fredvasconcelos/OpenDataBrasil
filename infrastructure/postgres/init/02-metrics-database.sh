@@ -9,7 +9,8 @@
 #   odb_owner          -> dono do banco e da tabela (mesmo dono do catálogo)
 #
 # Roda sozinho na primeira inicialização (volume vazio), depois do 01. É idempotente:
-# para criar ou atualizar o banco numa instalação existente, rode de novo
+# para criar ou atualizar o banco numa instalação existente, rode de novo (as mudanças de
+# esquema de bancos antigos ficam em ../metrics-migrations/, aplicadas pelo deploy.sh)
 #   docker compose exec -T postgres bash /docker-entrypoint-initdb.d/02-metrics-database.sh
 # (as senhas vêm do ambiente do contêiner e são reaplicadas a cada execução).
 set -euo pipefail
@@ -38,7 +39,7 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 
 SET ROLE odb_owner;
 -- Somas diárias de acessos, sem dado pessoal: nenhum IP, user agent ou cookie.
--- Uma linha por dia, evento, local, rota, indicador, formato e domínio de origem.
+-- Uma linha por dia, evento, local, rota, indicador, formato, modelo e domínio de origem.
 CREATE TABLE IF NOT EXISTS public.access_daily (
     day             date        NOT NULL,
     event           text        NOT NULL,
@@ -47,17 +48,20 @@ CREATE TABLE IF NOT EXISTS public.access_daily (
     route           text        NOT NULL,
     kpi_id          text        NOT NULL DEFAULT '',
     format          text        NOT NULL DEFAULT '',
+    modelo          text        NOT NULL DEFAULT '',
     referrer_domain text        NOT NULL DEFAULT '',
     count           bigint      NOT NULL,
     updated_at      timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT access_daily_pk
-        PRIMARY KEY (day, event, country, uf, route, kpi_id, format, referrer_domain),
+        PRIMARY KEY (day, event, country, uf, route, kpi_id, format, modelo, referrer_domain),
     CONSTRAINT access_daily_event CHECK (event IN ('page_view', 'kpi_open', 'download')),
     CONSTRAINT access_daily_country CHECK (country ~ '^[A-Z]{2}$'),
     CONSTRAINT access_daily_uf CHECK (uf = 0 OR uf BETWEEN 11 AND 53),
     CONSTRAINT access_daily_uf_br CHECK (country = 'BR' OR uf = 0),
     CONSTRAINT access_daily_format CHECK (format IN ('', 'csv', 'xlsx', 'parquet', 'json')),
     CONSTRAINT access_daily_download_format CHECK ((event = 'download') = (format <> '')),
+    CONSTRAINT access_daily_modelo CHECK (modelo IN ('', 'plano', 'estrela')),
+    CONSTRAINT access_daily_download_modelo CHECK (event = 'download' OR modelo = ''),
     CONSTRAINT access_daily_count CHECK (count >= 0)
 );
 COMMENT ON TABLE public.access_daily IS
@@ -67,6 +71,18 @@ COMMENT ON COLUMN public.access_daily.country IS 'ISO 3166-1 alfa-2; ZZ = país 
 COMMENT ON COLUMN public.access_daily.uf IS 'Código IBGE da UF (11 a 53); 0 = fora do Brasil ou UF não identificada.';
 COMMENT ON COLUMN public.access_daily.route IS 'Caminho da página, sem a consulta (ex.: /dashboard).';
 COMMENT ON COLUMN public.access_daily.kpi_id IS 'Indicador aberto ou exportado; vazio quando não há.';
+-- Em banco anterior à coluna modelo, o comentário fica para a migração 001 (o deploy.sh a
+-- aplica depois do backup); assim este script continua rodando em qualquer versão.
+DO $do$
+BEGIN
+    IF EXISTS (SELECT FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'access_daily'
+                 AND column_name = 'modelo') THEN
+        COMMENT ON COLUMN public.access_daily.modelo IS
+            'Modelo da exportação. '''' = não registrado, inclusive nos downloads anteriores a 31/12/2026.';
+    END IF;
+END
+$do$;
 COMMENT ON COLUMN public.access_daily.referrer_domain IS 'Domínio do site anterior, sem caminho; vazio = acesso direto.';
 CREATE INDEX IF NOT EXISTS access_daily_kpi ON public.access_daily (kpi_id, day) WHERE kpi_id <> '';
 

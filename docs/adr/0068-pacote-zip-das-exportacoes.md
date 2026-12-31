@@ -156,8 +156,8 @@ compacto para R, Python, DuckDB e o Power BI.
   nos três formatos e no apelido. Hashes conferidos; o LEIA-ME do XLSX aponta para as abas de
   `modelo.xlsx`. Suíte Python: 1.810 passaram e 92 pulados; portal com tsc, eslint e vitest
   (462). Ressalvas:
-  - o log de acesso (ADR-0027) conta os downloads pelo `X-ODB-Format`: o estrela passa a contar
-    como o formato escolhido (antes, `bi`). Para separar, o Caddy precisa registrar também
-    `X-ODB-Modelo`;
+  - **resolvida no código em 31/12/2026** — o Caddy registra `X-ODB-Modelo` junto de
+    `X-ODB-Format` e o agregador separa os downloads por modelo (ADR-0027). Bancos existentes
+    recebem a migração 001, aplicada pelo `deploy.sh` depois do backup das métricas;
   - as consultas M do CSV e do XLSX ainda não foram abertas no Power BI Desktop;
   - falta revisar a janela no navegador (a revisão de acessibilidade foi feita pelo código).

@@ -174,15 +174,32 @@ def test_invalid_kpi_id_is_ignored() -> None:
 # ------------------------------------------------------------------ downloads
 
 
-def test_export_counts_download_with_kpi_and_format() -> None:
-    entry = line(
-        "/odb-api/exports",
-        method="POST",
-        export_kpi="pib",
-        export_format="xlsx",
-    )
+@pytest.mark.parametrize(
+    ("campos", "formato", "modelo"),
+    [
+        ({"export_format": "csv", "export_modelo": "estrela"}, "csv", "estrela"),
+        ({"export_format": "parquet", "export_modelo": "plano"}, "parquet", "plano"),
+        ({"export_format": "xlsx"}, "xlsx", ""),
+        ({"export_format": "json", "export_modelo": "invalido"}, "json", ""),
+        ({"export_format": "bi"}, "csv", "estrela"),
+    ],
+)
+def test_download_por_indicador_formato_e_modelo(
+    campos: dict[str, str], formato: str, modelo: str
+) -> None:
+    entry = line("/odb-api/exports", method="POST", export_kpi="pib")
+    entry.update(campos)
     assert classify(entry) == [
-        AccessKey(DAY, "download", "BR", 35, route="/odb-api/exports", kpi_id="pib", format="xlsx")
+        AccessKey(
+            DAY,
+            "download",
+            "BR",
+            35,
+            route="/odb-api/exports",
+            kpi_id="pib",
+            format=formato,
+            modelo=modelo,
+        )
     ]
 
 

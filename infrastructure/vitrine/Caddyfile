@@ -109,9 +109,10 @@
 	log_append rsc {http.request.header.Rsc}
 	log_append prefetch {http.request.header.Next-Router-Prefetch}
 	log_append purpose {http.request.header.Sec-Purpose}
-	# Downloads: a exportação é POST e o corpo não aparece no log; a API devolve estes.
+	# Downloads via POST: indicador, formato e modelo vêm da resposta da API, sem gravar o corpo.
 	log_append export_kpi {http.response.header.X-Odb-Kpi}
 	log_append export_format {http.response.header.X-Odb-Format}
+	log_append export_modelo {http.response.header.X-Odb-Modelo}
 
 	# Tique do healthcheck: só gera uma linha (e com ela a rotação horária).
 	@tick path /_odb/tick

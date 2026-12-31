@@ -302,3 +302,7 @@ Lite fica só para uma VPS servida sem a Cloudflare.
 | Cookies e consentimento | Não implementar; "visitantes únicos" sai (mantenedor, 2026-11-17) |
 | Limiar de supressão (menos de 5) para UF, país e indicador | Confirmado (mantenedor, 2026-11-17) |
 | Exceção da Vitrine (item 3) e banco separado `odb_metrics` (item 4) | Aprovados (mantenedor, 2026-11-17); banco criado na Fábrica |
+
+## Andamento
+
+- 31/12/2026 — Nos downloads por `POST /odb-api/exports`, o Caddy registra `X-ODB-Modelo` e a chave de `access_daily` inclui `modelo` após `format` (nove colunas). Modelo ausente ou inválido fica vazio e o antigo `bi` conta como `csv` em `estrela` (ADR-0068). Bancos existentes recebem a migração `infrastructure/postgres/metrics-migrations/001-modelo-exportacao.sql`, que o `deploy.sh` aplica depois do backup das métricas.

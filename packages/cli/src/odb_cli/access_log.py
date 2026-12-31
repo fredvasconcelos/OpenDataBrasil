@@ -9,7 +9,7 @@ acrescentados por ``log_append``:
   origem e a contagem entram no banco);
 - ``rsc``, ``prefetch``, ``purpose``: cabeçalhos do Next.js e do navegador que separam a
   navegação real do *prefetch*;
-- ``export_kpi``, ``export_format``: cabeçalhos da resposta da exportação.
+- ``export_kpi``, ``export_format``, ``export_modelo``: cabeçalhos da resposta da exportação.
 
 Regras de contagem:
 
@@ -18,8 +18,8 @@ Regras de contagem:
   trocar filtros no painel faz ``router.replace`` na mesma rota e não é nova página.
 - **Abertura de indicador** (``kpi_open``): painel de Estatísticas com ``?kpi=`` diferente do
   ``kpi`` da página anterior (ou vindo de outra página).
-- **Download**: ``POST /odb-api/exports`` com status 200; indicador e formato vêm dos
-  cabeçalhos ``X-ODB-KPI`` e ``X-ODB-Format`` que a API devolve.
+- **Download**: ``POST /odb-api/exports`` com status 200. A API devolve indicador, formato
+  e modelo nos cabeçalhos ``X-ODB-KPI``, ``X-ODB-Format`` e ``X-ODB-Modelo``.
 - Robôs (pelo *user agent*) não contam. Local desconhecido vira ``ZZ`` / UF ``0``,
   nunca um lugar arbitrário.
 """
@@ -40,7 +40,7 @@ TZ = ZoneInfo("America/Sao_Paulo")
 EXPORT_PATH = "/odb-api/exports"
 DASHBOARD = "/dashboard"
 _DASHBOARDS = frozenset({DASHBOARD, "/estatisticas/painel"})
-FORMATS = frozenset({"csv", "xlsx", "parquet", "json", "bi"})
+FORMATS = frozenset({"csv", "xlsx", "parquet", "json"})
 _OK = 200
 _MAX_ROUTE = 200
 _MAX_DOMAIN = 253
@@ -116,7 +116,11 @@ def _hostname(url: str) -> str:
 
 def _download(day: date, country: str, uf: int, text: dict[str, str]) -> list[AccessKey]:
     fmt = text.get("export_format", "").lower()
-    if fmt not in FORMATS:
+    modelo = text.get("export_modelo", "")
+    if fmt == "bi":
+        # Nos logs antigos, o pacote BI equivale a CSV em estrela (ADR-0068).
+        fmt, modelo = "csv", "estrela"
+    elif fmt not in FORMATS:
         return []
     kpi = text.get("export_kpi", "")
     return [
@@ -128,6 +132,7 @@ def _download(day: date, country: str, uf: int, text: dict[str, str]) -> list[Ac
             route=EXPORT_PATH,
             kpi_id=kpi if _KPI.match(kpi) else "",
             format=fmt,
+            modelo=modelo if modelo in {"plano", "estrela"} else "",
         )
     ]
 

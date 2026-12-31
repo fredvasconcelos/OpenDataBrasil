@@ -2,7 +2,7 @@
 
 O banco é da Vitrine e fica fora do catálogo (o ``deploy.sh`` restaura o catálogo com
 ``--clean`` e nunca toca outro banco). Nenhuma coluna guarda dado pessoal: só somas por
-dia, evento, país, UF, rota, indicador, formato e domínio de origem.
+dia, evento, país, UF, rota, indicador, formato, modelo e domínio de origem.
 
 - ``MetricsWriter``: só o agregador do log (papel ``odb_metrics_writer``).
 - ``MetricsReader``: só a API (papel ``odb_metrics_reader``).
@@ -112,13 +112,15 @@ class AccessKey:
     route: str = ""
     kpi_id: str = ""
     format: str = ""
+    modelo: str = ""
     referrer_domain: str = ""
 
 
 _UPSERT = text(
     "INSERT INTO access_daily "
-    "(day, event, country, uf, route, kpi_id, format, referrer_domain, count) "
-    "VALUES (:day, :event, :country, :uf, :route, :kpi_id, :format, :referrer_domain, :count) "
+    "(day, event, country, uf, route, kpi_id, format, modelo, referrer_domain, count) "
+    "VALUES (:day, :event, :country, :uf, :route, :kpi_id, :format, :modelo, "
+    ":referrer_domain, :count) "
     "ON CONFLICT ON CONSTRAINT access_daily_pk "
     "DO UPDATE SET count = access_daily.count + EXCLUDED.count, updated_at = now()"
 )
@@ -181,6 +183,7 @@ def _key_params(key: AccessKey) -> dict[str, object]:
         "route": key.route,
         "kpi_id": key.kpi_id,
         "format": key.format,
+        "modelo": key.modelo,
         "referrer_domain": key.referrer_domain,
     }
 

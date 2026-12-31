@@ -6,6 +6,7 @@ acontecem numa transação desfeita no fim, então o banco real não é alterado
 
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -27,13 +28,15 @@ _ROW = {
     "route": "/dashboard",
     "kpi_id": "",
     "format": "",
+    "modelo": "",
     "referrer_domain": "",
     "count": 3,
 }
 _INSERT = text(
     "INSERT INTO access_daily "
-    "(day, event, country, uf, route, kpi_id, format, referrer_domain, count) "
-    "VALUES (:day, :event, :country, :uf, :route, :kpi_id, :format, :referrer_domain, :count) "
+    "(day, event, country, uf, route, kpi_id, format, modelo, referrer_domain, count) "
+    "VALUES (:day, :event, :country, :uf, :route, :kpi_id, :format, :modelo, "
+    ":referrer_domain, :count) "
     "ON CONFLICT ON CONSTRAINT access_daily_pk "
     "DO UPDATE SET count = access_daily.count + EXCLUDED.count, updated_at = now()"
 )
@@ -89,6 +92,10 @@ def test_somas_sao_acumuladas_pela_chave(conn: Connection) -> None:
         {"event": "download", "format": ""},  # download sempre tem formato
         {"event": "page_view", "format": "csv"},  # formato só em download
         {"event": "download", "format": "pdf"},  # formato não exportado pelo portal
+        {"event": "download", "format": "bi"},  # o agregador converte para CSV em estrela
+        {"event": "download", "format": "csv", "modelo": "invalido"},
+        {"event": "page_view", "modelo": "plano"},
+        {"event": "kpi_open", "modelo": "estrela"},
         {"count": -1},
     ],
 )
@@ -114,6 +121,7 @@ def test_nao_ha_coluna_de_dado_pessoal(conn: Connection) -> None:
         "route",
         "kpi_id",
         "format",
+        "modelo",
         "referrer_domain",
         "count",
         "updated_at",
@@ -173,6 +181,24 @@ def test_arquivo_e_somado_uma_vez_so(conn: Connection) -> None:
     # Mesma rodada repetida (o agregador caiu antes de apagar o arquivo): nada muda.
     assert writer.record("access-teste-1.log", "a" * 64, 5, counts) is False
     assert MetricsReader(conn).views_by_uf(date(2001, 11, 17), date(2001, 11, 17)) == {35: 3, 0: 2}
+
+
+def test_separa_modelos_na_gravacao_e_soma_na_leitura(conn: Connection) -> None:
+    gravador = MetricsWriter(conn)
+    antigo = _key(event="download", route="/odb-api/exports", kpi_id="pib", format="csv")
+    plano = replace(antigo, modelo="plano")
+    estrela = replace(antigo, modelo="estrela")
+    gravador.record("access-modelos-1.log", "c" * 64, 6, {antigo: 1, plano: 2, estrela: 3})
+    gravador.record("access-modelos-2.log", "d" * 64, 4, {estrela: 4})
+
+    linhas = conn.execute(
+        text("SELECT modelo, count FROM access_daily WHERE day = :dia AND event = 'download'"),
+        {"dia": antigo.day},
+    )
+    assert dict(linhas.tuples().all()) == {"": 1, "plano": 2, "estrela": 7}
+    leitor = MetricsReader(conn)
+    assert leitor.totals(antigo.day, antigo.day) == {"download": 10}
+    assert leitor.kpis(antigo.day, antigo.day) == [KpiCounts("pib", 0, 10)]
 
 
 def test_leituras_por_periodo_lugar_e_indicador(conn: Connection) -> None:

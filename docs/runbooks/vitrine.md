@@ -65,6 +65,22 @@ Os nomes de países de `countries.py` vêm de `Intl.DisplayNames` na imagem Node
 no projeto, com ICU/CLDR da matriz de compatibilidade. Não derivam da localização de
 um visitante nem de um serviço de geolocalização.
 
+### Migrações do banco de métricas
+
+Mudanças de esquema do `odb_metrics` em bancos já criados ficam em
+`infrastructure/postgres/metrics-migrations/`, em arquivos idempotentes. O `deploy.sh`
+aplica todos, em ordem, logo depois do backup das métricas, inclusive no modo
+`--sem-dados`. A migração 001 (coluna `modelo`, ADR-0068) troca a chave primária de
+`access_daily` numa transação e bloqueia a tabela por um instante; as somas antigas ficam
+com `modelo` vazio. Para aplicar à mão, faça o backup antes:
+
+```bash
+bash infrastructure/vitrine/backup-metrics.sh &&
+  ssh -o BatchMode=yes "$ODB_VITRINE_HOST" \
+    'cd /srv/odb/app && docker compose --env-file .env exec -T postgres sh -c '\''psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d odb_metrics'\''' \
+    < infrastructure/postgres/metrics-migrations/001-modelo-exportacao.sql
+```
+
 ## Proxy, limites e observabilidade
 
 O portal permite `ODB_PORTAL_REPLICAS` (padrão: 1). Depois de medir o índice leve

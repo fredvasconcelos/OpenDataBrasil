@@ -6,7 +6,7 @@
 # coordenadas, e confere:
 #   1. nenhuma linha do access.log contém o IP do cliente, o IP forjado nos cabeçalhos,
 #      cookie, credencial ou localização mais fina que a UF;
-#   2. o log tem o que a contagem precisa (país, UF, rota, indicador e formato do download);
+#   2. o log tem país, UF, rota, indicador, formato e modelo do download;
 #   3. o portal não recebe cidade, CEP, coordenadas nem o CF-Connecting-IP;
 #   4. (com Python do projeto) o agregador conta 1 visualização, 1 abertura e 1 download.
 #
@@ -40,6 +40,7 @@ cat > "$WORK/portal.Caddyfile" <<'EOF'
 	@exp path /odb-api/exports
 	header @exp X-Odb-Kpi "populacao_teste"
 	header @exp X-Odb-Format "csv"
+	header @exp X-Odb-Modelo "estrela"
 	respond "cidade=[{http.request.header.Cf-Ipcity}] cep=[{http.request.header.Cf-Postal-Code}] lat=[{http.request.header.Cf-Iplatitude}] cfip=[{http.request.header.Cf-Connecting-Ip}]" 200
 }
 EOF
@@ -77,7 +78,7 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 BODY=$(client "http://$NAME-proxy/dashboard?kpi=populacao_teste")
-client --post-data '{"kpi_id":"populacao_teste","format":"csv"}' \
+client --post-data '{"kpi_id":"populacao_teste","format":"csv","modelo":"estrela"}' \
   "http://$NAME-proxy/odb-api/exports" >/dev/null
 # Retorno do login (ADR-0066): o código OIDC e o state não podem ir para o log.
 # POST: o portal falso responde 200 a tudo, e um GET entraria na contagem de visitas.
@@ -123,6 +124,7 @@ check_present '"region":"SP"' "a UF"
 check_present '"uri":"/dashboard?kpi=populacao_teste"' "a rota com o indicador"
 check_present '"export_kpi":"populacao_teste"' "o indicador do download"
 check_present '"export_format":"csv"' "o formato do download"
+check_present '"export_modelo":"estrela"' "o modelo do download"
 
 if [ "$BODY" != "cidade=[] cep=[] lat=[] cfip=[]" ]; then
   echo "FALHA: o portal recebeu localização fina ou o CF-Connecting-IP: $BODY" >&2
@@ -137,10 +139,10 @@ from odb_cli.access_log import aggregate
 counts, _, invalid = aggregate(sys.stdin.read().splitlines())
 by = Counter()
 for k, n in counts.items():
-    by[(k.event, k.country, k.uf, k.kpi_id, k.format, k.referrer_domain)] += n
+    by[(k.event, k.country, k.uf, k.kpi_id, k.format, k.modelo, k.referrer_domain)] += n
 print(sorted(by.items()), invalid)
 ')
-  EXPECTED="[(('download', 'BR', 35, 'populacao_teste', 'csv', ''), 1), (('kpi_open', 'BR', 35, 'populacao_teste', '', ''), 1), (('page_view', 'BR', 35, '', '', 'www.exemplo.org'), 1)] 0"
+  EXPECTED="[(('download', 'BR', 35, 'populacao_teste', 'csv', 'estrela', ''), 1), (('kpi_open', 'BR', 35, 'populacao_teste', '', '', ''), 1), (('page_view', 'BR', 35, '', '', '', 'www.exemplo.org'), 1)] 0"
   if [ "$COUNTS" != "$EXPECTED" ]; then
     echo "FALHA: contagem do agregador: $COUNTS" >&2
     fail=1
