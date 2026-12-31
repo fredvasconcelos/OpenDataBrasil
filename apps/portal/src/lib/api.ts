@@ -7,6 +7,7 @@ import type {
   Source,
   Detail,
   ExportFormat,
+  ExportModel,
   ExportOptions,
   GeoCollection,
   Geography,
@@ -229,6 +230,8 @@ export const api = {
     levels?: string[];
     grains?: ("mes" | "trimestre" | "semestre" | "ano")[];
     format: ExportFormat;
+    /** "estrela": tabela fato e dimensões; ausente, o arquivo plano. */
+    modelo?: ExportModel;
   }): Promise<{ blob: Blob; filename: string }> {
     const response = await fetch(`${base()}/exports`, {
       method: "POST",

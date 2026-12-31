@@ -13,7 +13,7 @@ function publicBase(value: string | undefined): string {
 
 const API_BASE = publicBase(process.env.NEXT_PUBLIC_API_EXTERNA_URL);
 
-interface PowerQueryOptions {
+export interface PowerQueryOptions {
   kpiId: string;
   level: string;
   dimensions?: readonly string[];
@@ -29,12 +29,15 @@ function literal(value: string): string {
   return `"${value.replaceAll("#(", "#(#)(").replaceAll('"', '""')}"`;
 }
 
-/** Um recorte da ADR-0067. Só os parâmetros públicos da rota entram no código M. */
-export function buildPowerQuery({
-  kpiId, level, dimensions = [], categories = [], periods = [], within, grain, correction,
-}: PowerQueryOptions): { name: string; code: string } {
+/**
+ * Parâmetros públicos de um recorte, iguais na consulta M e no modelo do Power BI.
+ * Só entram os campos conhecidos da rota; nunca a chave.
+ */
+function routeParams({
+  level, dimensions = [], categories = [], periods = [], within, grain, correction,
+}: PowerQueryOptions): [string, string][] {
   const filters = categories.filter((key) => dimensions.some((id) => key.startsWith(`${id}:`)));
-  const params = {
+  const optional = {
     dimensions: dimensions.join(","),
     categories: filters.join(","),
     periods: periods.join(","),
@@ -42,10 +45,23 @@ export function buildPowerQuery({
     grain,
     correction,
   };
-  const query = [`level = ${literal(level)}`];
-  for (const [key, value] of Object.entries(params)) {
-    if (value) query.push(`${key} = ${literal(value)}`);
+  const params: [string, string][] = [["level", level]];
+  for (const [name, value] of Object.entries(optional)) {
+    if (value) params.push([name, value]);
   }
+  return params;
+}
+
+/** Endereço público do ZIP com o modelo do Power BI (ADR-0067 e ADR-0068). O nome do arquivo vem da API. */
+export function buildPowerBiModelUrl(options: PowerQueryOptions): string {
+  const params = new URLSearchParams(routeParams(options));
+  return `${API_BASE}/api/v1/kpis/${encodeURIComponent(options.kpiId)}/modelo.zip?${params.toString()}`;
+}
+
+/** Um recorte da ADR-0067. Só os parâmetros públicos da rota entram no código M. */
+export function buildPowerQuery(options: PowerQueryOptions): { name: string; code: string } {
+  const { kpiId, level, grain } = options;
+  const query = routeParams(options).map(([name, value]) => `${name} = ${literal(value)}`);
   const path = `api/v1/kpis/${kpiId}/dados.parquet`;
   return {
     name: [kpiId, level, grain].filter(Boolean).join("_"),

@@ -29,11 +29,15 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from odb_api.app import create_app
+from odb_api.bi_catalog import BiCatalog
 from odb_api.config import ApiSettings
 from odb_api.external import account, service
 from odb_api.external.flat_cache import FlatCache
 from odb_api.external.quotas import SAO_PAULO, Quotas
+from odb_api.flat_schema import flat_columns
+from odb_api.gold import NotFoundError
 from odb_api.release import ReleaseResolver
+from odb_api.schemas import Provenance
 from odb_catalog.api_access import (
     GlobalLimits,
     IssuedKey,
@@ -45,6 +49,7 @@ from odb_catalog.api_access import (
 from odb_common.settings import Settings
 from odb_query_engine import DuckDBConfig
 from tests.unit.api.test_api import stack as gold_stack  # noqa: F401 - fixture da Gold
+from tests.unit.api.test_bi_catalog import ARQUIVO, FICHA, _gravar
 
 PREFIX, _, TOKEN = generate_key()
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -435,7 +440,12 @@ def test_rows_and_limits(client: TestClient, usage: Mock) -> None:
     for method, path, body, field in calls:
         response = client.request(method, path, json=body, headers=AUTH)
         assert response.status_code == 200, response.text
-        rows = response.json()[field]
+        if path == "/api/v1/exports":
+            # Pacote ZIP (ADR-0068): as linhas ficam em dados.json, uma lista.
+            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                rows = json.loads(archive.read("dados.json"))
+        else:
+            rows = response.json()[field]
         count = sum(len(item["points"]) for item in rows) if field == "series" else len(rows)
         if path.endswith(("/query", "table?level=uf")):
             assert count == 3
@@ -452,15 +462,85 @@ def test_rows_and_limits(client: TestClient, usage: Mock) -> None:
     assert client.post("/api/v1/exports", json=EXPORT, headers=AUTH).status_code == 200
 
 
+def test_estrela_conta_apenas_linhas_do_fato(client: TestClient, usage: Mock) -> None:
+    pedido = EXPORT | {"format": "parquet", "modelo": "estrela"}
+    resposta = client.post("/api/v1/exports", json=pedido, headers=AUTH)
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.headers["X-ODB-Format"] == "parquet"
+    assert resposta.headers["X-ODB-Modelo"] == "estrela"
+    with zipfile.ZipFile(io.BytesIO(resposta.content)) as pacote:
+        linhas = pl.read_parquet(pacote.read("fato_observacao.parquet")).height
+    assert linhas > 0
+    assert usage.call_args.args[3] == linhas
+    assert int(resposta.headers["X-ODB-Rows-Day-Remaining"]) == PLAN.rows_per_day - linhas
+
+
+def test_opcoes_powerbi_por_recorte(client: TestClient, tmp_path: Path) -> None:
+    deps = cast(FastAPI, client.app).state.deps
+    caminho = KPI + "/export-options?within=uf:29"
+    original = client.get(caminho, headers=AUTH).json()
+    assert original["powerbi"] is None
+    deps.bi_catalog = BiCatalog(tmp_path)
+    assert client.get(caminho, headers=AUTH).json() == original
+    arquivo = replace(
+        ARQUIVO, release_id=deps.resolver.current().release_id, kpis={EXPORT["kpi_id"]: FICHA}
+    )
+    _gravar(tmp_path, arquivo, dados=b"invalido")
+    assert client.get(caminho, headers=AUTH).json() == original
+    _gravar(tmp_path, arquivo)
+    sugestao = {
+        "classe": "soma_diverge",
+        "niveis_sugeridos": ["municipio", "uf"],
+        "modelo_disponivel": True,
+    }
+    assert client.get(caminho, headers=AUTH).json() == {**original, "powerbi": sugestao}
+    _gravar(tmp_path, replace(arquivo, conferencia_municipios={}))
+    deps.bi_catalog = BiCatalog(tmp_path)
+    assert client.get(caminho, headers=AUTH).json()["powerbi"] == {
+        "classe": None,
+        "niveis_sugeridos": [],
+        "modelo_disponivel": True,
+    }
+
+
 PLANAS = cs.ends_with("_e_total") | cs.by_name(
-    "periodo_inicio", "periodo_fim", "periodo_rotulo", "ano", require_all=False
+    "periodo_inicio", "periodo_fim", "periodo_rotulo", "ano", "regiao", require_all=False
 )
+CONSTANTES = ("kpi_id", "indicator_id", "release_id", "block_id")
 
 
 def _sem_total(content: bytes) -> pl.DataFrame:
-    """CSV como texto, sem as colunas que só os dados planos têm (ADR-0067)."""
+    """CSV como texto, sem as colunas que só os dados planos têm (ADR-0067).
+
+    Também sem as constantes que o pacote do portal tira dos dados (ADR-0068) e que os
+    dados planos mantêm para empilhar indicadores.
+    """
     frame = pl.read_csv(io.BytesIO(content), infer_schema_length=0)
-    return frame.drop(PLANAS, strict=False)
+    return frame.drop(PLANAS, strict=False).drop(CONSTANTES, strict=False)
+
+
+def _conferir_colunas(
+    csv: bytes,
+    parquet: bytes,
+    nivel: str,
+    dimensoes: tuple[tuple[str, str], ...],
+    *,
+    totais: frozenset[str],
+    serie: str | None = None,
+) -> pl.DataFrame:
+    dados = pl.read_parquet(io.BytesIO(parquet))
+    colunas = flat_columns(
+        level=nivel,
+        dimensions=dimensoes,
+        totais=totais,
+        tipo_valor="Int64" if dados.schema["valor"] == pl.Int64 else "Float64",
+        serie_classification_id=serie,
+    )
+    assert pl.read_csv(io.BytesIO(csv), infer_schema_length=0).columns == dados.columns
+    assert [(nome, str(tipo)) for nome, tipo in dados.schema.items()] == [
+        (coluna.nome, coluna.tipo) for coluna in colunas
+    ]
+    return dados
 
 
 def test_dados_planos_reproduzem_exportacao(client: TestClient, usage: Mock) -> None:
@@ -498,7 +578,13 @@ def test_dados_planos_reproduzem_exportacao(client: TestClient, usage: Mock) -> 
         assert headers["x-odb-format"] == fmt
         assert headers["x-odb-rows"] == "972"
     assert int(parquet.headers["x-odb-rows-day-remaining"]) == PLAN.rows_per_day - 3 * 972
-    frame = pl.read_parquet(io.BytesIO(parquet.content))
+    frame = _conferir_colunas(
+        csv.content,
+        parquet.content,
+        "uf",
+        (("c86", "Cor ou raça"), ("c2", "Sexo")),
+        totais=frozenset({"c86", "c2"}),
+    )
     assert frame.schema["c2_e_total"] == pl.Boolean
     assert frame.schema["periodo_inicio"] == pl.Date
     datas = (
@@ -567,6 +653,7 @@ def test_dados_planos_parquet_por_intervalos(
 def test_dados_planos_so_na_externa(client: TestClient, gold_stack: dict[str, Any]) -> None:  # noqa: F811
     path = KPI + "/dados.csv?level=uf"
     assert client.get(path).status_code == 401
+    assert client.get(KPI + "/dados.parquet?level=uf").status_code == 401
     portal = gold_stack["client"]
     assert portal.get(path).status_code == 404
     for app in (portal.app, create_app(None, ApiSettings(mode="admin"))):
@@ -654,6 +741,7 @@ def test_dados_planos_municipais_em_lotes(
     assert single.status_code == 200, single.text
     with zipfile.ZipFile(io.BytesIO(single.content)) as archive:
         expected = archive.read("dados.csv")
+    assert not pl.read_csv(io.BytesIO(expected)).select(PLANAS).columns
     read = Mock(wraps=deps.kpis.export_rows)
     monkeypatch.setattr(deps.kpis, "export_rows", read)
     path = KPI + "/dados.csv?level=municipio&dimensions=c2"
@@ -665,6 +753,12 @@ def test_dados_planos_municipais_em_lotes(
     assert read.call_count == len(mapping)
     parquet = client.get(path.replace(".csv", ".parquet"), headers=AUTH)
     assert parquet.status_code == 200
+    dados = _conferir_colunas(
+        batched.content, parquet.content, "municipio", (("c2", "Sexo"),), totais=frozenset({"c2"})
+    )
+    bahia = dados.filter(pl.col("geography_key") == mapping["uf:29"])
+    assert bahia["regiao"].unique().to_list() == ["Nordeste"]
+    assert pl.read_csv(io.BytesIO(batched.content))["regiao"].equals(dados["regiao"])
     meta = json.loads(pl.read_parquet_metadata(io.BytesIO(parquet.content))["odb_metadata"])
     assert meta["filtros"]["within"] is None
     assert len(meta["blocos"]) == 1
@@ -677,6 +771,28 @@ def test_dados_planos_municipais_em_lotes(
     read.assert_called_once()
     state.external.plans["piloto"] = replace(PLAN, rows_per_file=6)
     assert client.get(path, headers=AUTH).status_code == 413
+
+
+def test_dados_municipais_vazios_preservam_colunas(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deps = cast(FastAPI, client.app).state.deps
+    ctx = deps.resolver.current()
+    cfg = deps.kpis.kpi(ctx, EXPORT["kpi_id"])
+    prov = Provenance(release_id=ctx.release_id, tables=[])
+    monkeypatch.setattr(deps.kpis, "export_rows", Mock(return_value=(cfg, ["c2"], [], prov)))
+    # Uma série sem Total mantém as colunas de fase e nome original mesmo sem observações.
+    serie = {"serie": "teste", "classification_id": "c2", "fases": [], "originais": {}}
+    monkeypatch.setattr(deps.gold, "series", Mock(return_value={cfg.indicator: serie}))
+    monkeypatch.setattr(deps.gold, "total_category", Mock(side_effect=NotFoundError))
+    params = {"level": "municipio", "within": "uf:29", "dimensions": "c2"}
+    csv = client.get(KPI + "/dados.csv", params=params, headers=AUTH)
+    parquet = client.get(KPI + "/dados.parquet", params=params, headers=AUTH)
+    assert csv.status_code == parquet.status_code == 200
+    dados = _conferir_colunas(
+        csv.content, parquet.content, "municipio", (("c2", "Sexo"),), totais=frozenset(), serie="c2"
+    )
+    assert dados.is_empty()
 
 
 @pytest.mark.parametrize("path", ["/api/v1/query", KPI + "/dados.csv?level=uf"])

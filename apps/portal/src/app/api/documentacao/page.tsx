@@ -98,6 +98,7 @@ const SECTIONS = [
   ["release", "release"],
   ["paginacao-e-erros", "paging"],
   ["rotas", "routes"],
+  ["o-que-vem-no-pacote", "package"],
   ["power-bi", "powerBi"],
   ["excel-python-r", "tools"],
   ["termos-e-licencas", "terms"],
@@ -238,19 +239,37 @@ export default async function ApiDocsPage() {
           <EndpointList groups={ROUTES} />
         </Section>
 
+        <Section id="o-que-vem-no-pacote" title={title("package")}>
+          <p>{rich("package.intro")}</p>
+          <ul>
+            {(["readme", "data", "workbook", "json", "sums"] as const).map((item) => (
+              <li key={item}>{rich(`package.${item}`)}</li>
+            ))}
+          </ul>
+          {(["model", "alias", "contas", "flat"] as const).map((item) => (
+            <p key={item}>{rich(`package.${item}`)}</p>
+          ))}
+        </Section>
+
         <Section id="power-bi" title={title("powerBi")}>
-          <h3 id="pacote-bi">{t("powerBi.package.title")}</h3>
+          <h3 id="modelo-pbit">{t("powerBi.model.title")}</h3>
+          <p>{t("powerBi.model.intro")}</p>
           <ol>
-            <li>{rich("powerBi.package.export")}</li>
-            <li>{rich("powerBi.package.extract")}</li>
-            <li>{rich("powerBi.package.import")}</li>
-            <li>{rich("powerBi.package.types")}</li>
-            <li>{rich("powerBi.package.relations")}</li>
+            {(["download", "server", "credentials", "refresh"] as const).map((step) => (
+              <li key={step}>{rich(`powerBi.model.${step}`)}</li>
+            ))}
           </ol>
-          <p>{rich("powerBi.package.limit")}</p>
-          <Callout kind="warning">
-            <p>{rich("powerBi.package.combine")}</p>
-          </Callout>
+          <h4>{t("powerBi.model.classesTitle")}</h4>
+          <ul>
+            {(["confirmed", "divergent", "other"] as const).map((item) => (
+              <li key={item}>{rich(`powerBi.model.${item}`)}</li>
+            ))}
+          </ul>
+          <h4>{t("powerBi.model.statusTitle")}</h4>
+          <ul>
+            <li>{rich("powerBi.model.derived")}</li>
+            <li>{rich("powerBi.model.partial")}</li>
+          </ul>
 
           <h3 id="conexao-direta">{t("powerBi.direct.title")}</h3>
           <p>{rich("powerBi.direct.portal")}</p>
@@ -282,6 +301,19 @@ export default async function ApiDocsPage() {
           </ol>
           <Callout>
             <p>{rich("powerBi.mac")}</p>
+          </Callout>
+
+          <h3 id="pacote-bi">{t("powerBi.package.title")}</h3>
+          <ol>
+            <li>{rich("powerBi.package.export")}</li>
+            <li>{rich("powerBi.package.extract")}</li>
+            <li>{rich("powerBi.package.import")}</li>
+            <li>{rich("powerBi.package.types")}</li>
+            <li>{rich("powerBi.package.relations")}</li>
+          </ol>
+          <p>{rich("powerBi.package.limit")}</p>
+          <Callout kind="warning">
+            <p>{rich("powerBi.package.combine")}</p>
           </Callout>
         </Section>
 

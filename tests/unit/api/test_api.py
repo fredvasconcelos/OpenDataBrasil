@@ -22,10 +22,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
+from odb_api import export_bi, export_workbook
 from odb_api import kpis as kpi_module
 from odb_api.app import create_app
 from odb_api.config import ApiSettings
 from odb_api.deps import ApiDeps
+from odb_api.export_package import MetadadosPacote
 from odb_api.gold import METADATA_INDEX_FILE, GoldGateway, read_metadata_index
 from odb_api.kpis import KpiService
 from odb_api.middleware import RateLimiter
@@ -191,6 +193,12 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]:
     )
     with TestClient(create_app(deps)) as client:
         yield {"client": client, "state": state, "env": env, "gold": gold, "catalog": catalog}
+
+
+def _exported(content: bytes, fmt: str) -> tuple[bytes, dict[str, Any]]:
+    """Arquivo de dados e ``metadados.json`` do pacote ZIP (ADR-0068)."""
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        return archive.read(f"dados.{fmt}"), json.loads(archive.read("metadados.json"))
 
 
 def _get(stack: dict[str, Any], path: str, status: int = 200) -> Any:
@@ -471,11 +479,19 @@ def test_exportacao_com_varios_niveis_respeita_periodos_por_grao(stack: dict[str
     }
     response = client.post("/api/v1/exports", json=body)
     assert response.status_code == 200, response.text
-    data = response.json()
-    assert data["rows"]
-    assert {row["periodo"] for row in data["rows"]} == {"2010"}
-    assert {row["nivel"] for row in data["rows"]} == {"regiao", "uf"}
-    assert data["metadata"]["filtros"]["periods_by_grain"] == {"ano": ["2010"]}
+    assert (
+        'filename="populacao_residente_niveis_json.zip"'
+        in (response.headers["content-disposition"])
+    )
+    content, meta = _exported(response.content, "json")
+    rows = json.loads(content)
+    assert rows
+    assert {row["periodo"] for row in rows} == {"2010"}
+    assert {row["nivel"] for row in rows} == {"regiao", "uf"}
+    assert {row["block_id"] for row in rows} == {"bloco-1", "bloco-2"}
+    assert meta["filtros"]["periods_by_grain"] == {"ano": ["2010"]}
+    assert meta["capa"]["subtitulo"] == "Grandes Regiões e Unidades da Federação · 2010"
+    assert {"campo": "Períodos por ano", "valor": "2010"} in meta["capa"]["filtros"]
     invalid = client.post(
         "/api/v1/exports", json={**body, "periods_by_grain": {"mes": ["2010M01"]}}
     )
@@ -833,39 +849,54 @@ def test_exportacao_de_marginais_conserva_todos_os_filtros_e_blocos(
         },
     )
     assert response.status_code == 200, response.text
-    payload = response.json()
-    assert payload["metadata"]["filtros"]["dimensions"] == ["c86", "c2"]
-    assert payload["metadata"]["filtros"]["categories"] == ["c86:2779"]
-    assert len(payload["metadata"]["blocos"]) == 2
-    assert {row["block_id"] for row in payload["rows"]} == {"bloco-1", "bloco-2"}
-    assert len({row["row_id"] for row in payload["rows"]}) == len(payload["rows"])
+    content, meta = _exported(response.content, "json")
+    rows = json.loads(content)
+    assert meta["filtros"]["dimensions"] == ["c86", "c2"]
+    assert meta["filtros"]["categories"] == ["c86:2779"]
+    assert len(meta["blocos"]) == 2
+    assert {row["block_id"] for row in rows} == {"bloco-1", "bloco-2"}
+    assert len({row["row_id"] for row in rows}) == len(rows)
+    # Cada parte detalha uma classificação: as duas entram na tabela de categorias.
+    assert {c["classificacao_nome"] for c in meta["categorias"]} == {"Cor ou raça", "Sexo"}
 
 
 def test_exports_carry_metadata(stack: dict[str, Any]) -> None:
     client = stack["client"]
     payload = {"kpi_id": "populacao_residente", "level": "uf", "dimensions": ["c86", "c2"]}
-    csv = client.post("/api/v1/exports", json=payload | {"format": "csv"})
+    csv = client.post("/api/v1/exports", json=payload)
     assert csv.status_code == 200, csv.text
-    assert 'filename="populacao_residente_uf.zip"' in csv.headers["content-disposition"]
-    with zipfile.ZipFile(io.BytesIO(csv.content)) as archive:
-        rows = archive.read("dados.csv").decode("utf-8-sig").splitlines()
-        meta = json.loads(archive.read("metadados.json"))
-    assert rows[0].startswith(
+    assert csv.headers["content-type"] == "application/zip"
+    assert csv.headers["X-ODB-Format"] == "csv"
+    assert csv.headers["X-ODB-Modelo"] == "plano"
+    assert 'filename="populacao_residente_uf_csv.zip"' in csv.headers["content-disposition"]
+    content, meta = _exported(csv.content, "csv")
+    rows = content.decode("utf-8-sig").splitlines()
+    assert rows[0] == (
         "row_id,geography_key,territorio,uf,periodo,Cor ou raça,Sexo,valor,status,unidade,"
+        "value_exact,source_table_id,c86_code,c86_category_key,c2_code,c2_category_key"
     )
-    assert "value_exact" in rows[0]
-    assert "c86_code" in rows[0]
     # 27 UFs x 2 censos x (Total + 5 cores ou raças) x (Total + 2 sexos)
     assert len(rows) - 1 == meta["linhas"] == 27 * 2 * 6 * 3
     assert meta["release"]["release_id"] == "rel-1"
+    assert meta["indicador"]["source_table_id"] == "9606"
     assert meta["fonte"]["license_id"] == "ibge-reuso-com-citacao"
+    assert meta["kpi"]["kpi_id"] == "populacao_residente"
+    assert "(tabela 9606)" in meta["capa"]["citacao"]
+    assert len(meta["categorias"]) == 6 + 3
+    # O pedido guardado, repetido, dá as mesmas linhas.
+    (request,) = (p["valor"] for p in meta["proveniencia"] if p["campo"].startswith("Pedido"))
+    assert json.loads(request) == payload | {"format": "csv", "modelo": "plano"}
+    again = client.post("/api/v1/exports", json=json.loads(request))
+    assert _exported(again.content, "csv")[0] == content
     parquet = client.post("/api/v1/exports", json=payload | {"format": "parquet"})
-    frame = pl.read_parquet(io.BytesIO(parquet.content))
+    assert parquet.headers["content-type"] == "application/zip"
+    frame = pl.read_parquet(io.BytesIO(_exported(parquet.content, "parquet")[0]))
     assert frame.schema["valor"] == pl.Int64
     xlsx = client.post("/api/v1/exports", json=payload | {"format": "xlsx"})
-    assert pl.read_excel(io.BytesIO(xlsx.content), sheet_name="dados").height == 972
-    as_json = client.post("/api/v1/exports", json=payload | {"format": "json"}).json()
-    assert as_json["metadata"]["kpi"]["kpi_id"] == "populacao_residente"
+    sheet = io.BytesIO(_exported(xlsx.content, "xlsx")[0])
+    assert pl.read_excel(sheet, sheet_name="dados").height == 972
+    as_json = client.post("/api/v1/exports", json=payload | {"format": "json"})
+    assert len(json.loads(_exported(as_json.content, "json")[0])) == 972
     too_big = stack["client"].app.state.deps
     original = too_big.settings
     too_big.settings = original.model_copy(update={"export_max_rows": 10})
@@ -885,6 +916,115 @@ def test_exports_carry_metadata(stack: dict[str, Any]) -> None:
         assert cut.json()["error"]["code"] == "too_large"
     finally:
         engine._config = config
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx", "parquet", "bi"])
+def test_exportacao_estrela(stack: dict[str, Any], formato: str) -> None:
+    pedido = {"kpi_id": "populacao_residente", "level": "uf", "format": formato}
+    if formato != "bi":
+        pedido["modelo"] = "estrela"
+    resposta = stack["client"].post(
+        "/api/v1/exports", json=pedido, headers={"Origin": "http://localhost:3000"}
+    )
+    assert resposta.status_code == 200, resposta.text
+    efetivo = "csv" if formato == "bi" else formato
+    nome = f"populacao_residente_uf_{efetivo}_estrela.zip"
+    assert resposta.headers["Content-Disposition"] == f'attachment; filename="{nome}"'
+    assert resposta.headers["Content-Type"] == "application/zip"
+    assert resposta.headers["X-ODB-Format"] == efetivo
+    assert resposta.headers["X-ODB-Modelo"] == "estrela"
+    assert "X-ODB-Modelo" in resposta.headers["Access-Control-Expose-Headers"].split(", ")
+    tabelas = {
+        "fato_observacao",
+        "dim_indicador",
+        "dim_territorio",
+        "dim_periodo",
+        "dim_desagregacao",
+        "dim_status_valor",
+    }
+    with zipfile.ZipFile(io.BytesIO(resposta.content)) as pacote:
+        dados = (
+            {"modelo.xlsx"}
+            if efetivo == "xlsx"
+            else {"metadados.xlsx", *(f"{t}.{efetivo}" for t in tabelas)}
+        )
+        assert set(pacote.namelist()) == dados | {
+            "LEIA-ME.pdf",
+            "relacionamentos.json",
+            "power_query.m",
+            "metadados.json",
+            "SHA256SUMS.txt",
+        }
+        meta = json.loads(pacote.read("metadados.json"))
+    assert set(meta["pacote_bi"]["tabelas"]) == tabelas
+    assert f"dados.{efetivo}" not in str(meta["capa"]["como_usar"])
+    (gravado,) = (p["valor"] for p in meta["proveniencia"] if p["campo"].startswith("Pedido"))
+    assert json.loads(gravado) == pedido | {"format": efetivo, "modelo": "estrela"}
+
+
+def test_estrela_recusa_json_e_respeita_limite_do_excel(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pedido = {"kpi_id": "populacao_residente", "level": "uf", "modelo": "estrela"}
+    cliente = stack["client"]
+    resposta = cliente.post("/api/v1/exports", json=pedido | {"format": "json"})
+    assert resposta.status_code == 422
+    assert resposta.json()["error"]["message"] == "O modelo estrela não está disponível em JSON."
+    monkeypatch.setattr(export_workbook, "MAX_ROWS", 1)
+    resposta = cliente.post("/api/v1/exports", json=pedido | {"format": "xlsx"})
+    assert resposta.status_code == 413
+    assert resposta.json()["error"]["code"] == "too_large"
+
+
+def test_exportacao_bi_entrega_metadados_do_pacote(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rota passa ao pacote BI as linhas com as chaves e os metadados já montados."""
+    received: list[Any] = []
+
+    def render_bi(*args: Any, formato: str) -> bytes:
+        assert formato == "csv"
+        received.extend(args)
+        return b"zip"
+
+    monkeypatch.setattr(export_bi, "render_bi", render_bi)
+    body = {"kpi_id": "populacao_residente", "level": "uf", "within": "regiao:2", "format": "bi"}
+    response = stack["client"].post("/api/v1/exports", json=body)
+    assert response.status_code == 200, response.text
+    assert response.content == b"zip"
+    assert response.headers["content-type"] == "application/zip"
+    assert (
+        'filename="populacao_residente_uf_csv_estrela.zip"'
+        in response.headers["content-disposition"]
+    )
+    data, meta, context, package = received
+    assert {"kpi_id", "indicator_id", "release_id", "block_id"} <= set(data.columns)
+    assert meta["legenda_status"]["suppressed"]
+    assert context.kpi_id == "populacao_residente"
+    assert isinstance(package, MetadadosPacote)
+    assert ("Território", "Nordeste (regiao:2)") in package.capa.filtros
+    assert json.loads(
+        dict(package.proveniencia)["Pedido que refaz o arquivo (POST /api/v1/exports)"]
+    ) == body | {"format": "csv", "modelo": "estrela"}
+
+
+def test_produtor_da_citacao_vem_do_catalogo(
+    stack: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = {
+        "source_id": "ibge-sidra",
+        "institution_name": "Instituto Brasileiro de Geografia e Estatística",
+        "institution_acronym": "IBGE",
+    }
+    monkeypatch.setattr(stack["catalog"], "sources", lambda: [source])
+    response = stack["client"].post(
+        "/api/v1/exports", json={"kpi_id": "populacao_residente", "level": "uf"}
+    )
+    _, meta = _exported(response.content, "csv")
+    assert meta["capa"]["citacao"].startswith(
+        "Instituto Brasileiro de Geografia e Estatística (IBGE). "
+    )
+    assert meta["capa"]["fonte"].startswith("IBGE — ")
 
 
 @pytest.mark.parametrize(
@@ -934,7 +1074,8 @@ def test_teto_maior_restrito_aos_dois_kpis_lspa(
     )
     assert response.status_code == status, response.text[:500] if status != 200 else ""
     if status == 200:
-        assert pl.read_parquet(io.BytesIO(response.content)).height == size
+        content, _ = _exported(response.content, "parquet")
+        assert pl.read_parquet(io.BytesIO(content)).height == size
     else:
         assert response.json()["error"]["code"] == "too_large"
 

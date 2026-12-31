@@ -209,7 +209,13 @@ def table(
     summary="Exportação das contas para BI",
     response_class=Response,
     responses={
-        200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}},
+        200: {
+            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+            "headers": {
+                "X-ODB-Format": {"schema": {"type": "string", "enum": ["csv", "xlsx", "parquet"]}},
+                "X-ODB-Modelo": {"schema": {"type": "string", "enum": ["estrela"]}},
+            },
+        },
         413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
     },
 )
@@ -219,21 +225,31 @@ def export(
     svc: Svc,
     ctx: CCtx,
     periods: Periods,
-    fmt: Annotated[Literal["bi"], Query(alias="format")] = "bi",
+    fmt: Annotated[
+        Literal["csv", "xlsx", "parquet", "bi"],
+        Query(
+            alias="format", description="Formato das tabelas. 'bi' é um apelido obsoleto de 'csv'."
+        ),
+    ] = "csv",
     geography_key: GeoQ = "brasil:1",
     lens: LensQ = "A",
     group_by: Annotated[str, Query(pattern=ID)] = "territory",
     filters: FiltersQ = None,
     include_intermediaries: bool = False,
 ) -> Response:
-    """ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.
+    """ZIP em modelo estrela com a tabela fato mensal e as dimensões em CSV, XLSX ou Parquet.
+
+    Inclui LEIA-ME em PDF, metadados e hashes. O arquivo traz todo o recorte, sem paginação.
 
     Use o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários
     por padrão. O agrupamento da tela não altera o grão do arquivo. O código do
-    favorecido segue a Gold, com CPF mascarado na fonte.
+    favorecido vem como publicado, com o CPF mascarado na fonte.
     """
+    if fmt == "bi":
+        fmt = "csv"
     content, count, has_person = svc.export_bi(
         ctx,
+        formato=fmt,
         lens=lens,
         geography_key=geography_key,
         periods=periods,
@@ -244,14 +260,15 @@ def export(
     )
     request.state.rows = count
     headers = {
-        "Content-Disposition": f'attachment; filename="contas_{lens}_bi.zip"',
+        "Content-Disposition": f'attachment; filename="contas_{lens}_{fmt}.zip"',
         "X-ODB-Release": ctx.release_id,
         "X-ODB-Format": fmt,
+        "X-ODB-Modelo": "estrela",
     }
     if has_person:
         headers["X-ODB-Aviso"] = PERSON_WARNING_HEADER
         headers["X-Robots-Tag"] = "noindex, nofollow"
-    return Response(content, media_type=exports.MEDIA_TYPES[fmt], headers=headers)
+    return Response(content, media_type=exports.PACKAGE_MEDIA_TYPE, headers=headers)
 
 
 @router.get(

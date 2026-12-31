@@ -1180,6 +1180,10 @@ mark { background: #FFE58A; color: #071D41; border-radius: 3px; padding: 0 1px; 
 }
 .export-dialog .check, .history-grains .check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 1.875rem; font-weight: 700; }
 .export-dialog .check-note, .history-grains .check-note { margin-left: 0.25rem; font-size: var(--odbr-fs-caption); font-weight: 700; color: var(--odbr-text-muted); }
+.export-dialog .check:has(input:disabled) { color: var(--odbr-text-muted); cursor: not-allowed; }
+.contas-export fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--odbr-space-2) var(--odbr-space-4); margin: 0; padding: 0; border: none; }
+.contas-export legend { font-size: var(--odbr-fs-ui); font-weight: 900; color: var(--odbr-text); }
+.contas-export .check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-weight: 700; }
 
 /* =====================================================================
    v2.8 · Tabela dinâmica (B6)

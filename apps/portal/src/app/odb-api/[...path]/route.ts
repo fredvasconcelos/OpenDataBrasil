@@ -30,6 +30,8 @@ const PASS_HEADERS = [
   "x-odb-release",
   "x-odb-kpi",
   "x-odb-format",
+  // Modelo do pacote (plano ou estrela); o formato bi virou csv + estrela (ADR-0068).
+  "x-odb-modelo",
   "allow",
   "retry-after",
   "x-robots-tag",

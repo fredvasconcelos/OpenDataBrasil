@@ -14,12 +14,14 @@ from odb_api.external.service import (
     handle_error,
     measure,
 )
-from odb_api.routes import catalog, contas, kpi, query, territory
+from odb_api.routes import catalog, contas, kpi, powerbi, query, territory
 from odb_api.schemas import ErrorOut
 from odb_catalog.api_access import SelfServiceError
 
 DESCRIPTION = (
-    "Envie a chave pessoal no cabeçalho Authorization como Bearer ou como senha da "
+    "O download do modelo Power BI (.pbit, solto ou em ZIP com o LEIA-ME) é público. "
+    "Para consultar os dados, "
+    "envie a chave pessoal no cabeçalho Authorization como Bearer ou como senha da "
     "autenticação Básica (usuário ignorado). Em caso de 401, os dois esquemas são "
     f"anunciados em um único cabeçalho `WWW-Authenticate: {CHALLENGE}`. Há quotas por segundo, "
     "minuto e dia, de linhas por dia (horário de São Paulo) e limites globais. "
@@ -78,4 +80,5 @@ def install(app: FastAPI, page_max: int) -> None:
                 413: {"model": ErrorOut, "description": "Resposta acima do limite"},
             },
         )
+    app.include_router(powerbi.router)
     app.include_router(account.router)

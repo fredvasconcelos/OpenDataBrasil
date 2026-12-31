@@ -12,9 +12,10 @@ import pytest
 
 from odb_orchestration.checks import AvisosConhecidos
 from odb_orchestration.model import ContratoError
-from odb_orchestration.profiles import pacote
+from odb_orchestration.profiles import pacote, pacote_incremental
 from odb_orchestration.runner import Contexto
 from odb_orchestration.store import EstadoExecucao
+from odb_semantics.bi import ARQUIVO_BI, BI_FILE, BI_SCHEMA, ArquivoBi
 
 NOSSO = "11111111-1111-4111-8111-111111111111"
 DELES = "22222222-2222-4222-8222-222222222222"
@@ -41,8 +42,8 @@ def _resultados(ctx: Contexto) -> dict[str, str]:
     return {c["id"]: c["resultado"] for c in ctx.estado.dados["checagens"]}
 
 
-def _camadas(pasta: Path, release: str, instante: str) -> None:
-    """Pacote mínimo: duas camadas, os três registros e o manifesto."""
+def _camadas(pasta: Path, release: str, instante: str, *, legado: bool = False) -> None:
+    """Pacote mínimo com ou sem o registro de BI."""
     pasta.mkdir(parents=True)
     arquivos = {
         "shell.json": json.dumps(
@@ -59,6 +60,9 @@ def _camadas(pasta: Path, release: str, instante: str) -> None:
         "familias.json": json.dumps({"release": release}).encode(),
         "series-unificadas.json": json.dumps({"release_id": release}).encode(),
     }
+    if not legado:
+        arquivo = ArquivoBi(BI_SCHEMA, release, {}, False, {})
+        registros[BI_FILE] = gzip.compress(ARQUIVO_BI.dump_json(arquivo), mtime=0)
     for nome, dados in registros.items():
         (pasta / nome).write_bytes(dados)
         (pasta / (nome + ".sha256")).write_text(hashlib.sha256(dados).hexdigest() + "\n")
@@ -84,17 +88,20 @@ def test_conferencia_aprova_pacote_integro_e_reprova_arquivo_alterado(tmp_path: 
 
     (pasta / "themes/a.json").write_bytes(b'{"kpis":[1,3]}')
     (pasta / "familias.json").write_text("{}")
+    (pasta / BI_FILE).write_bytes(b"alterado")
     ctx.estado.limpar_checagens("conferir_pacote")
     pacote.conferir_pacote(ctx)
     r = _resultados(ctx)
     assert r["pacote.manifesto.arquivos"] == "fail"
     assert r["pacote.registro.familias.json"] == "fail"
+    assert r["pacote.registro.bi.json.gz"] == "fail"
     assert r["pacote.registro.series-unificadas.json"] == "pass"
 
 
-def test_comparacao_ignora_so_release_e_instante(tmp_path: Path) -> None:
+@pytest.mark.parametrize("legado", [False, True])
+def test_comparacao_ignora_so_release_e_instante(tmp_path: Path, legado: bool) -> None:
     referencia = tmp_path / "ref" / DELES
-    _camadas(referencia, DELES, "2026-12-13T09:07:32+00:00")
+    _camadas(referencia, DELES, "2026-12-13T09:07:32+00:00", legado=legado)
     integ = tmp_path / "integ"
     ctx = _ctx(
         tmp_path,
@@ -131,6 +138,52 @@ def test_comparacao_ignora_so_release_e_instante(tmp_path: Path) -> None:
     out = pacote.comparar_pacote(ctx)
     assert out["diferentes"] == ["manifest.json", "themes/a.json"]
     assert _resultados(ctx)["reproducao.pacote.conteudo"] == "fail"
+
+    pasta = ctx.pasta / "catalogo" / NOSSO
+    dados = gzip.compress(ARQUIVO_BI.dump_json(ArquivoBi(BI_SCHEMA, "outro", {}, False, {})))
+    (pasta / BI_FILE).write_bytes(dados)
+    (pasta / (BI_FILE + ".sha256")).write_text(hashlib.sha256(dados).hexdigest() + "\n")
+    ctx.estado.limpar_checagens("comparar_pacote")
+    out = pacote.comparar_pacote(ctx)
+    if legado:
+        assert _resultados(ctx)["reproducao.pacote.bi"] == "fail"
+    else:
+        assert BI_FILE in out["diferentes"]
+
+
+def test_etapa_bi_usa_release_e_portal_da_execucao(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx = _ctx(tmp_path, "bi", codigo_pacote=str(Path.cwd()))
+    for etapas in (pacote.etapas(), pacote_incremental.etapas()):
+        ids = [e.id for e in etapas]
+        pos = ids.index("bi")
+        assert ids[pos - 1 : pos + 2] == ["navegacao_familias", "bi", "camadas"]
+        entradas = etapas[pos].entradas(ctx)
+        assert entradas["gerar_catalogo_bi"]
+        assert entradas["odb_orchestration.catalogo_bi"]
+        assert "odb_orchestration.conferencia_municipios" in entradas
+        assert entradas["odb_semantics.bi"]
+    catalogo = ctx.pasta / "catalogo"
+    _camadas(catalogo / NOSSO, NOSSO, "2026-12-20T16:00:00+00:00")
+
+    def rodar(_ctx: Contexto, nome: str, argv: list[str]) -> dict[str, Any]:
+        assert nome == "bi"
+        assert Path(argv[2]).name == "gerar_catalogo_bi.py"
+        assert argv[3:] == [
+            "--release",
+            NOSSO,
+            "--portal",
+            str(ctx.pasta / "portal/portal-combinado.json"),
+            "--catalogo",
+            str(catalogo),
+            "--destino",
+            str(catalogo),
+        ]
+        return {}
+
+    monkeypatch.setattr(pacote, "_rodar", rodar)
+    assert pacote.bi(ctx)["sha256"] == pacote._sha(catalogo / NOSSO / BI_FILE)
 
 
 def test_normalizar_troca_release_e_instante_sem_mudar_tamanho() -> None:

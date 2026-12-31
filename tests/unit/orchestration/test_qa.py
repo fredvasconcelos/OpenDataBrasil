@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -10,6 +12,9 @@ from typing import Any
 import polars as pl
 import pytest
 
+from odb_api import exports
+from odb_api.kpis import Observation
+from odb_api.schemas import ExportFormat, Provenance, TableVersionOut
 from odb_orchestration import qa_http
 from odb_orchestration.checks import AvisosConhecidos
 from odb_orchestration.model import DadoError
@@ -235,3 +240,159 @@ def test_exigir_nao_depende_de_assert() -> None:
     qa_http._exigir(True, "ok")
     with pytest.raises(qa_http.FalhaQAError, match="caso x"):
         qa_http._exigir(False, "caso x")
+
+
+CASO = {
+    "name": "sidra_t1_v9-brasil",
+    "kpi_id": "sidra_t1_v9",
+    "table": "1",
+    "level": "brasil",
+    "unit": "Pessoas",
+    "periods": ["2022"],
+    "dimensions": ["c1"],
+    "categories": ["c1:2"],
+    "total_keys": ["c1:0"],
+    "rows": 2,
+}
+
+
+def _exportado(formato: ExportFormat, *, release: str = NOSSO) -> bytes:
+    """Pacote ZIP real (ADR-0068), montado pelas mesmas funções da API."""
+    dados = exports.frame(
+        [
+            Observation("brasil:1", "Brasil", "2022", (chave,), valor, "valid", source="1")
+            for chave, valor in (("c1:0", Decimal("2")), ("c1:2", Decimal("3.25")))
+        ],
+        dims=["c1"],
+        labels={"c1": "Sexo"},
+        category_names={"c1:0": "Total", "c1:2": "Mulheres"},
+        ufs={},
+        unit="Pessoas",
+    )
+    meta = exports.metadata(
+        kpi={"kpi_id": CASO["kpi_id"], "label": "Pessoas"},
+        indicator={
+            "indicator_id": CASO["kpi_id"],
+            "unit": "Pessoas",
+            "source_table_id": "1",
+            "source_variable_id": "9",
+        },
+        dataset=None,
+        filters={
+            **{k: CASO[k] for k in ("level", "periods", "dimensions", "categories")},
+            "correction": None,
+        },
+        provenance=Provenance(
+            release_id=release,
+            tables=[TableVersionOut(table_id="indicator_observation", delta_version=4)],
+        ),
+        rows=dados.height,
+        data=dados,
+        labels={"c1": "Sexo"},
+    )
+    return exports.render_pacote(dados, meta, formato, pedido={"format": formato})
+
+
+def _baixar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, release: str = NOSSO
+) -> dict[str, Any]:
+    """``qa_http.baixar`` contra uma API que devolve pacotes reais."""
+    ficha = {
+        "indicator_id": CASO["kpi_id"],
+        "unit": "Pessoas",
+        "value_encoding": None,
+        "category_shares": False,
+        "dimensions": [],
+        "source": {"source_table_id": "1"},
+        "periods": ["2022"],
+        "levels": ["brasil"],
+    }
+    respostas = {"health": {"release_id": NOSSO}, "api/v1/kpis/sidra_t1_v9": ficha}
+    monkeypatch.setattr(qa_http, "_get", lambda _api, rota, **_kw: respostas[rota])
+    monkeypatch.setattr(
+        qa_http, "_post", lambda _api, _rota, corpo: _exportado(corpo["format"], release=release)
+    )
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "cases.json").write_text(json.dumps([CASO]))
+    return qa_http.baixar("http://api", tmp_path, NOSSO)
+
+
+def test_exportacoes_em_zip_reconciliadas_nos_quatro_formatos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pacote = _pacote(tmp_path)
+    estado = json.loads((pacote / "estado.json").read_text())
+    estado["etapas"]["montar_manifesto"] = {"saidas": {"versoes": {"indicator_observation": 4}}}
+    (pacote / "estado.json").write_text(json.dumps(estado))
+    ctx = _ctx(tmp_path, "reconciliar", execucao_pacote=str(pacote))
+    prova = _baixar(ctx.pasta, monkeypatch)
+    assert prova["state"] == "downloads_conferidos"
+    (ctx.pasta / "resultado.json").write_text(json.dumps(prova))
+    pasta = ctx.pasta / "exportacoes" / str(CASO["name"])
+    assert {f.name for f in pasta.iterdir()} == {"json.zip", "csv.zip", "parquet.zip", "xlsx.zip"}
+    (ctx.pasta / "expected").mkdir()
+    pl.DataFrame(
+        {
+            "geography_key": ["brasil:1", "brasil:1"],
+            "period": ["2022", "2022"],
+            "category_keys": [[], ["c1:2"]],
+            "value": [Decimal("2"), Decimal("3.25")],
+            "value_status": ["valid", "valid"],
+        },
+        schema_overrides={"value": pl.Decimal(38, 13), "category_keys": pl.List(pl.String)},
+    ).write_parquet(ctx.pasta / "expected" / f"{CASO['name']}.parquet")
+    assert qa.reconciliar(ctx) == {"casos": 1, "linhas_por_formato": 2}
+    assert qa.auditar_metadados(ctx) == {"arquivos": 4}
+    assert _resultados(ctx) == {
+        "qa.reconciliacao.coordenadas": "pass",
+        "qa.metadados.recorte": "pass",
+    }
+
+
+def test_baixar_recusa_pacote_de_outro_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(qa_http.FalhaQAError, match=r"sidra_t1_v9-brasil.*json"):
+        _baixar(tmp_path / "qa", monkeypatch, release=DELES)
+
+
+def _gravar_exportacoes(pasta: Path, release: str) -> Path:
+    pasta.mkdir()
+    formatos: tuple[ExportFormat, ...] = ("json", "csv", "parquet", "xlsx")
+    for formato in formatos:
+        (pasta / f"{formato}.zip").write_bytes(_exportado(formato, release=release))
+    return pasta
+
+
+def test_comparacao_com_a_referencia_ignora_so_o_que_e_da_execucao(tmp_path: Path) -> None:
+    nosso = qa._metadados(_gravar_exportacoes(tmp_path / "nosso", NOSSO))
+    deles = qa._metadados(_gravar_exportacoes(tmp_path / "deles", DELES))
+    trocas = {DELES: NOSSO, DELES[:8]: NOSSO[:8]}
+    referencia = qa.normalizar(deles, trocas, qa.SO_DA_EXPORTACAO)
+    assert referencia == qa.normalizar(nosso, {}, qa.SO_DA_EXPORTACAO)
+    nosso["csv"]["filtros"]["level"] = "uf"
+    assert referencia != qa.normalizar(nosso, {}, qa.SO_DA_EXPORTACAO)
+
+
+def test_copias_dos_metadados_divergentes_sao_recusadas(tmp_path: Path) -> None:
+    pasta = _gravar_exportacoes(tmp_path / "caso", NOSSO)
+    for formato, mensagem in (("parquet", "rodapé do Parquet"), ("xlsx", "aba proveniencia")):
+        original = (pasta / f"{formato}.zip").read_bytes()
+        with zipfile.ZipFile(io.BytesIO(original)) as z:
+            membros = {n: z.read(n) for n in z.namelist()}
+        membros["metadados.json"] = membros["metadados.json"].replace(
+            NOSSO.encode(), DELES.encode()
+        )
+        with zipfile.ZipFile(pasta / f"{formato}.zip", "w") as z:
+            for nome, conteudo in membros.items():
+                z.writestr(nome, conteudo)
+        with pytest.raises(DadoError, match=mensagem):
+            qa._metadados(pasta)
+        (pasta / f"{formato}.zip").write_bytes(original)
+    assert set(qa._metadados(pasta)) == set(qa.FORMATOS)
+
+
+def test_exportacao_no_layout_antigo_tem_erro_claro(tmp_path: Path) -> None:
+    (tmp_path / "dados.zip").write_bytes(b"")
+    with pytest.raises(DadoError, match=r"antes do contrato odb-export/2\.0\.0"):
+        qa._linhas(tmp_path)

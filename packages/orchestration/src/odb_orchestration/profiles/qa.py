@@ -61,6 +61,10 @@ INSTANTES = frozenset({"generated_at", "gerado_em", "started_at", "finished_at"}
 # Na comparação com a referência: a versão Delta é conferida contra o manifesto do release
 # (auditar_metadados), e o tamanho e o SHA dos arquivos mudam com o release e o instante.
 SO_DA_EXECUCAO = INSTANTES | {"delta_version", "sha256", "bytes"}
+# A capa e a proveniência repetem em texto a data, o release e as versões; o conteúdo delas
+# é comparado pelos blocos estruturados (indicador, filtros, release e blocos).
+SO_DA_EXPORTACAO = SO_DA_EXECUCAO | {"capa", "proveniencia"}
+FORMATOS = ("json", "csv", "parquet", "xlsx")
 LARGURAS = (1440, 1920, 390)
 ESQUEMAS = ("light", "dark")
 LIMITE_RECORTE = 8000
@@ -691,7 +695,7 @@ def _tuplas(linhas: list[dict[str, Any]], caso: dict[str, Any]) -> list[tuple[An
     return sorted(chave(r) for r in linhas)
 
 
-def _folha_xlsx(caminho: Path, folha: str) -> list[dict[str, Any]]:
+def _folha_xlsx(caminho: Path | io.BytesIO, folha: str) -> list[dict[str, Any]]:
     with zipfile.ZipFile(caminho) as z:
         textos = [
             "".join(si.itertext())
@@ -726,36 +730,48 @@ def _folha_xlsx(caminho: Path, folha: str) -> list[dict[str, Any]]:
         ]
 
 
+def _membro(pasta: Path, formato: str, nome: str) -> bytes:
+    """Um arquivo de dentro do pacote ZIP do formato (ADR-0068)."""
+    pacote = pasta / f"{formato}.zip"
+    if not pacote.is_file():
+        msg = f"{pacote}: exportação ausente ou gravada antes do contrato odb-export/2.0.0"
+        raise DadoError(msg)
+    with zipfile.ZipFile(pacote) as z:
+        return z.read(nome)
+
+
 def _linhas(pasta: Path) -> dict[str, list[dict[str, Any]]]:
     """Linhas de dados de cada formato exportado."""
-    with zipfile.ZipFile(pasta / "dados.zip") as z:
-        texto = z.read("dados.csv").decode("utf-8-sig")
+    texto = _membro(pasta, "csv", "dados.csv").decode("utf-8-sig")
     return {
-        "json": _json(pasta / "dados.json")["rows"],
+        "json": json.loads(_membro(pasta, "json", "dados.json")),
         "csv": list(csv.DictReader(io.StringIO(texto))),
-        "parquet": pl.read_parquet(pasta / "dados.parquet").to_dicts(),
-        "xlsx": _folha_xlsx(pasta / "dados.xlsx", "dados"),
+        "parquet": pl.read_parquet(_membro(pasta, "parquet", "dados.parquet")).to_dicts(),
+        "xlsx": _folha_xlsx(io.BytesIO(_membro(pasta, "xlsx", "dados.xlsx")), "dados"),
     }
 
 
 def _metadados(pasta: Path) -> dict[str, dict[str, Any]]:
-    """Metadados de cada formato exportado."""
-    with zipfile.ZipFile(pasta / "dados.zip") as z:
-        do_csv = json.loads(z.read("metadados.json"))
-    folha = _folha_xlsx(pasta / "dados.xlsx", "metadados")
+    """Metadados de cada formato: o ``metadados.json`` do pacote.
 
-    def campo(nome: str) -> Any:
-        partes = sorted(
-            (r for r in folha if r.get("campo") == nome), key=lambda r: int(r.get("parte") or 0)
-        )
-        return json.loads("".join(r["valor"] for r in partes))
-
-    return {
-        "json": _json(pasta / "dados.json")["metadata"],
-        "csv": do_csv,
-        "parquet": json.loads(pl.read_parquet_metadata(pasta / "dados.parquet")["odb_metadata"]),
-        "xlsx": {c: campo(c) for c in ("indicador", "filtros", "release")},
+    O Parquet e o XLSX também os levam dentro do arquivo de dados, que pode circular sem o
+    ZIP: as duas cópias têm de dizer o mesmo.
+    """
+    metas: dict[str, dict[str, Any]] = {
+        formato: json.loads(_membro(pasta, formato, "metadados.json")) for formato in FORMATOS
     }
+    parquet = io.BytesIO(_membro(pasta, "parquet", "dados.parquet"))
+    rodape = json.loads(pl.read_parquet_metadata(parquet)["odb_metadata"])
+    # O rodapé não lista arquivos: não pode conter o SHA-256 do próprio Parquet.
+    if {**rodape, "arquivos": []} != {**metas["parquet"], "arquivos": []}:
+        msg = f"{pasta}: rodapé do Parquet diferente do metadados.json"
+        raise DadoError(msg)
+    folha = _folha_xlsx(io.BytesIO(_membro(pasta, "xlsx", "dados.xlsx")), "proveniencia")
+    releases = [r.get("valor") for r in folha if r.get("campo") == "Release"]
+    if releases != [metas["xlsx"]["release"]["release_id"]]:
+        msg = f"{pasta}: aba proveniencia com release diferente do metadados.json"
+        raise DadoError(msg)
+    return metas
 
 
 def _entradas_exportadas(ctx: Contexto) -> dict[str, Any]:
@@ -1127,8 +1143,8 @@ def comparar_qa(ctx: Contexto) -> dict[str, Any]:
         a, b = ref / n, ctx.pasta / "exportacoes" / n
         if normalizar(_linhas(a), trocas) != normalizar(_linhas(b), {}):
             linhas.append(n)
-        if normalizar(_metadados(a), trocas, SO_DA_EXECUCAO) != normalizar(
-            _metadados(b), {}, SO_DA_EXECUCAO
+        if normalizar(_metadados(a), trocas, SO_DA_EXPORTACAO) != normalizar(
+            _metadados(b), {}, SO_DA_EXPORTACAO
         ):
             metas.append(n)
     ctx.checar(comparar("qa.referencia.linhas", [], linhas, "linhas exportadas iguais"))

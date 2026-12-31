@@ -163,31 +163,31 @@ export const EXPORT_SAMPLES: CodeSample[] = [
 
 # Reaproveita a função requisitar e as variáveis do exemplo anterior.
 formato = "xlsx"
-extensao = {"xlsx": "xlsx", "parquet": "parquet", "bi": "zip"}[formato]
+modelo = "plano"  # ou "estrela": tabela fato e dimensões (não há em JSON)
 resposta = requisitar(
     "POST", f"{base}/exports",
-    json={"kpi_id": kpi_id, "level": nivel, "format": formato,
+    json={"kpi_id": kpi_id, "level": nivel, "format": formato, "modelo": modelo,
           "periods": opcoes["periods"].split(","), "dimensions": opcoes["dimensions"].split(",")},
     timeout=120,
 )
-Path(f"populacao.{extensao}").write_bytes(resposta.content)`,
+Path(f"populacao_{formato}_{modelo}.zip").write_bytes(resposta.content)`,
   },
   {
     language: "r",
     code: `# Reaproveita a função requisitar e as variáveis do exemplo anterior.
 formato <- "xlsx"
-extensao <- c(xlsx = "xlsx", parquet = "parquet", bi = "zip")[[formato]]
+modelo <- "plano" # ou "estrela": tabela fato e dimensões (não há em JSON)
 resposta <- pedido |>
   req_url_path_append("exports") |>
   req_body_json(list(
-    kpi_id = kpi_id, level = nivel, format = formato,
+    kpi_id = kpi_id, level = nivel, format = formato, modelo = modelo,
     # as.list: com um só item, o JSON ainda precisa ser uma lista.
     periods = as.list(strsplit(opcoes$periods, ",")[[1]]),
     dimensions = as.list(strsplit(opcoes$dimensions, ",")[[1]])
   )) |>
   req_timeout(120) |>
   requisitar()
-writeBin(resp_body_raw(resposta), paste0("populacao.", extensao))`,
+writeBin(resp_body_raw(resposta), paste0("populacao_", formato, "_", modelo, ".zip"))`,
   },
 ];
 

@@ -142,6 +142,7 @@ def create_app(
                 "Content-Disposition",
                 "X-ODB-KPI",
                 "X-ODB-Format",
+                "X-ODB-Modelo",
             ],
         )
         routers = (

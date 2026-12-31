@@ -5,12 +5,13 @@ from __future__ import annotations
 import re
 from typing import Annotated
 
-from fastapi import Depends, Query, Request, Response
+from fastapi import Depends, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 
 from odb_api.deps import ApiDeps
 from odb_api.release import ReleaseContext
-from odb_api.schemas import ErrorOut
+from odb_api.schemas import ErrorOut, Grain
+from odb_semantics import SemanticError
 
 GEOGRAPHY_KEY = r"^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$"
 ID = r"^[a-z][a-z0-9_]{0,63}$"
@@ -28,6 +29,12 @@ def context(response: Response, d: Annotated[ApiDeps, Depends(deps)]) -> Release
     ctx = d.resolver.current()
     response.headers["X-ODB-Release"] = ctx.release_id
     return ctx
+
+
+def validar_nivel_unico(request: Request) -> None:
+    """Cada endereço de dados ou de modelo admite um único nível territorial."""
+    if len(request.query_params.getlist("level")) != 1:
+        raise SemanticError("Use um endereço para cada nível territorial.")
 
 
 def dimension_list(
@@ -88,6 +95,20 @@ Ctx = Annotated[ReleaseContext, Depends(context)]
 Dims = Annotated[list[str], Depends(dimension_list)]
 Cats = Annotated[list[str], Depends(category_list)]
 Periods = Annotated[list[str], Depends(period_list)]
+KpiId = Annotated[str, Path(pattern=ID)]
+Level = Annotated[str, Query(pattern=ID, description="Nível territorial, ex.: uf.")]
+Within = Annotated[str | None, Query(pattern=GEOGRAPHY_KEY, description="Recorte, ex.: uf:29.")]
+GrainQ = Annotated[
+    Grain | None,
+    Query(description="Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos)."),
+]
+CorrectionQ = Annotated[
+    str | None,
+    Query(
+        pattern=r"^[a-z][a-z0-9_]{0,31}$",
+        description="Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo.",
+    ),
+]
 
 
 # Respostas de erro documentadas no OpenAPI (formato ``ErrorOut``).

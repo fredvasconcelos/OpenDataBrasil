@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from odb_semantics.bi import Classe
+
 GEOGRAPHY_KEY = r"^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$"
 ID = r"^[a-z][a-z0-9_]{0,63}$"
 
@@ -795,16 +797,35 @@ class ExportIn(BaseModel):
         max_length=4,
         description="Grãos de tempo (substitui ``grain``); o publicado sai como 'publicado'.",
     )
-    format: ExportFormat = "csv"
+    format: ExportFormat = Field(
+        default="csv",
+        description="Formato dos dados. 'bi' é um apelido obsoleto de 'csv' com modelo 'estrela'.",
+    )
+    modelo: Literal["plano", "estrela"] = Field(
+        default="plano",
+        description=(
+            "Plano reúne os dados em uma tabela. Estrela separa a tabela fato das dimensões "
+            "e está disponível em CSV, XLSX e Parquet."
+        ),
+    )
+
+
+class PowerBiOut(_Out):
+    """Sugestão de modelo de BI para o release."""
+
+    classe: Classe | None
+    niveis_sugeridos: list[str]
+    modelo_disponivel: bool
 
 
 class ExportOptionsOut(_Out):
-    """Territórios reais do recorte e limite de linhas da janela de exportação (D6)."""
+    """Territórios, limite de linhas e opções de BI do recorte."""
 
     release_id: str
     within: str | None
     territory_counts: dict[str, int]
     max_rows: int
+    powerbi: PowerBiOut | None = None
 
 
 class HistoryRowOut(_Out):

@@ -21,6 +21,7 @@ const IDS = [
   "release",
   "paginacao-e-erros",
   "rotas",
+  "o-que-vem-no-pacote",
   "power-bi",
   "excel-python-r",
   "termos-e-licencas",
@@ -91,13 +92,19 @@ describe("página da documentação da API", () => {
     expect(routes.queryByRole("link", { name: "/health" })).toBeNull();
   });
 
-  it("mantém o pacote BI e ensina a conexão direta pela consulta nula com o arquivo em memória", async () => {
+  it("mantém o modelo para BI e ensina a conexão direta pela consulta nula com o arquivo em memória", async () => {
     await page();
     const powerBi = within(screen.getByRole("region", { name: messages.apiDocs.powerBi.title }));
     expect(powerBi.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual([
-      messages.apiDocs.powerBi.package.title,
+      messages.apiDocs.powerBi.model.title,
       messages.apiDocs.powerBi.direct.title,
+      messages.apiDocs.powerBi.package.title,
     ]);
+    const passos = powerBi.getAllByRole("list")[0]!.textContent!;
+    expect(passos).toMatch(/Baixe.*confirme o Servidor.*Básica.*Atualize/);
+    for (const estado of ["derived_sum", "partial_sum"]) {
+      expect(powerBi.getByText(estado, { selector: "code" })).toBeTruthy();
+    }
     const code = powerBi.getByRole("group", { name: "Código em Power Query M" }).textContent;
     expect(code).toMatch(/Parquet\.Document\(\s*Binary\.Buffer\(\s*Web\.Contents\(/);
     expect(code).toContain('RelativePath = "api/v1/kpis/sinesp_homicidio_doloso/dados.parquet"');
@@ -111,6 +118,29 @@ describe("página da documentação da API", () => {
     expect(powerBi.getAllByText("Básica", { selector: "strong" }).length).toBeGreaterThan(0);
     expect(powerBi.getAllByRole("note")).toHaveLength(6);
     expect(powerBi.getByText(messages.apiDocs.powerBi.validationWarning).closest(".callout")?.classList.contains("is-warning")).toBe(true);
+  });
+
+  it("lista o que vem no ZIP e separa os arquivos puros da API", async () => {
+    await page();
+    const pacote = within(screen.getByRole("region", { name: messages.apiDocs.package.title }));
+    const itens = pacote.getAllByRole("listitem").map((item) => item.textContent);
+    expect(itens).toHaveLength(5);
+    for (const [i, nome] of ["LEIA-ME.pdf", "dados.csv", "metadados.xlsx", "metadados.json", "SHA256SUMS.txt"].entries()) {
+      expect(itens[i]).toContain(nome);
+    }
+    for (const nome of ["dados.parquet", "modelo.pbit", "modelo.zip"]) {
+      expect(pacote.getAllByText(nome, { selector: "code" }).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("documenta o modelo estrela, o apelido bi e o formato das contas", async () => {
+    await page();
+    const pacote = screen.getByRole("region", { name: messages.apiDocs.package.title }).textContent!;
+    expect(pacote).toMatch(/modelo aceita plano \(padrão.*ou estrela/);
+    expect(pacote).toContain("format=bi é um apelido obsoleto");
+    expect(pacote).toMatch(/contas\/export.*csv \(padrão\), xlsx ou parquet/);
+    const tools = screen.getByRole("region", { name: messages.apiDocs.tools.title });
+    expect(tools.textContent).toContain('"modelo": modelo');
   });
 
   it("não publica mais o kit do Power Query", () => {

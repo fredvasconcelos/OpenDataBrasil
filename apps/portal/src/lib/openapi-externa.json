@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Plataforma de Dados Abertos do Brasil — API externa",
-    "description": "Envie a chave pessoal no cabeçalho Authorization como Bearer ou como senha da autenticação Básica (usuário ignorado). Em caso de 401, os dois esquemas são anunciados em um único cabeçalho `WWW-Authenticate: Bearer, Basic realm=\"OpenDataBrasil\", charset=\"UTF-8\"`. Há quotas por segundo, minuto e dia, de linhas por dia (horário de São Paulo) e limites globais. RateLimit-Limit, RateLimit-Remaining e RateLimit-Reset informam o teto por minuto, o saldo e os segundos até a renovação. X-ODB-Quota-Day-Remaining e X-ODB-Rows-Day-Remaining mostram os saldos diários de pedidos e linhas. Em caso de excesso, aguarde os segundos indicados em Retry-After. Minhas chaves exige o token de acesso do Keycloak.",
+    "description": "O download do modelo Power BI (.pbit, solto ou em ZIP com o LEIA-ME) é público. Para consultar os dados, envie a chave pessoal no cabeçalho Authorization como Bearer ou como senha da autenticação Básica (usuário ignorado). Em caso de 401, os dois esquemas são anunciados em um único cabeçalho `WWW-Authenticate: Bearer, Basic realm=\"OpenDataBrasil\", charset=\"UTF-8\"`. Há quotas por segundo, minuto e dia, de linhas por dia (horário de São Paulo) e limites globais. RateLimit-Limit, RateLimit-Remaining e RateLimit-Reset informam o teto por minuto, o saldo e os segundos até a renovação. X-ODB-Quota-Day-Remaining e X-ODB-Rows-Day-Remaining mostram os saldos diários de pedidos e linhas. Em caso de excesso, aguarde os segundos indicados em Retry-After. Minhas chaves exige o token de acesso do Keycloak.",
     "version": "0.1.0"
   },
   "paths": {
@@ -3832,7 +3832,7 @@
           "portal"
         ],
         "summary": "Exportação de um KPI",
-        "description": "CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados.",
+        "description": "Pacote ZIP com os dados em CSV, XLSX, Parquet ou JSON.\n\nO modelo estrela separa a tabela fato das dimensões. JSON aceita apenas o modelo plano.\nTodos os formatos trazem LEIA-ME.pdf, metadados e SHA256SUMS.txt (ADR-0068).",
         "operationId": "export_api_v1_exports_post",
         "requestBody": {
           "content": {
@@ -3846,12 +3846,36 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Pacote ZIP (contrato odb-export/2.0.0)",
+            "headers": {
+              "X-ODB-Format": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "csv",
+                    "xlsx",
+                    "parquet",
+                    "json"
+                  ]
+                }
+              },
+              "X-ODB-Modelo": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "plano",
+                    "estrela"
+                  ]
+                }
+              }
+            },
             "content": {
-              "application/zip": {},
-              "application/vnd.apache.parquet": {},
-              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
-              "application/json": {}
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
             }
           },
           "401": {
@@ -5412,7 +5436,7 @@
           "contas públicas"
         ],
         "summary": "Exportação das contas para BI",
-        "description": "ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.\n\nUse o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários\npor padrão. O agrupamento da tela não altera o grão do arquivo. O código do\nfavorecido segue a Gold, com CPF mascarado na fonte.",
+        "description": "ZIP em modelo estrela com a tabela fato mensal e as dimensões em CSV, XLSX ou Parquet.\n\nInclui LEIA-ME em PDF, metadados e hashes. O arquivo traz todo o recorte, sem paginação.\n\nUse o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários\npor padrão. O agrupamento da tela não altera o grão do arquivo. O código do\nfavorecido vem como publicado, com o CPF mascarado na fonte.",
         "operationId": "export_api_v1_contas_export_get",
         "security": [
           {
@@ -5428,11 +5452,18 @@
             "in": "query",
             "required": false,
             "schema": {
-              "const": "bi",
+              "enum": [
+                "csv",
+                "xlsx",
+                "parquet",
+                "bi"
+              ],
               "type": "string",
-              "default": "bi",
+              "description": "Formato das tabelas. 'bi' é um apelido obsoleto de 'csv'.",
+              "default": "csv",
               "title": "Format"
-            }
+            },
+            "description": "Formato das tabelas. 'bi' é um apelido obsoleto de 'csv'."
           },
           {
             "name": "geography_key",
@@ -5535,6 +5566,26 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-ODB-Format": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "csv",
+                    "xlsx",
+                    "parquet"
+                  ]
+                }
+              },
+              "X-ODB-Modelo": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "estrela"
+                  ]
                 }
               }
             }
@@ -6026,6 +6077,504 @@
           },
           "504": {
             "description": "Tempo de consulta excedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kpis/{kpi_id}/modelo.pbit": {
+      "get": {
+        "tags": [
+          "dados"
+        ],
+        "summary": "Modelo Power BI de um KPI",
+        "description": "O download é público. A atualização dos dados no Power BI exige chave da API.",
+        "operationId": "modelo_pbit_api_v1_kpis__kpi_id__modelo_pbit_get",
+        "parameters": [
+          {
+            "name": "kpi_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "title": "Kpi Id"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "description": "Nível territorial, ex.: uf.",
+              "title": "Level"
+            },
+            "description": "Nível territorial, ex.: uf."
+          },
+          {
+            "name": "within",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Recorte, ex.: uf:29.",
+              "title": "Within"
+            },
+            "description": "Recorte, ex.: uf:29."
+          },
+          {
+            "name": "grain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mes",
+                    "trimestre",
+                    "semestre",
+                    "ano"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos).",
+              "title": "Grain"
+            },
+            "description": "Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos)."
+          },
+          {
+            "name": "correction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo.",
+              "title": "Correction"
+            },
+            "description": "Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo."
+          },
+          {
+            "name": "dimensions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dimensões do KPI (repetível ou separadas por vírgula), ex.: c86,c2.",
+              "title": "Dimensions"
+            },
+            "description": "Dimensões do KPI (repetível ou separadas por vírgula), ex.: c86,c2."
+          },
+          {
+            "name": "categories",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtro de categorias das dimensões detalhadas (repetível ou separadas por vírgula), ex.: c79:2670,c79:2681. Sem filtro numa dimensão: todas. Em indicadores somáveis, o Total vira a soma das categorias escolhidas.",
+              "title": "Categories"
+            },
+            "description": "Filtro de categorias das dimensões detalhadas (repetível ou separadas por vírgula), ex.: c79:2670,c79:2681. Sem filtro numa dimensão: todas. Em indicadores somáveis, o Total vira a soma das categorias escolhidas."
+          },
+          {
+            "name": "periods",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026).",
+              "title": "Periods"
+            },
+            "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Modelo Power BI sem dados nem credenciais",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Release": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-KPI": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Format": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Chave enviada no endereço",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente no release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra semântica ou parâmetro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Release ou catálogo de BI indisponível",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kpis/{kpi_id}/modelo.zip": {
+      "get": {
+        "tags": [
+          "dados"
+        ],
+        "summary": "Pacote do modelo Power BI de um KPI",
+        "description": "O mesmo modelo de ``modelo.pbit``, com instruções e metadados. O download é público.",
+        "operationId": "modelo_zip_api_v1_kpis__kpi_id__modelo_zip_get",
+        "parameters": [
+          {
+            "name": "kpi_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "title": "Kpi Id"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "description": "Nível territorial, ex.: uf.",
+              "title": "Level"
+            },
+            "description": "Nível territorial, ex.: uf."
+          },
+          {
+            "name": "within",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z_]{2,32}:[0-9A-Za-z]{1,16}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Recorte, ex.: uf:29.",
+              "title": "Within"
+            },
+            "description": "Recorte, ex.: uf:29."
+          },
+          {
+            "name": "grain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mes",
+                    "trimestre",
+                    "semestre",
+                    "ano"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos).",
+              "title": "Grain"
+            },
+            "description": "Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos)."
+          },
+          {
+            "name": "correction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo.",
+              "title": "Correction"
+            },
+            "description": "Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo."
+          },
+          {
+            "name": "dimensions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dimensões do KPI (repetível ou separadas por vírgula), ex.: c86,c2.",
+              "title": "Dimensions"
+            },
+            "description": "Dimensões do KPI (repetível ou separadas por vírgula), ex.: c86,c2."
+          },
+          {
+            "name": "categories",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtro de categorias das dimensões detalhadas (repetível ou separadas por vírgula), ex.: c79:2670,c79:2681. Sem filtro numa dimensão: todas. Em indicadores somáveis, o Total vira a soma das categorias escolhidas.",
+              "title": "Categories"
+            },
+            "description": "Filtro de categorias das dimensões detalhadas (repetível ou separadas por vírgula), ex.: c79:2670,c79:2681. Sem filtro numa dimensão: todas. Em indicadores somáveis, o Total vira a soma das categorias escolhidas."
+          },
+          {
+            "name": "periods",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026).",
+              "title": "Periods"
+            },
+            "description": "Vários períodos (repetível ou separados por vírgula), ex.: 2025T1,2025T2. Na tabela, um grupo de colunas por período; com accumulate, o acumulado (ADR-0026)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP com o modelo Power BI, LEIA-ME em PDF e metadados",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Release": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-KPI": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-ODB-Format": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Chave enviada no endereço",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente no release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra semântica ou parâmetro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Release ou catálogo de BI indisponível",
             "content": {
               "application/json": {
                 "schema": {
@@ -8216,7 +8765,18 @@
               "bi"
             ],
             "title": "Format",
+            "description": "Formato dos dados. 'bi' é um apelido obsoleto de 'csv' com modelo 'estrela'.",
             "default": "csv"
+          },
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "plano",
+              "estrela"
+            ],
+            "title": "Modelo",
+            "description": "Plano reúne os dados em uma tabela. Estrela separa a tabela fato das dimensões e está disponível em CSV, XLSX e Parquet.",
+            "default": "plano"
           }
         },
         "additionalProperties": false,
@@ -8255,6 +8815,16 @@
           "max_rows": {
             "type": "integer",
             "title": "Max Rows"
+          },
+          "powerbi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PowerBiOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8265,7 +8835,7 @@
           "max_rows"
         ],
         "title": "ExportOptionsOut",
-        "description": "Territórios reais do recorte e limite de linhas da janela de exportação (D6)."
+        "description": "Territórios, limite de linhas e opções de BI do recorte."
       },
       "FamilyMemberOut": {
         "properties": {
@@ -9879,6 +10449,46 @@
         ],
         "title": "PointOut",
         "description": "Ponto de uma série."
+      },
+      "PowerBiOut": {
+        "properties": {
+          "classe": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "soma_confere",
+                  "soma_diverge",
+                  "nao_somavel",
+                  "sem_municipio"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classe"
+          },
+          "niveis_sugeridos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Niveis Sugeridos"
+          },
+          "modelo_disponivel": {
+            "type": "boolean",
+            "title": "Modelo Disponivel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "classe",
+          "niveis_sugeridos",
+          "modelo_disponivel"
+        ],
+        "title": "PowerBiOut",
+        "description": "Sugestão de modelo de BI para o release."
       },
       "Provenance": {
         "properties": {

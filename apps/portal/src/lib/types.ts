@@ -24,8 +24,11 @@ export type History = S["HistoryOut"];
 export type HistoryRow = S["HistoryRowOut"];
 export type Pivot = S["PivotOut"];
 export type Indicator = S["IndicatorOut"];
-export type ExportFormat = S["ExportIn"]["format"];
+// "bi" segue aceito pela API só como apelido obsoleto: o portal não o envia.
+export type ExportFormat = Exclude<S["ExportIn"]["format"], "bi">;
+export type ExportModel = "plano" | "estrela";
 export type ExportOptions = S["ExportOptionsOut"];
+export type PowerBiOptions = S["PowerBiOut"];
 export type ApiError = S["ErrorOut"];
 export type Geography = S["GeographyOut"];
 

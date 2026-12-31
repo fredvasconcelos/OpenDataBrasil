@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sqlalchemy import Engine
 
+from odb_api.bi_catalog import BiCatalog
 from odb_api.config import ApiSettings
 from odb_api.contas import ContasService
 from odb_api.display_units import load_display_units
@@ -50,6 +51,7 @@ class ApiDeps:
     # Bloco de contas públicas (ADR-0037); None desliga as rotas /contas (503).
     contas: ContasService | None = None
     closers: list[object] = field(default_factory=list)
+    bi_catalog: BiCatalog | None = None
 
     def close(self) -> None:
         """Libera conexões."""
@@ -135,6 +137,7 @@ def build_deps(settings: Settings | None = None, api: ApiSettings | None = None)
         settings=api,
         resolver=ReleaseResolver(lambda: publication.active(api.scope), ttl_s=api.release_ttl_s),
         gold=gold,
+        bi_catalog=BiCatalog(Path(api.metadata_index_dir) if api.metadata_index_dir else None),
         kpis=KpiService(
             gold,
             portal,

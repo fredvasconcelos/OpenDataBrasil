@@ -304,16 +304,30 @@
     "dimensions": "Detalhar por",
     "marginal": "A fonte publica estes detalhes um por vez: cada um sai em linhas próprias, com os demais no Total.",
     "format": "Formato",
-    "formatBi": "BI (fatos e dimensões)",
+    "starModel": "Modelo para BI (fato e dimensões)",
+    "starModelNote": "O ZIP traz a tabela fato e as tabelas de dimensão ligadas por chaves, para Power BI, Tableau, Qlik ou Excel (Power Pivot).",
+    "starModelJson": "Indisponível em JSON. Escolha CSV, XLSX ou Parquet.",
+    "starModelPowerBi": "Indisponível no formato Power BI. Escolha CSV, XLSX ou Parquet.",
     "formatPowerBi": "Power BI",
     "powerBiNote": "Gere uma consulta do Power Query por nível territorial e por grão de tempo para usar no Power BI ou no Excel. Os filtros de categorias do painel valem para os detalhes marcados.",
+    "powerBiNoteModel": "Baixe o modelo pronto para o Power BI Desktop ou copie a consulta do Power Query. Os filtros de categorias do painel valem para os detalhes marcados.",
+    "powerBiTemplate": "Modelo do Power BI",
+    "powerBiDownload": "Baixar modelo do Power BI (ZIP)",
+    "powerBiDownloadCut": "Baixar modelo do Power BI (ZIP): {cut}",
+    "powerBiTemplateNote": "O ZIP traz o modelo (.pbit), o LEIA-ME em PDF e o dicionário em planilha. O modelo não traz dados nem a sua chave. Extraia o ZIP, abra o arquivo .pbit no Power BI Desktop, confirme o Servidor, escolha a credencial Básica (qualquer usuário, com a chave como senha) e atualize.",
+    "powerBiConfirmed": "A soma dos municípios conferiu com o valor oficial nesta versão dos dados. O modelo traz os municípios.",
+    "powerBiConfirmedOtherLevel": "A soma dos municípios conferiu com o valor oficial, mas este recorte não permite o modelo por município: ele sai no nível escolhido.",
+    "powerBiDivergent": "A soma dos municípios difere do oficial: o modelo traz os municípios e o oficial de UF e Brasil para comparação.",
+    "powerBiDivergentOtherLevel": "A soma dos municípios difere do oficial, mas este recorte não permite a comparação: o modelo sai no nível escolhido.",
+    "powerBiAlternative": "Alternativa: use Mostrar consultas para copiar a consulta M, no Excel ou num modelo que você já tem.",
+    "powerBiUnavailable": "O modelo pronto não está disponível para este indicador nesta versão dos dados. Use a consulta M.",
     "powerBiDetails": "Escolha detalhes que a fonte publique juntos em todos os níveis marcados. Para os demais, gere outra consulta.",
     "powerBiEstimate": "Cerca de {rows} linhas no total. O limite por consulta depende do plano da sua chave.",
-    "powerBiWarning": "A estimativa de {rows} linhas no total supera o limite do portal ({max}). Você pode gerar as consultas. O limite de cada uma depende do plano da sua chave.",
+    "powerBiWarning": "A estimativa de {rows} linhas no total supera o limite do portal ({max}). Você pode continuar. O limite de cada consulta depende do plano da sua chave.",
     "showQueries": "Mostrar consultas",
     "editQuery": "Alterar recorte",
     "closeQueries": "Fechar",
-    "biNote": "Para Power BI e outras ferramentas de BI: um ZIP com a tabela fato e as dimensões (indicador, território, período, detalhes e situação do valor) em CSV e Parquet, com os relacionamentos e as regras de soma no LEIAME. Mesmas linhas e limite dos outros formatos.",
+    "zipNote": "Todo download é um ZIP com o arquivo no formato escolhido, o LEIA-ME em PDF (como citar, licença, filtros) e o dicionário em planilha.",
     "selectAll": "Selecionar tudo",
     "selectCurrent": "Voltar ao painel",
     "estimate": "Cerca de {rows} linhas (limite: {max}).",
@@ -336,7 +350,9 @@
     "neverAccumulated": "Sai só o que a fonte publicou e o que o portal deriva pela regra do indicador (marcado na coluna tipo); valores acumulados nunca são exportados.",
     "cancel": "Cancelar",
     "legendLine": "Legenda",
-    "toBi": "Exportar para BI"
+    "toBi": "Exportar para BI",
+    "contasFormat": "Formato do arquivo",
+    "toBiNote": "Baixa um ZIP com o modelo em estrela (tabela fato e dimensões) no formato escolhido, o LEIA-ME em PDF (como citar, licença, filtros) e o dicionário das colunas."
   },
   "meta": {
     "title": "Sobre este indicador",
@@ -1481,21 +1497,49 @@
       "text": "Selecione o caminho de uma operação para consultar seus parâmetros e o formato das respostas no Swagger.",
       "interactive": "Abrir a documentação interativa"
     },
+    "package": {
+      "title": "O que vem no pacote",
+      "intro": "Toda exportação do portal e do <code>POST /api/v1/exports</code> é um arquivo ZIP com:",
+      "readme": "<code>LEIA-ME.pdf</code>: como citar, fonte, licença, filtros aplicados, avisos e como usar.",
+      "data": "Os dados no formato escolhido: <code>dados.csv</code>, <code>dados.xlsx</code>, <code>dados.parquet</code> ou <code>dados.json</code>. No modelo estrela, no lugar deles vêm a tabela fato e as dimensões, além de <code>relacionamentos.json</code> e <code>power_query.m</code>.",
+      "workbook": "<code>metadados.xlsx</code>: o dicionário das colunas e os demais metadados. No formato XLSX, essas abas já estão no <code>dados.xlsx</code> ou, no modelo estrela, no <code>modelo.xlsx</code>.",
+      "json": "<code>metadados.json</code>: os metadados para ler por programa.",
+      "sums": "<code>SHA256SUMS.txt</code>: a soma SHA-256 de cada arquivo anterior, para conferir se nada mudou.",
+      "model": "No <code>POST /api/v1/exports</code>, o campo <code>modelo</code> aceita <code>plano</code> (padrão, um arquivo de dados) ou <code>estrela</code> (tabela fato e dimensões). O modelo estrela existe em <code>csv</code> (<code>&lt;tabela&gt;.csv</code>), <code>parquet</code> (<code>&lt;tabela&gt;.parquet</code>) e <code>xlsx</code> (<code>modelo.xlsx</code>, uma aba por tabela). Com <code>json</code>, a API responde 422. O cabeçalho <code>X-ODB-Modelo</code> informa o modelo entregue.",
+      "alias": "<code>format=bi</code> é um apelido obsoleto: equivale a <code>format=csv</code> com <code>modelo=estrela</code> e continua aceito para quem já usa.",
+      "contas": "A exportação das contas públicas (<code>GET /api/v1/contas/export</code>) sai sempre no modelo estrela. Use <code>format</code> igual a <code>csv</code> (padrão), <code>xlsx</code> ou <code>parquet</code>; <code>bi</code> é apelido obsoleto de <code>csv</code>.",
+      "flat": "Para o Power BI, os dados planos da API (<code>dados.csv</code> e <code>dados.parquet</code>) e o <code>modelo.pbit</code> continuam como arquivo puro, fora de ZIP. A versão documentada do modelo é o <code>modelo.zip</code>, com o LEIA-ME e o dicionário."
+    },
     "powerBi": {
       "title": "Power BI",
+      "model": {
+       "title": "A. Modelo pronto do Power BI (.pbit)",
+       "intro": "É o caminho mais curto no Power BI Desktop. O arquivo traz consultas, calendário, relações e medidas, sem dados e sem a sua chave.",
+       "download": "<strong>Baixe</strong> o modelo: no painel do indicador, abra <strong>Exportar dados…</strong>, escolha o formato <strong>Power BI</strong> e clique em <strong>Baixar modelo do Power BI (ZIP)</strong>. Extraia o ZIP para abrir o arquivo <code>.pbit</code>. O endereço é <code>/api/v1/kpis/…/modelo.zip</code> e não pede chave.",
+       "server": "Abra o arquivo no Power BI Desktop e <strong>confirme o Servidor</strong>: <code>https://api.opendatabrasil.org</code>.",
+       "credentials": "Escolha a credencial <strong>Básica</strong>. O usuário é livre; a senha é a chave criada em <conta>Minhas chaves</conta>.",
+       "refresh": "<strong>Atualize</strong> o modelo (se o Power BI avisar de alterações pendentes, aplique-as). Cada consulta conta na quota e respeita o teto de linhas do plano da chave. Se receber 413, baixe o modelo com menos períodos.",
+       "classesTitle": "O que o modelo traz",
+       "confirmed": "<strong>A soma dos municípios confere com o oficial:</strong> o modelo traz os municípios.",
+       "divergent": "<strong>A soma dos municípios difere do oficial:</strong> o modelo traz os municípios e o oficial de UF e Brasil, para comparar. Se o recorte não permitir a comparação, ele sai só no nível pedido.",
+       "other": "<strong>Indicador que não se soma, sem município ou sem conferência:</strong> o modelo sai no nível pedido.",
+       "statusTitle": "Somas calculadas pelo portal",
+       "derived": "<code>derived_sum</code>: soma calculada pelo portal a partir de parcelas. Não é um valor publicado pela fonte.",
+       "partial": "<code>partial_sum</code>: soma em que faltam parcelas. É um subtotal, e também não é um valor oficial."
+      },
       "package": {
-        "title": "A. Pacote BI (sem código)",
-        "export": "Para começar, escolha <strong>BI (fatos e dimensões)</strong> em <strong>Exportar dados…</strong> no portal. Pela API, use <code>POST /api/v1/exports</code> com <code>format</code> igual a <code>bi</code>.",
+        "title": "C. Modelo para BI (sem código)",
+        "export": "Para começar, abra <strong>Exportar dados…</strong> no portal, escolha CSV, XLSX ou Parquet e marque <strong>Modelo para BI (fato e dimensões)</strong>. Pela API, use <code>POST /api/v1/exports</code> com <code>modelo</code> igual a <code>estrela</code>.",
         "limit": "O limite padrão é de 10.000 linhas por exportação. Os KPIs <code>safra_estimada</code> e <code>safra_area_colhida</code> têm limite de 200.000. Se receber 413, selecione menos períodos ou recorte a área no portal. Na API, reduza o recorte com <code>periods</code> (períodos) ou <code>within</code> (território).",
-        "extract": "Extraia o ZIP. Ele traz a tabela fato (<code>fato_observacao</code>), tabelas de dimensão e as instruções do modelo em <code>LEIAME.txt</code>.",
-        "import": "Use o <code>power_query.m</code> do pacote para carregar os arquivos Parquet. Ajuste o caminho da pasta extraída e crie uma consulta por bloco do script. Se preferir CSV, escolha <strong>Obter dados → Texto/CSV</strong> para cada tabela.",
+        "extract": "Extraia o ZIP. Ele traz a tabela fato (<code>fato_observacao</code>) e as dimensões no formato escolhido (no XLSX, uma aba por tabela em <code>modelo.xlsx</code>), <code>relacionamentos.json</code>, <code>power_query.m</code> e as instruções no <code>LEIA-ME.pdf</code>.",
+        "import": "Use o <code>power_query.m</code> do pacote, com as consultas do formato escolhido. Ajuste o caminho da pasta extraída e crie uma consulta por bloco do script. Sem código, importe cada tabela pelo conector do formato (Texto/CSV, Excel ou Parquet).",
         "types": "Ao importar CSV, selecione UTF-8 e vírgula como delimitador. Converta as colunas numéricas com a localidade <strong>Inglês (Estados Unidos)</strong> para interpretar o ponto decimal.",
-        "relations": "Relacione a fato às dimensões seguindo o <code>LEIAME.txt</code>. Por exemplo, ligue <code>fato_observacao.territorio_key</code> a <code>dim_territorio.territorio_key</code> e <code>fato_observacao.periodo_key</code> a <code>dim_periodo.periodo_key</code>. No modelo estrela, cada dimensão filtra a fato em uma única direção.",
+        "relations": "Relacione a fato às dimensões seguindo o <code>LEIA-ME.pdf</code> ou o <code>relacionamentos.json</code>. Por exemplo, ligue <code>fato_observacao.territorio_key</code> a <code>dim_territorio.territorio_key</code> e <code>fato_observacao.periodo_key</code> a <code>dim_periodo.periodo_key</code>. Cada dimensão filtra a fato em uma única direção. No XLSX, nomes de tabela com mais de 31 caracteres são encurtados para caber na aba.",
         "combine": "Evite a opção <strong>Combinar</strong> do conector Pasta. Cada tabela do pacote tem sua própria estrutura."
       },
       "direct": {
-        "title": "B. Conexão direta com o Power Query",
-        "portal": "O jeito mais fácil é abrir <strong>Exportar dados…</strong> no painel do indicador, escolher o recorte e o formato <strong>Power BI</strong> e clicar em <strong>Mostrar consultas</strong>. Copie cada consulta separadamente. O exemplo abaixo traz homicídios dolosos por município e sexo.",
+        "title": "B. Consulta M (alternativa)",
+        "portal": "Use a consulta M no Excel, num modelo que você já tem ou quando o modelo pronto não estiver disponível. Abra <strong>Exportar dados…</strong> no painel do indicador, escolha o recorte e o formato <strong>Power BI</strong> e clique em <strong>Mostrar consultas</strong>. Copie cada consulta separadamente. O exemplo abaixo traz homicídios dolosos por município e sexo.",
         "buffer": "O leitor de Parquet precisa acessar diferentes partes do arquivo, por isso <code>Binary.Buffer</code> carrega a resposta inteira na memória antes da leitura.",
         "getData": "No Power BI, escolha <strong>Obter dados → Consulta nula</strong>. No Excel, escolha <strong>Dados → Obter Dados → De Outras Fontes → Consulta Nula</strong>.",
         "editor": "Abra <strong>Página Inicial → Editor Avançado</strong>, substitua o conteúdo pela consulta copiada e clique em <strong>Concluir</strong>.",
@@ -1510,20 +1554,20 @@
       },
       "keyWarning": "Nunca ponha a chave no endereço nem em código M: use sempre a credencial Básica. Se a chave vazar, revogue-a em <conta>Minhas chaves</conta>.",
       "quotaWarning": "Cada atualização baixa o arquivo de novo e consome a quota, inclusive a de linhas por dia. Confira o saldo em <conta>Minhas chaves</conta>.",
-      "validationWarning": "Em 30/12/2026, o projeto testou os endereços de dados (CSV e Parquet, com credencial Bearer e Básica) contra a API local. A importação no Power BI Desktop e no Excel e a atualização agendada no Serviço do Power BI ainda aguardam teste.",
+      "validationWarning": "Em 30/12/2026, o projeto testou os endereços de dados (CSV e Parquet, com credencial Bearer e Básica) contra a API local. A abertura do modelo .pbit e a importação das consultas no Power BI Desktop e no Excel, além da atualização agendada no Serviço do Power BI, ainda aguardam teste.",
       "schedule": {
         "title": "Atualização agendada no Serviço do Power BI",
         "credentials": "No Serviço, abra <strong>Configurações do modelo semântico → Credenciais da fonte de dados</strong>, escolha <strong>Básica</strong> e informe a chave como senha.",
         "connectionTest": "Se o teste falhar e a opção estiver disponível, marque <strong>Ignorar teste de conexão</strong>."
       },
-      "mac": "No Mac, use o <pacoteBi>Pacote BI</pacoteBi> ou baixe a exportação em XLSX para abrir no Excel. O conector Web não consta na lista de fontes do Excel para Mac."
+      "mac": "No Mac, use o <pacoteBi>Modelo para BI</pacoteBi> ou baixe a exportação em XLSX para abrir no Excel. O conector Web não consta na lista de fontes do Excel para Mac."
     },
     "tools": {
       "title": "Excel, Python e R",
       "excel": {
         "title": "Excel",
         "windows": "No Windows, siga os passos da <conexaoBi>conexão direta com o Power Query</conexaoBi> para colar a consulta no Editor Avançado.",
-        "mac": "No Mac, abra a exportação XLSX baixada ou importe os CSVs extraídos do <pacoteBi>Pacote BI</pacoteBi>."
+        "mac": "No Mac, abra a exportação XLSX baixada ou importe os CSVs extraídos do <pacoteBi>Modelo para BI</pacoteBi>."
       },
       "scripts": {
         "title": "Python e R",
@@ -1536,7 +1580,7 @@
         "dailyQuota": "Limite diário atingido. A quota renova à meia-noite, no horário de São Paulo.",
         "incompletePage": "A API deixou de retornar linhas antes do total informado.",
         "exportTitle": "Salvar uma exportação em arquivo",
-        "export": "Depois de rodar o exemplo de tabela, reaproveite a configuração do cliente para exportar. O exemplo exporta os mesmos períodos e o mesmo detalhamento da tabela. Sem <code>periods</code>, a exportação inclui todos os períodos; para reduzir a seleção, use <code>periods</code> ou <code>within</code>. Para salvar em outro formato, troque <code>xlsx</code> por <code>parquet</code> ou <code>bi</code> (Pacote BI em ZIP)."
+        "export": "Depois de rodar o exemplo de tabela, reaproveite a configuração do cliente para exportar. O exemplo exporta os mesmos períodos e o mesmo detalhamento da tabela. Sem <code>periods</code>, a exportação inclui todos os períodos; para reduzir a seleção, use <code>periods</code> ou <code>within</code>. O arquivo salvo é sempre um ZIP. Para outro formato, troque <code>xlsx</code> por <code>csv</code>, <code>parquet</code> ou <code>json</code>. Para a tabela fato e as dimensões, troque <code>modelo</code> para <code>estrela</code> (não há em JSON)."
       }
     },
     "terms": {

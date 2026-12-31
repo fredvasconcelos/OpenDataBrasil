@@ -17,11 +17,14 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 SUFFIX = ".parquet"
+FLAT_CACHE_VERSION = "odb-flat/2"
 
 
 def flat_key(release_id: str, plan: str, path: str, query: Iterable[tuple[str, str]]) -> str:
-    """SHA-256 de release, plano, caminho e parâmetros na ordem recebida."""
-    canonical = json.dumps([release_id, plan, path, list(query)], ensure_ascii=False)
+    """SHA-256 da versão do contrato, release, plano, caminho e parâmetros na ordem recebida."""
+    canonical = json.dumps(
+        [FLAT_CACHE_VERSION, release_id, plan, path, list(query)], ensure_ascii=False
+    )
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 

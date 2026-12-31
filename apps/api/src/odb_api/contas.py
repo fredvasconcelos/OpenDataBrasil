@@ -14,15 +14,16 @@ Regras:
 
 from __future__ import annotations
 
-import json
 import math
 import re
 import threading
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 import polars as pl
 
@@ -56,6 +57,8 @@ from odb_api.contas_schemas import (
     SeriesLineOut,
     SeriesPointOut,
 )
+from odb_api.display_units import RULE_VERSION, UNCHANGED
+from odb_api.export_package import PACKAGE_CONTRACT, Capa, MetadadosPacote, data_legivel
 from odb_api.exports import exact_text
 from odb_api.gold import GoldGateway, NotFoundError, rows
 from odb_api.release import ReleaseContext, ReleaseResolver
@@ -153,6 +156,8 @@ HOMONYM_NOTE = (
 )
 
 CGU_PAYMENTS = "https://portaldatransparencia.gov.br/download-de-dados/despesas-favorecidos"
+# Mesma referência declarada em configs/sources/tesouro.toml.
+ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/"
 PERSON_WARNING = (
     "O CPF mascarado não distingue pessoas. Pode haver homônimos. "
     f"Fonte oficial na CGU: {CGU_PAYMENTS}"
@@ -943,6 +948,7 @@ class ContasService:
         filters: Sequence[str],
         include_intermediaries: bool,
         limit: int,
+        formato: export_bi.FormatoTabelas = "csv",
     ) -> tuple[bytes, int, bool]:
         """Exporta o recorte inteiro no grão da Gold. Nunca entrega um fato truncado."""
         selection = self._selection(
@@ -983,9 +989,21 @@ class ContasService:
         schema.update(valor=VALUE_DTYPE, pessoa_fisica=pl.Boolean, linhas_fonte=pl.Int32)
         data = pl.DataFrame(result.rows, schema=schema, orient="row")
         fact, dimensions = _bi_tables(data, lens, ctx.release_id)
-        meta, readme = _bi_metadata(lens, applied, provenance, selection.notes, fact)
-        content = exports.render_contas_bi(fact, dimensions, meta, readme)
-        return content, fact.height, data["pessoa_fisica"].any()
+        has_person = bool(data["pessoa_fisica"].any())
+        territory = self._territory(ctx, geography_key)
+        meta, pacote = _bi_metadata(
+            lens,
+            applied,
+            provenance,
+            selection.notes,
+            fact,
+            formato=formato,
+            territory=str(territory.get("name") or geography_key),
+            has_person=has_person,
+        )
+        with exports.limite_planilha():
+            content = export_bi.render_contas_bi(fact, dimensions, meta, pacote, formato=formato)
+        return content, fact.height, has_person
 
     def _table_rows(
         self,
@@ -1494,71 +1512,175 @@ def _bi_metadata(
     provenance: ContasProvenance,
     notes: Sequence[str],
     fact: pl.DataFrame,
-) -> tuple[dict[str, Any], str]:
+    *,
+    formato: export_bi.FormatoTabelas,
+    territory: str,
+    has_person: bool,
+) -> tuple[dict[str, Any], MetadadosPacote]:
     """Documenta o recorte, inclusive a presença do complemento do FPM na lente A."""
     cgu = TRANSFER_SOURCES["cgu"]
-    sources = [
-        {
-            "fonte": "Portal da Transparência/CGU",
-            "url": cgu["download_url"] if lens == "A" else CGU_PAYMENTS,
-            "licenca": cgu["license"],
-        }
-    ]
+    used = [("cgu", "Portal da Transparência/CGU", cgu["download_url"])]
+    if lens != "A":
+        used = [("cgu", "Portal da Transparência/CGU", CGU_PAYMENTS)]
+    licenses = [f"CGU: {cgu['license']}."]
     if lens == "A" and "tesouro_fpm" in fact["fonte_valor"]:
         treasury = TRANSFER_SOURCES["tesouro_fpm"]
-        sources.append(
-            {
-                "fonte": "Tesouro Nacional, Tesouro Transparente",
-                "url": treasury["reference_url"],
-                "licenca": treasury["license"],
-            }
+        used.append(
+            ("tesouro_fpm", "Tesouro Nacional, Tesouro Transparente", treasury["reference_url"])
         )
-    rules = [
+        licenses.append(f"Tesouro Nacional: {treasury['license']}. {ODBL_URL}")
+    sources = [
+        {
+            "source_id": source_id,
+            "produtor": producer,
+            "url": url,
+            "afirmacao": "Fonte dos valores exportados",
+            "licenca": TRANSFER_SOURCES[source_id]["license"],
+        }
+        for source_id, producer, url in used
+    ]
+    sum_rules = [
         "As lentes não se somam entre si. Some valor em reais nominais dentro de uma lente.",
         "Preserve valores negativos. value_exact guarda a representação decimal em texto.",
         "Agregados, fluxos dentro da União, intermediários, sigilosos e registros sem informação "
         "entram nos totais da lente B. Para rankings, filtre elegivel_ranking = verdadeiro.",
         "A classe do pagamento define essa regra e pode diferir da classe na dimensão.",
         "Só group_by=recipient exclui essas classes, salvo com include_intermediaries=true.",
-        *notes,
-        *LENS_NOTES[lens],
-        *([SOURCE_COMPARISON_NOTE] if lens == "A" else []),
     ]
-    meta = {
+    lens_notes = [*LENS_NOTES[lens], *([SOURCE_COMPARISON_NOTE] if lens == "A" else [])]
+    meta: dict[str, Any] = {
         "release": provenance.model_dump(),
         "filtros": dict(applied),
-        "fontes": sources,
-        "regras_soma": rules,
-        "aviso": PERSON_WARNING,
+        "regras_soma": [*sum_rules, *notes, *lens_notes],
     }
-    readme = "\n".join(
-        [
-            f"Contas públicas — lente {lens} ({LENS_LABELS[lens]})",
-            f"Release {provenance.release_id}",
-            "Filtros " + json.dumps(applied, ensure_ascii=False),
-            "Meses publicados no recorte " + ", ".join(provenance.periods),
-            *[f"{p.period} ({p.status}) {p.note}" for p in provenance.period_notes],
-            "",
-            "MODELO EM ESTRELA",
-            "Cada linha de fato_pagamento corresponde a uma linha do fato da Gold por mês,",
-            "território, situação territorial, órgão com unidade gestora (UG), favorecido e lente.",
-            "A lente A também distingue tipos, ação orçamentária, natureza e fonte do valor.",
-            "Território mais específico disponível. UF e Brasil não são subtotais.",
-            "Descompacte e use power_query.m com os Parquet ou importe os CSV em UTF-8 com BOM,",
-            "ponto decimal e códigos como texto. Use apenas um formato de cada tabela.",
-            "Ligue cada dimensão ao fato pela coluna *_key indicada em relacionamentos.json.",
-            "O filtro segue da dimensão para o fato. Consulte as versões em metadados.json.",
-            "",
-            "REGRAS DE SOMA",
-            *rules,
-            "",
-            "PESSOAS FÍSICAS",
-            PERSON_WARNING,
-            "favorecido_key representa o par código e nome da Gold. Não use só o código ou o nome.",
+    if has_person:
+        meta["aviso"] = PERSON_WARNING
+
+    generated = datetime.now(UTC).isoformat()
+    months = ", ".join(provenance.periods)
+    lines = f"{fact.height:,}".replace(",", ".")
+    producers = " e ".join(producer for _, producer, _ in used)
+    avisos = [
+        *[f"{p.period} ({p.status}): {p.note or 'mês ainda não fechado'}" for p in
+          provenance.period_notes],
+        *notes,
+        *lens_notes,
+        *([PERSON_WARNING] if has_person else []),
+    ]  # fmt: skip
+    usage = [
+        "fato_pagamento tem uma linha por mês, território, situação territorial, órgão com "
+        "unidade gestora, favorecido e lente.",
+        *(
+            ["A lente A também distingue tipos, ação orçamentária, natureza e fonte do valor."]
+            if lens == "A"
+            else []
+        ),
+        "O território é o mais específico disponível. UF e Brasil não são subtotais.",
+        *sum_rules,
+    ]
+    if has_person:
+        usage += [
+            "favorecido_key representa o par código e nome. Não use só o código ou o nome.",
             "Não tente completar o CPF nem cruzar bases para identificar pessoas.",
-            "",
-            "FONTES E LICENÇAS",
-            *[f"Fonte: {s['fonte']} — {s['licenca']} — {s['url']}" for s in sources],
         ]
+    filters = [
+        ("Lente", f"{lens} — {LENS_LABELS[lens]}"),
+        ("Território", f"{territory} ({applied['geography_key']})"),
+        ("Meses", months),
+        (
+            "Detalhamento da tela",
+            {"territory": "Território", "recipient": "Favorecido"}.get(
+                applied["group_by"], DIMENSION_LABELS.get(applied["group_by"], applied["group_by"])
+            ),
+        ),
+    ]
+    for item in applied["filter"]:
+        dim, _, code = item.partition(":")
+        filters.append((DIMENSION_LABELS.get(dim, dim), code))
+    if applied["group_by"] == "recipient":
+        included = "incluídos" if applied["include_intermediaries"] else "excluídos"
+        filters.append(("Intermediários e agregados", included))
+    capa = Capa(
+        titulo=f"Contas públicas: {LENS_LABELS[lens]}",
+        subtitulo=f"{territory} · {_month_span(provenance.periods)} · lente {lens}",
+        resumo=[
+            LENS_DESCRIPTIONS[lens],
+            f"{lines} {'linha' if fact.height == 1 else 'linhas'} de pagamento, em modelo "
+            "estrela (um fato e suas dimensões).",
+        ],
+        fonte=producers,
+        licenca=" ".join(licenses),
+        licenca_url=None,
+        # Mesmo formato da citação das exportações (exports._citation, ADR-0068).
+        citacao=f"{producers.rstrip('.')}. Dados obtidos via Open Data Brasil "
+        f"(https://opendatabrasil.org), release {provenance.release_id[:8]}, "
+        f"em {data_legivel(generated).split()[0]}.",
+        release_id=provenance.release_id,
+        gerado_em=generated,
+        filtros=filters,
+        avisos=avisos,
+        como_usar=usage,
     )
-    return meta, readme
+    meta["gerado_em"] = generated
+    methods = [
+        {
+            "method_id": "contas_estrela",
+            "tipo": "operacao_portal",
+            "definicao": "Lançamentos do recorte no grão publicado, sem paginação",
+            "metodo": usage[0],
+            "universo": "Recorte exportado",
+            "limites": "O território é o mais específico disponível. UF e Brasil não são "
+            "subtotais.",
+        },
+        *(
+            {
+                "method_id": f"conferencia_{source_id}",
+                "tipo": "como_conferir",
+                "definicao": f"Como conferir na fonte: {TRANSFER_SOURCES[source_id]['label']}",
+                "metodo": TRANSFER_SOURCES[source_id]["instructions"],
+            }
+            for source_id, _, _ in used
+            if lens == "A"
+        ),
+    ]
+    request = urlencode(
+        {
+            "format": formato,
+            "lens": lens,
+            "geography_key": applied["geography_key"],
+            "periods": ",".join(applied["periods"]),
+            "group_by": applied["group_by"],
+            **({"filter": applied["filter"]} if applied["filter"] else {}),
+            "include_intermediaries": str(applied["include_intermediaries"]).lower(),
+        },
+        doseq=True,
+        safe=",:",
+    )
+    provenance_rows = [
+        ("release", provenance.release_id),
+        (
+            "tabelas",
+            "; ".join(f"{t.table_id} (versão {t.delta_version})" for t in provenance.tables),
+        ),
+        ("meses", months),
+        ("pedido", f"GET /api/v1/contas/export?{request}"),
+        ("contrato do pacote", PACKAGE_CONTRACT),
+        ("contrato das tabelas", export_bi.CONTAS_CONTRACT),
+        ("gerado em", data_legivel(generated)),
+        ("regra de exibição", f"{RULE_VERSION} (ADR-0047). {UNCHANGED}"),
+    ]
+    return meta, MetadadosPacote(
+        capa=capa,
+        dicionario=[],  # preenchido por export_bi com as colunas das tabelas
+        fontes=sources,
+        metodos=methods,
+        proveniencia=provenance_rows,
+    )
+
+
+def _month_span(months: Sequence[str]) -> str:
+    """``2024M01 a 2024M12``, ou o único mês."""
+    if not months:
+        return "sem meses"
+    first, last = min(months), max(months)
+    return first if first == last else f"{first} a {last}"

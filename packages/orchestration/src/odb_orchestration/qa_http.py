@@ -97,28 +97,26 @@ def baixar(api: str, pasta: Path, release: str) -> dict[str, Any]:
             if caso.get("levels"):
                 corpo["levels"] = caso["levels"]
             bruto = _post(api, "api/v1/exports", corpo)
-            (destino / ("dados." + ("zip" if fmt == "csv" else fmt))).write_bytes(bruto)
+            # O pacote inteiro (ADR-0068), um por formato; o perfil ``qa`` o reabre depois.
+            (destino / f"{fmt}.zip").write_bytes(bruto)
             registro["formats"][fmt] = {
                 "bytes": len(bruto),
                 "sha256": hashlib.sha256(bruto).hexdigest(),
             }
-            meta = None
+            with zipfile.ZipFile(io.BytesIO(bruto)) as z:
+                dados = z.read(f"dados.{fmt}")
+                meta = json.loads(z.read("metadados.json"))
+            # Só a biblioteca padrão aqui: Parquet e XLSX são lidos na reconciliação.
             if fmt == "json":
-                obj = json.loads(bruto)
-                _exigir(len(obj["rows"]) == caso["rows"], (nome, len(obj["rows"])))
-                meta = obj["metadata"]
+                _exigir(len(json.loads(dados)) == caso["rows"], (nome, fmt))
             elif fmt == "csv":
-                with zipfile.ZipFile(io.BytesIO(bruto)) as z:
-                    linhas = list(
-                        csv.DictReader(io.StringIO(z.read("dados.csv").decode("utf-8-sig")))
-                    )
-                    meta = json.loads(z.read("metadados.json"))
-                _exigir(len(linhas) == caso["rows"], nome)
-            if meta:
-                _exigir(meta["release"]["release_id"] == release, nome)
-                _exigir(meta["indicador"]["unit"] == caso["unit"], nome)
-                _exigir(meta.get("codificacao") is None, nome)
-                _exigir(meta["indicador"]["source_table_id"] == caso["table"], nome)
+                linhas = list(csv.DictReader(io.StringIO(dados.decode("utf-8-sig"))))
+                _exigir(len(linhas) == caso["rows"], (nome, fmt))
+            _exigir(meta["linhas"] == caso["rows"], (nome, fmt, meta["linhas"]))
+            _exigir(meta["release"]["release_id"] == release, (nome, fmt))
+            _exigir(meta["indicador"]["unit"] == caso["unit"], (nome, fmt))
+            _exigir(meta.get("codificacao") is None, (nome, fmt))
+            _exigir(meta["indicador"]["source_table_id"] == caso["table"], (nome, fmt))
         relatorio["cases"][nome] = registro
         print(nome, caso["rows"], flush=True)
     _exigir(

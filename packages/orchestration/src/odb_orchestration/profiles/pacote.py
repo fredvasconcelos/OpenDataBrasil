@@ -1,4 +1,4 @@
-"""E8: pacote do catálogo de um release validated (séries, portal, índice, famílias, camadas).
+"""E8: pacote do catálogo de um release validated (séries, portal, índice, famílias, BI, camadas).
 
 Substitui ``empacotar_candidata*.py`` da pasta da remessa. Cada etapa chama um script do
 produto como subprocesso, como a remessa fazia (``python -I``, com os pacotes da imagem),
@@ -7,7 +7,7 @@ API local lê. O SHA-256 de cada script entra na impressão da etapa, e um scrip
 refaz a etapa numa retomada.
 
 As guardas são as do empacotamento da remessa: famílias e universos anteriores
-preservados, manifesto das camadas conferido arquivo por arquivo, três registros com
+preservados, manifesto das camadas conferido arquivo por arquivo, quatro registros com
 ``.sha256`` válidos e um indicador do índice de metadados por indicador da Gold.
 
 O contador de linhas (ADR-0048) lê o lakehouse inteiro e não se reproduz; o perfil
@@ -24,7 +24,9 @@ import re
 import shutil
 import subprocess
 import sys
+import zlib
 from collections.abc import Callable
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -32,10 +34,11 @@ import odb_orchestration
 from odb_orchestration.checks import afirmar, comparar
 from odb_orchestration.model import ContratoError, DadoError
 from odb_orchestration.runner import Contexto, Etapa
+from odb_semantics.bi import BI_FILE, conferir_bi
 
 SCRIPTS = Path("infrastructure/scripts")
 GERADO_EM = re.compile(rb'"generated_at":\s*"[^"]*"')
-REGISTROS = ("indice-metadados.json.gz", "familias.json", "series-unificadas.json")
+REGISTROS = ("indice-metadados.json.gz", "familias.json", "series-unificadas.json", BI_FILE)
 
 
 # ---------------------------------------------------------------- utilitários
@@ -389,6 +392,47 @@ def navegacao_familias(ctx: Contexto) -> dict[str, Any]:
     return _navegar(ctx, "navegacao-com-familias.json", sem_familias=False)
 
 
+def _script_bi(ctx: Contexto) -> Path:
+    # Árvores de reprodução anteriores ao BI dependem do script da imagem atual.
+    caminho = _script(ctx, "gerar_catalogo_bi")
+    instalado = Path("/app") / SCRIPTS / caminho.name
+    return instalado if not caminho.exists() and instalado.exists() else caminho
+
+
+def _entradas_bi(ctx: Contexto) -> dict[str, Any]:
+    script = _script_bi(ctx)
+    entradas = {"gerar_catalogo_bi": _sha(script) if script.exists() else None}
+    for nome in (
+        "odb_orchestration.catalogo_bi",
+        "odb_orchestration.conferencia_municipios",
+        "odb_semantics.bi",
+        "odb_semantics.portal",
+    ):
+        modulo = find_spec(nome)
+        entradas[nome] = _sha(Path(modulo.origin)) if modulo and modulo.origin else None
+    return entradas
+
+
+def bi(ctx: Contexto) -> dict[str, Any]:
+    """Gera o catálogo de BI com a conferência municipal de todo o release."""
+    catalogo = str(_catalogo(ctx))
+    argv = [
+        sys.executable,
+        "-I",
+        str(_script_bi(ctx)),
+        "--release",
+        _release(ctx),
+        "--portal",
+        str(ctx.pasta / "portal" / "portal-combinado.json"),
+        "--catalogo",
+        catalogo,
+        "--destino",
+        catalogo,
+    ]
+    out = _rodar(ctx, "bi", argv)
+    return {**out, "sha256": _sha(_pasta_release(ctx) / BI_FILE)}
+
+
 def camadas(ctx: Contexto) -> dict[str, Any]:
     """Catálogo em camadas L0 a L3 (ADR-0046) com macrotemas, rótulos v3 e unidades."""
     codigo = _codigo(ctx)
@@ -502,6 +546,19 @@ def _manifesto_normalizado(pasta: Path, nosso: str, deles: str, gerado_em: bytes
     return manifesto
 
 
+def _conferir_bi_novo(ctx: Contexto, pasta: Path) -> None:
+    """Sem par na referência histórica, o BI precisa satisfazer o próprio contrato."""
+    try:
+        dados = (pasta / BI_FILE).read_bytes()
+        soma = (pasta / (BI_FILE + ".sha256")).read_text()
+        conferir_bi(dados, soma, _release(ctx))
+    except (OSError, EOFError, ValueError, zlib.error):
+        valido = False
+    else:
+        valido = True
+    ctx.checar(afirmar("reproducao.pacote.bi", valido, "BI novo com SHA-256, esquema e release"))
+
+
 def comparar_pacote(ctx: Contexto) -> dict[str, Any]:
     """Pacote igual ao da referência, salvo o release e o instante de geração."""
     ref = _par(ctx, "referencia_pacote")
@@ -514,7 +571,12 @@ def comparar_pacote(ctx: Contexto) -> dict[str, Any]:
 
     nossos = sorted(str(p.relative_to(pasta)) for p in pasta.rglob("*") if p.is_file())
     dos_deles = sorted(str(p.relative_to(ref)) for p in ref.rglob("*") if p.is_file())
-    ctx.checar(comparar("reproducao.pacote.arquivos", dos_deles, nossos, "mesmos arquivos"))
+    novos = {BI_FILE, BI_FILE + ".sha256"}
+    esperados = dos_deles
+    if novos.isdisjoint(dos_deles):
+        _conferir_bi_novo(ctx, pasta)
+        esperados = sorted([*dos_deles, *novos])
+    ctx.checar(comparar("reproducao.pacote.arquivos", esperados, nossos, "arquivos esperados"))
     diferentes, trocados = [], 0
     for nome in sorted(set(nossos) & set(dos_deles)):
         if nome.endswith(".sha256"):
@@ -593,6 +655,7 @@ def etapas(*, reproducao: bool = False) -> list[Etapa]:
         Etapa(
             "navegacao_familias", "navegação com famílias", navegacao_familias, _entradas_navegacao
         ),
+        Etapa("bi", "catálogo de BI e conferência municipal", bi, _entradas_bi),
         Etapa(
             "camadas",
             "catálogo em camadas L0 a L3",

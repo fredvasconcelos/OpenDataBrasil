@@ -16,7 +16,7 @@ from typing import Any
 import polars as pl
 import pytest
 
-from odb_api.exports import frame, metadata, render
+from odb_api.exports import frame, metadata, render_pacote
 from odb_api.kpis import Observation
 from odb_api.schemas import ExportFormat, Provenance
 from odb_processing.categorical import (
@@ -328,25 +328,21 @@ def test_suporte_mantem_dicionario_origem_e_codigo_nos_quatro_formatos(
         filters={},
         provenance=Provenance(release_id="teste", tables=[]),
         rows=2,
-        columns=data.schema,
+        data=data,
     )
-    content = render(data, meta, fmt)
+    content = render_pacote(data, meta, fmt, pedido=None)
+    # Pacote ZIP (ADR-0068): dados.<formato> e metadados.json em todos os formatos.
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        raw = archive.read(f"dados.{fmt}")
+        meta = json.loads(archive.read("metadados.json"))
     if fmt == "json":
-        exported = json.loads(content)
-        result = pl.DataFrame(exported["rows"])
-        meta = exported["metadata"]
+        result = pl.DataFrame(json.loads(raw))
     elif fmt == "csv":
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            result = pl.read_csv(io.BytesIO(archive.read("dados.csv")), infer_schema=False)
-            meta = json.loads(archive.read("metadados.json"))
+        result = pl.read_csv(io.BytesIO(raw), infer_schema=False)
     elif fmt == "parquet":
-        result = pl.read_parquet(io.BytesIO(content))
-        meta = json.loads(pl.read_parquet_metadata(io.BytesIO(content))["odb_metadata"])
+        result = pl.read_parquet(io.BytesIO(raw))
     else:
-        result = pl.read_excel(io.BytesIO(content), sheet_name="dados", infer_schema_length=None)
-        rows = pl.read_excel(io.BytesIO(content), sheet_name="metadados", infer_schema_length=None)
-        encoded = "".join(rows.filter(pl.col("campo") == "codificacao").sort("parte")["valor"])
-        meta = {"codificacao": json.loads(encoded)}
+        result = pl.read_excel(io.BytesIO(raw), sheet_name="dados", infer_schema_length=None)
     assert [str(v) for v in result["value_exact"]] == ["2", "3"]
     assert meta["codificacao"]["labels"] == SIGNIFICANCE_LABELS
     assert meta["codificacao"]["origin_contract"] == contract

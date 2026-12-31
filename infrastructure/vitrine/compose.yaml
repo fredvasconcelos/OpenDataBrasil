@@ -85,6 +85,7 @@ services:
       ODB_DUCKDB_MAX_TEMP_DIRECTORY_SIZE: ${ODB_API_DUCKDB_MAX_TEMP:-4GB}
       ODB_API_CORS_ORIGINS: ${ODB_API_CORS_ORIGINS:?defina no .env}
       ODB_API_PORTAL_CONFIG_DIR: /app/configs/portal
+      ODB_API_METADATA_INDEX_DIR: /catalogo
       ODB_API_PANORAMA_PATH: /app/configs/catalog/panorama.toml
       # Limite por visitante: o IP real vem do Caddy pelo portal (X-Forwarded-For), aceito
       # só de conexões da rede interna.
@@ -104,6 +105,7 @@ services:
       OTEL_SEMCONV_STABILITY_OPT_IN: http
     volumes:
       - /srv/odb/gold:/lakehouse/gold:ro
+      - ${ODB_CATALOGO_DIR:-/srv/odb/catalogo}:/catalogo:ro
       # Antes: tmpfs de 1 GiB dividido pelos 3 processos (900 MB cada), causa dos 500 de
       # 27/11. O volume herda /lakehouse/tmp/duckdb da imagem, com o dono odb.
       - api_duckdb_tmp:/lakehouse/tmp
@@ -132,6 +134,8 @@ services:
     environment:
       ODB_ENV: prod
       ODB_API_MODE: externa
+      ODB_API_EXTERNA_URL: ${ODB_API_EXTERNA_URL:-https://api.opendatabrasil.org}
+      ODB_API_METADATA_INDEX_DIR: /catalogo
       ODB_API_WORKERS: "1"
       ODB_CONFIG_DIR: /app/configs/environments
       ODB_LAKEHOUSE_ROOT_URI: file:///lakehouse
@@ -161,6 +165,7 @@ services:
       OTEL_SEMCONV_STABILITY_OPT_IN: http
     volumes:
       - /srv/odb/gold:/lakehouse/gold:ro
+      - ${ODB_CATALOGO_DIR:-/srv/odb/catalogo}:/catalogo:ro
       - api_externa_duckdb_tmp:/lakehouse/tmp
     networks: [backend, externa]
     depends_on:

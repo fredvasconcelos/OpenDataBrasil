@@ -19,7 +19,7 @@ from odb_api.display_units import (
     export_block,
     load_display_units,
 )
-from odb_api.exports import frame, metadata, render
+from odb_api.exports import frame, metadata, render_pacote
 from odb_api.kpis import Observation
 from odb_api.schemas import DisplayOut, ExportFormat, Provenance
 
@@ -77,7 +77,7 @@ def _example() -> tuple[pl.DataFrame, dict[str, Any]]:
         filters={},
         provenance=Provenance(release_id="teste", tables=[]),
         rows=data.height,
-        columns=data.schema,
+        data=data,
         display=display_block("Mil pessoas", UNITS),
     )
     return data, meta
@@ -86,30 +86,28 @@ def _example() -> tuple[pl.DataFrame, dict[str, Any]]:
 @pytest.mark.parametrize("fmt", ["csv", "json", "parquet", "xlsx"])
 def test_exibicao_nos_quatro_formatos_com_valor_integral(fmt: ExportFormat) -> None:
     data, meta = _example()
-    assert meta["artifact"]["schema_version"] == "odb-export/1.1.0"
+    assert meta["artifact"]["schema_version"] == "odb-export/2.0.0"
     assert any(m["method_id"] == RULE_VERSION for m in meta["metodos"])
-    assert any(f["campo"] == "exibicao.fator_unidade" for f in meta["dicionario"])
-    content = render(data, meta, fmt)
-    if fmt == "json":
-        exported = json.loads(content)["metadata"]
+    # Os campos de exibição não são colunas: ficam na proveniência (ADR-0068).
+    assert not any(f["campo"].startswith("exibicao.") for f in meta["dicionario"])
+    content = render_pacote(data, meta, fmt, pedido=None)
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        exported = json.loads(archive.read("metadados.json"))
+        rows = archive.read(f"dados.{fmt}")
+    if fmt == "csv":
+        assert "2615" in rows.decode("utf-8-sig")
+    elif fmt == "json":
+        assert json.loads(rows)[0]["valor"] == 2615
     elif fmt == "parquet":
-        exported = json.loads(pl.read_parquet_metadata(io.BytesIO(content))["odb_metadata"])
-    elif fmt == "csv":
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            exported = json.loads(archive.read("metadados.json"))
-            assert "2615" in archive.read("dados.csv").decode("utf-8-sig")
+        footer = pl.read_parquet_metadata(io.BytesIO(rows))["odb_metadata"]
+        assert json.loads(footer)["exibicao"] == exported["exibicao"]
     else:
-        # O XLSX é um zip de XMLs: as abas metadados e metodos trazem o bloco e a regra.
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            xml = "".join(
-                archive.read(name).decode("utf-8")
-                for name in archive.namelist()
-                if name.endswith(".xml")
-            )
-        assert ">exibicao<" in xml
-        assert RULE_VERSION in xml
-        assert UNCHANGED in xml
-        return
+        sheet = pl.read_excel(io.BytesIO(rows), sheet_name="proveniencia")
+        provenance = dict(sheet.select("campo", "valor").iter_rows())
+        assert provenance["Unidade publicada"] == "Mil pessoas"
+        assert provenance["Fator da unidade"] == "1000"
+        assert provenance["Regra de exibição na tela"].startswith(RULE_VERSION)
+        assert provenance["Valores do arquivo"] == UNCHANGED
     assert exported["exibicao"]["unidade_publicada"] == "Mil pessoas"
     assert exported["exibicao"]["declaracao"] == UNCHANGED
 
@@ -127,10 +125,14 @@ def test_exportacao_nominal_declara_codigos_e_rotulos(fmt: ExportFormat) -> None
         filters={},
         provenance=Provenance(release_id="teste", tables=[]),
         rows=data.height,
-        columns=data.schema,
+        data=data,
     )
     assert meta["codificacao"]["labels"] == {"Não": 0, "Sim": 1}
     assert meta["codificacao"]["aggregatable"] is False
     assert "codificados" in meta["exibicao"]["declaracao"]
     assert UNCHANGED not in str(meta)
-    assert render(data, meta, fmt)
+    with zipfile.ZipFile(io.BytesIO(render_pacote(data, meta, fmt, pedido=None))) as archive:
+        exported = json.loads(archive.read("metadados.json"))
+    assert exported["codificacao"]["labels"] == {"Não": 0, "Sim": 1}
+    assert any("0 = Não; 1 = Sim" in notice for notice in exported["capa"]["avisos"])
+    assert not any("ADR-0055" in notice for notice in exported["capa"]["avisos"])

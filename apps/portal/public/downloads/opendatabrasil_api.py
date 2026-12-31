@@ -189,18 +189,30 @@ def tabela(kpi_id: str, nivel: str, **filtros: Any) -> list[dict[str, Any]]:
             raise ODBError("A API deixou de retornar linhas antes do total informado.")
 
 
-def _exportacao(kpi_id: str, corpo: Mapping[str, Any], formato: str) -> bytes:
+def _exportacao(
+    kpi_id: str, corpo: Mapping[str, Any], formato: str, modelo: str | None = None
+) -> bytes:
     """Retorne o conteúdo da exportação no formato pedido."""
-    dados = json.dumps({**corpo, "kpi_id": kpi_id, "format": formato}).encode("utf-8")
-    return _requisitar("/api/v1/exports", dados)
+    pedido = {**corpo, "kpi_id": kpi_id, "format": formato}
+    if modelo is not None:
+        pedido["modelo"] = modelo
+    return _requisitar("/api/v1/exports", json.dumps(pedido).encode("utf-8"))
 
 
-def exportar(kpi_id: str, corpo: Mapping[str, Any], formato: str, destino: str | Path) -> None:
+def exportar(
+    kpi_id: str,
+    corpo: Mapping[str, Any],
+    formato: str,
+    destino: str | Path,
+    modelo: str | None = None,
+) -> None:
     """Grave a exportação no destino. Inclua level no corpo, por exemplo, {"level": "uf"}.
 
-    Formatos disponíveis: xlsx, parquet, json, csv e bi. Use extensão .zip para csv e bi.
+    Formatos: xlsx, parquet, json e csv. Todos saem em ZIP: use a extensão .zip.
+    modelo: "plano" (padrão da API) ou "estrela" (tabela fato e dimensões; não há em JSON).
+    O formato "bi" é um apelido obsoleto de csv com modelo estrela.
     """
-    Path(destino).write_bytes(_exportacao(kpi_id, corpo, formato))
+    Path(destino).write_bytes(_exportacao(kpi_id, corpo, formato, modelo))
 
 
 def _main() -> None:

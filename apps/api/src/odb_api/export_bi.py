@@ -12,28 +12,51 @@ Regras:
 * estrela por padrão; floco de neve só na classificação cujas categorias exportadas
   têm hierarquia (pai que não é o Total), com ``dim_categoria_<classificação>``;
 * valor ausente fica vazio, nunca zero; o motivo está em ``status_key``.
+
+As tabelas saem no pacote ZIP comum das exportações (ADR-0068): o "como usar" vai na capa
+do LEIA-ME.pdf e o dicionário lista as colunas como ``<tabela>.<coluna>``.
 """
 
 from __future__ import annotations
 
 import io
 import json
-import zipfile
+import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 import polars as pl
 
+# Importação mútua: exports usa este módulo. Os dois só se consultam dentro das funções.
+from odb_api import export_workbook, exports
+from odb_api.export_package import ArquivoPacote, MetadadosPacote, montar_pacote
 from odb_semantics.periods import PeriodError, parse_period
 
+FormatoTabelas = Literal["csv", "xlsx", "parquet"]
 CONTRACT = "odb-export-bi/1.0.0"
+CONTAS_CONTRACT = "odb-export-bi-contas/1.0.0"
 TOTAL_KEY = "total"
 BREAKDOWN_COLUMN = "desagregacao_key"
 NOT_DETAILED = "(não detalhado)"
 # Estados em que a linha tem número (os demais deixam o valor vazio).
-WITH_VALUE = frozenset({"valid", "true_zero", "rounded_zero", "derived_sum", "partial_sum"})
+WITH_VALUE = frozenset(
+    {
+        "valid",
+        "true_zero",
+        "rounded_zero",
+        "partial_sum",
+        "partial_period",
+        # Agregação no tempo (odb_semantics.query.TIME_AGGREGATION_STATUS). A composição
+        # pode sair vazia quando alguma variação é de -100% ou menos; o valor vazio do fato
+        # continua sendo a verdade da linha.
+        "derived_sum",
+        "derived_mean",
+        "derived_last",
+        "derived_compound",
+    }
+)
 
 FACT = "fato_observacao"
 DIM_INDICATOR = "dim_indicador"
@@ -447,150 +470,486 @@ def _statuses(present: Sequence[str], legend: Mapping[str, str]) -> pl.DataFrame
 # ------------------------------------------------------------------ arquivo
 
 
-def render_bi(data: pl.DataFrame, meta: Mapping[str, Any], ctx: BiContext) -> bytes:
-    """ZIP do pacote: CSV + Parquet de cada tabela, relações, Power Query, metadados e LEIAME."""
-    legend = meta.get("legenda_status") or {}
+def render_bi(
+    data: pl.DataFrame,
+    meta: Mapping[str, Any],
+    ctx: BiContext,
+    pacote: MetadadosPacote,
+    *,
+    formato: FormatoTabelas = "csv",
+) -> bytes:
+    """ZIP com fato e dimensões no formato pedido, relações, Power Query e metadados."""
+    legend = meta.get("legenda_status") or _legend_from_dictionary(pacote.dicionario)
     tables, relations, snow = build_tables(data, ctx, legend)
+    if formato == "xlsx":
+        tables, relations = _usar_nomes_abas(tables, relations)
     model = "floco_de_neve" if snow else "estrela"
     package = {
         "contrato": CONTRACT,
         "modelo": model,
         "classificacoes_floco_de_neve": list(snow),
-        "tabelas": {
-            name: {"linhas": frame.height, "colunas": list(frame.columns)}
-            for name, frame in tables.items()
-        },
+        "tabelas": _table_summary(tables),
         "relacionamentos": relations,
         "chave_desagregacao": (
             "chaves de categoria das classificações detalhadas, em ordem alfabética da "
             f"classificação, unidas por '|'; '{TOTAL_KEY}' quando nenhuma é detalhada"
         ),
     }
-    full_meta = {**meta, "pacote_bi": package}
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name, frame in tables.items():
-            archive.writestr(f"{name}.csv", "﻿" + frame.write_csv())
-            raw = io.BytesIO()
-            frame.write_parquet(raw)
-            archive.writestr(f"parquet/{name}.parquet", raw.getvalue())
-        archive.writestr(
-            "relacionamentos.json", json.dumps(relations, ensure_ascii=False, indent=2)
-        )
-        archive.writestr("power_query.m", power_query(tables))
-        archive.writestr(
-            "metadados.json", json.dumps(full_meta, ensure_ascii=False, indent=2, default=str)
-        )
-        archive.writestr("LEIAME.txt", readme(ctx, model, snow, relations, tables))
-    return buffer.getvalue()
+    capa = replace(
+        pacote.capa,
+        como_usar=[*pacote.capa.como_usar, *como_usar(ctx, snow, relations, formato)],
+    )
+    present = set(data.get_column("status").drop_nulls().to_list())
+    return _package(
+        tables,
+        relations,
+        replace(
+            pacote,
+            capa=capa,
+            dicionario=table_dictionary(
+                tables,
+                labels={ctx.labels.get(d, d) for d in ctx.dims},
+                values={f"{FACT}.status_key": _legend_text(legend, present)},
+            ),
+            extras={**pacote.extras, "pacote_bi": package},
+        ),
+        formato,
+    )
 
 
-def power_query(tables: Mapping[str, pl.DataFrame]) -> str:
-    """Consultas M, uma por tabela, lendo a pasta descompactada (Parquet, tipos prontos)."""
-    lines = [
+def render_contas_bi(
+    fact: pl.DataFrame,
+    dimensions: Mapping[str, pl.DataFrame],
+    meta: Mapping[str, Any],
+    pacote: MetadadosPacote,
+    *,
+    formato: FormatoTabelas = "csv",
+) -> bytes:
+    """Estrela das contas. Cada dimensão começa pela chave usada no fato."""
+    tables = {"fato_pagamento": fact, **dimensions}
+    relations = [
+        _relation("fato_pagamento", dim.columns[0], name, dim.columns[0])
+        for name, dim in dimensions.items()
+    ]
+    if formato == "xlsx":
+        tables, relations = _usar_nomes_abas(tables, relations)
+    package = {
+        "contrato": CONTAS_CONTRACT,
+        "modelo": "estrela",
+        "tabelas": _table_summary(tables),
+        "relacionamentos": relations,
+    }
+    return _package(
+        tables,
+        relations,
+        replace(
+            pacote,
+            capa=replace(
+                pacote.capa,
+                como_usar=[*_abrir_pacote(relations, formato), *pacote.capa.como_usar],
+            ),
+            dicionario=table_dictionary(tables),
+            # O que as contas registram do recorte (release, filtros, regras) segue no JSON.
+            extras={**pacote.extras, **meta, "linhas": fact.height, "pacote_bi": package},
+        ),
+        formato,
+    )
+
+
+def _usar_nomes_abas(
+    tabelas: Mapping[str, pl.DataFrame], relacoes: Sequence[Mapping[str, str]]
+) -> tuple[dict[str, pl.DataFrame], list[dict[str, str]]]:
+    """Usa os mesmos nomes na capa, no dicionário e nos relacionamentos do Excel."""
+    abas = export_workbook.nomes_abas(tabelas)
+    return {abas[nome]: tabela for nome, tabela in tabelas.items()}, [
+        {**r, "de_tabela": abas[r["de_tabela"]], "para_tabela": abas[r["para_tabela"]]}
+        for r in relacoes
+    ]
+
+
+def _table_summary(tables: Mapping[str, pl.DataFrame]) -> dict[str, Any]:
+    return {
+        name: {"linhas": table.height, "colunas": list(table.columns)}
+        for name, table in tables.items()
+    }
+
+
+_NOMES_FORMATOS = {"csv": "CSV", "parquet": "Parquet", "xlsx": "XLSX"}
+
+
+def _package(
+    tables: Mapping[str, pl.DataFrame],
+    relations: Sequence[Mapping[str, str]],
+    pacote: MetadadosPacote,
+    formato: FormatoTabelas,
+) -> bytes:
+    """Arquivos de dados do pacote BI dentro do ZIP comum das exportações."""
+    arquivos: list[ArquivoPacote] = []
+    abas = None
+    nome_formato = _NOMES_FORMATOS[formato]
+    if formato == "xlsx":
+        livro, abas = export_workbook.render_workbook_tabelas(tables, pacote)
+        arquivos.append(
+            ArquivoPacote("modelo.xlsx", livro, "Planilha XLSX com fato, dimensões e metadados.")
+        )
+    else:
+        for nome, tabela in tables.items():
+            linhas = f"{tabela.height} {'linha' if tabela.height == 1 else 'linhas'}"
+            dados = io.BytesIO()
+            if formato == "csv":
+                tabela.write_csv(dados, include_bom=True, date_format="%Y-%m-%d")
+            else:
+                tabela.write_parquet(dados)
+            arquivos.append(
+                ArquivoPacote(
+                    f"{nome}.{formato}",
+                    dados.getvalue(),
+                    f"Tabela {nome} em {nome_formato}, {linhas}.",
+                )
+            )
+    arquivos += [
+        ArquivoPacote(
+            "relacionamentos.json",
+            json.dumps(relations, ensure_ascii=False, indent=2).encode(),
+            "Ligações entre as abas." if formato == "xlsx" else "Ligações entre as tabelas.",
+        ),
+        ArquivoPacote(
+            "power_query.m",
+            power_query(tables, formato, abas=abas).encode(),
+            f"Consultas do Power Query para {nome_formato}, uma por tabela.",
+        ),
+    ]
+    return montar_pacote(arquivos, pacote, incluir_metadados_xlsx=formato != "xlsx")
+
+
+def _texto_m(texto: str) -> str:
+    """Protege aspas e sequências de escape em nomes de colunas e arquivos."""
+    return '"' + texto.replace("#(", "#(#)(").replace('"', '""') + '"'
+
+
+def _consulta_csv(nome: str, tabela: pl.DataFrame) -> list[str]:
+    tipos = []
+    for coluna, tipo in tabela.schema.items():
+        if tipo.is_numeric():
+            destino = "Int64.Type" if tipo.is_integer() else "type number"
+            tipos.append(f"{{{_texto_m(coluna)}, {destino}}}")
+    linhas = [
+        f"    Fonte = Csv.Document(File.Contents(Pasta & {_texto_m(nome + '.csv')}), "
+        '[Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),',
+        "    Cabecalhos = Table.PromoteHeaders(Fonte, [PromoteAllScalars=true])",
+    ]
+    if not tipos:
+        return [*linhas, "in", "    Cabecalhos"]
+    linhas[-1] += ","
+    lista = "{" + ", ".join(tipos) + "}"
+    return [
+        *linhas,
+        f'    Tipos = Table.TransformColumnTypes(Cabecalhos, {lista}, [Culture="en-US"])',
+        "in",
+        "    Tipos",
+    ]
+
+
+def power_query(
+    tables: Mapping[str, pl.DataFrame],
+    formato: FormatoTabelas = "csv",
+    *,
+    abas: Mapping[str, str] | None = None,
+) -> str:
+    """Consultas M para ler as tabelas na pasta descompactada."""
+    linhas = [
         "// Power Query (Power BI / Excel). Descompacte o ZIP e troque o caminho abaixo.",
         "// Crie uma consulta em branco para cada bloco 'Consulta:' e cole o trecho dela.",
-        "// Os Parquet já vêm tipados; para usar os CSV, troque Parquet.Document por",
-        '// Csv.Document(File.Contents(...), [Delimiter=",", Encoding=65001,',
-        '//   QuoteStyle=QuoteStyle.Csv]) e converta os números com Culture="en-US"',
-        "// (ponto decimal), para o Power BI em português não ler 12.5 como 125.",
         "",
         "// Consulta: Pasta (parâmetro)",
         '"C:\\caminho\\da\\pasta\\" meta [IsParameterQuery=true, Type="Text"]',
         "",
     ]
-    for name in tables:
-        lines += [
-            f"// Consulta: {name}",
-            "let",
-            f'    Fonte = Parquet.Document(File.Contents(Pasta & "parquet\\{name}.parquet"))',
-            "in",
-            "    Fonte",
-            "",
-        ]
-    return "\n".join(lines)
+    if formato == "xlsx" and abas is None:
+        abas = export_workbook.nomes_abas(tables)
+    for nome, tabela in tables.items():
+        consulta = abas[nome] if formato == "xlsx" and abas is not None else nome
+        linhas += [f"// Consulta: {consulta}", "let"]
+        if formato == "csv":
+            linhas += _consulta_csv(nome, tabela)
+        elif formato == "parquet":
+            arquivo = _texto_m(f"{nome}.parquet")
+            linhas += [
+                f"    Fonte = Parquet.Document(File.Contents(Pasta & {arquivo}))",
+                "in",
+                "    Fonte",
+            ]
+        else:
+            linhas += [
+                '    Fonte = Excel.Workbook(File.Contents(Pasta & "modelo.xlsx"), true),',
+                f'    Aba = Fonte{{[Item={_texto_m(consulta)}, Kind="Sheet"]}}[Data]',
+                "in",
+                "    Aba",
+            ]
+        linhas.append("")
+    return "\n".join(linhas)
 
 
-def readme(
+def _abrir_pacote(relations: Sequence[Mapping[str, str]], formato: FormatoTabelas) -> list[str]:
+    """Passos para abrir o pacote no BI, iguais para os KPIs e para as contas."""
+    instrucoes = {
+        "csv": "Cada tabela vem em CSV (UTF-8, ponto decimal, datas AAAA-MM-DD). "
+        "Importe os códigos como texto para preservar zeros à esquerda.",
+        "parquet": "Cada tabela vem em Parquet, com os tipos das colunas definidos.",
+        "xlsx": "Abra modelo.xlsx. A planilha XLSX traz uma aba por tabela e os metadados.",
+    }
+    return [
+        "Descompacte o ZIP numa pasta.",
+        instrucoes[formato],
+        "Abra power_query.m. Crie uma consulta em branco para cada bloco e troque o caminho "
+        "da pasta.",
+        "Crie os relacionamentos de muitos para um indicados em relacionamentos.json. "
+        "O filtro segue da dimensão para o fato.",
+        *(
+            f"Ligue {r['de_tabela']}.{r['de_coluna']} a {r['para_tabela']}.{r['para_coluna']}."
+            for r in relations
+        ),
+    ]
+
+
+def como_usar(
     ctx: BiContext,
-    model: str,
     snow: Sequence[str],
     relations: Sequence[Mapping[str, str]],
-    tables: Mapping[str, pl.DataFrame],
-) -> str:
-    """Como abrir o pacote e as regras de soma deste indicador."""
-    additive = ctx.indicator.get("additivity") == "additive"
-    rel_lines = [
-        f"  {r['de_tabela']}.{r['de_coluna']} → {r['para_tabela']}.{r['para_coluna']}"
-        " (muitos para um)"
-        for r in relations
-    ]
-    table_lines = [
-        f"  {name}: {frame.height} {'linha' if frame.height == 1 else 'linhas'}"
-        for name, frame in tables.items()
-    ]
-    snow_text = (
-        "Floco de neve nas classificações "
-        + ", ".join(f"{d} ({ctx.labels.get(d, d)})" for d in snow)
-        + ": as categorias têm hierarquia e ficam em dim_categoria_<classificação>, com "
-        "parent_category_key. Não some pai e filho juntos."
-        if snow
-        else "Estrela: território com a hierarquia em colunas e uma coluna por classificação."
-    )
-    sum_text = (
-        "Este indicador é somável (aditivo), mas somar tudo conta em dobro: o fato traz o\n"
-        "Total junto com as categorias. Filtre dim_desagregacao[is_total] = verdadeiro para\n"
-        "o total, ou fique só com as categorias de uma classificação. Não some níveis\n"
-        "territoriais diferentes (município com UF) nem períodos de grãos diferentes."
-        if additive
-        else "Este indicador NÃO é somável (percentual, taxa, média ou índice). Não use SOMA\n"
-        "nas medidas: mostre o valor de cada linha. Somar territórios, categorias ou\n"
-        "períodos produz números sem sentido."
-    )
-    return "\n".join(
-        [
-            "Open Data Brasil — pacote para BI (fatos e dimensões)",
-            "=" * 54,
-            "",
-            f"KPI: {ctx.kpi_label} ({ctx.kpi_id})",
-            f"Indicador: {ctx.indicator.get('name')} [{ctx.indicator.get('indicator_id')}]",
-            f"Unidade: {ctx.unit}",
-            f"Release: {ctx.release_id}",
-            f"Contrato: {CONTRACT}",
-            "",
-            "MODELO",
-            snow_text,
-            "",
-            "TABELAS",
-            *table_lines,
-            "Cada tabela vem em CSV (UTF-8, ponto decimal, datas AAAA-MM-DD) e em",
-            "parquet/ (tipada; preferível no Power BI).",
-            "",
-            "RELACIONAMENTOS (também em relacionamentos.json)",
-            *rel_lines,
-            "Filtro em direção única, das dimensões para o fato.",
-            "",
-            "REGRAS DE SOMA",
-            sum_text,
-            "",
-            "VALORES AUSENTES",
-            "Valor vazio nunca é zero. O motivo está em status_key (ver dim_status_valor):",
-            "suprimido pela fonte, não disponível, não se aplica etc.",
-            "Use value_exact (texto) quando precisar de todas as casas publicadas.",
-            "",
-            "CHAVES",
-            "As chaves são as da Gold do Open Data Brasil: territorio_key (ex.: uf:35),",
-            "periodo_key (2024, 2024M05, 2024T2, 2024S1), indicador_key (KPI) e",
-            "desagregacao_key (categorias, ou 'total'). Pacotes do MESMO release podem ser",
-            "empilhados (acrescentar linhas no fato e nas dimensões, sem repetir chaves).",
-            f"'{NOT_DETAILED}' indica classificação não detalhada naquele bloco.",
-            "",
-            "ORIGEM E LICENÇA",
-            "Fonte, licença, filtros, versões das tabelas e métodos estão em metadados.json.",
-            "Cite a fonte oficial e o Open Data Brasil ao reutilizar.",
-            "",
-            "POWER BI",
-            "Descompacte, abra power_query.m, crie as consultas e os relacionamentos acima.",
-            "",
+    formato: FormatoTabelas = "csv",
+) -> list[str]:
+    """Como abrir o pacote e as regras de soma deste indicador (vai na capa)."""
+    if snow:
+        names = ", ".join(f"{d} ({ctx.labels.get(d, d)})" for d in snow)
+        model = (
+            f"Modelo em floco de neve em {names}. Cada hierarquia tem uma tabela própria. "
+            "A coluna parent_category_key indica o pai. Não some pai e filho juntos."
+        )
+    else:
+        model = (
+            "Modelo em estrela: o território traz a hierarquia em colunas e há uma coluna "
+            "por classificação."
+        )
+    if ctx.indicator.get("additivity") == "additive":
+        sums = [
+            "Este indicador é somável, mas somar tudo conta em dobro: o fato traz o Total "
+            "junto com as categorias.",
+            "Para o total, filtre dim_desagregacao[is_total] = verdadeiro. Ou fique só com as "
+            "categorias de uma classificação.",
+            "Não some níveis territoriais diferentes (município com UF) nem períodos de grãos "
+            "diferentes.",
         ]
-    )
+    else:
+        sums = [
+            "Este indicador NÃO é somável (percentual, taxa, média ou índice).",
+            "Não use SOMA nas medidas: mostre o valor de cada linha. Somar territórios, "
+            "categorias ou períodos produz números sem sentido.",
+        ]
+    return [
+        *_abrir_pacote(relations, formato),
+        model,
+        *sums,
+        "Valor vazio nunca é zero. O motivo está em status_key (veja dim_status_valor).",
+        "Use value_exact (texto) quando precisar de todas as casas publicadas.",
+        "Chaves: territorio_key (ex.: uf:35), periodo_key (ex.: 2024, 2024M05, 2024T2), "
+        "indicador_key (KPI) e desagregacao_key (categorias, ou 'total').",
+        "Pacotes do mesmo release podem ser empilhados num modelo só, sem repetir chaves.",
+        f"'{NOT_DETAILED}' indica classificação que não foi detalhada naquela parte.",
+    ]
+
+
+# ------------------------------------------------------------------ dicionário
+
+_SOURCE = "Open Data Brasil — contrato de exportação"
+
+# Colunas do pacote com o mesmo significado de uma coluna da exportação plana.
+_FLAT_NAME = {
+    "territorio_key": "geography_key",
+    "periodo_key": "periodo",
+    "status_key": "status",
+    "uf_sigla": "uf",
+    "inicio": "periodo_inicio",
+    "fim": "periodo_fim",
+    "rotulo_curto": "periodo_rotulo",
+}
+# Colunas planas com definição em ``exports._column_definition`` usadas com o próprio nome.
+_FLAT_COLUMNS = frozenset(
+    {
+        "row_id", "valor", "value_exact", "nivel", "grao", "tipo", "block_id", "indicator_id",
+        "kpi_id", "release_id", "source_table_id", "fase", "territorio", "periodo", "uf",
+        "geography_key",
+        "status", "ano", "periodo_inicio", "periodo_fim", "periodo_rotulo",
+    }
+)  # fmt: skip
+# Colunas próprias do pacote, descritas pelo que este módulo e o das contas fazem.
+_DEFINITIONS = {
+    "indicador_key": "Chave do indicador: o KPI, com a correção de preços quando houver.",
+    "desagregacao_key": "Categorias da linha, em ordem de classificação, unidas por '|'; "
+    "'total' quando nenhuma é detalhada.",
+    "lente_key": "Lente das contas públicas. As lentes não se somam.",
+    "orgao_key": "Órgão e unidade gestora, juntos.",
+    "favorecido_key": "Favorecido, pelo par código e nome. Não use só o código ou o nome.",
+    "dim_indicador.kpi": "Nome do KPI.",
+    "dim_indicador.nome": "Nome do indicador.",
+    "dim_indicador.descricao": "Descrição do indicador.",
+    "dim_indicador.unidade": "Unidade efetiva, incluindo correção de preços quando solicitada.",
+    "dim_indicador.aditividade": "Se o indicador pode ser somado (additive ou non_additive).",
+    "dim_indicador.somavel": "Verdadeiro quando o indicador é somável (aditivo).",
+    "dim_indicador.agregacao_tempo": "Como o indicador se comporta entre períodos.",
+    "dim_indicador.dataset_id": "Identificador do conjunto de dados de origem.",
+    "dim_indicador.tabela_origem": "Tabela oficial de origem.",
+    "dim_indicador.variavel_origem": "Variável na tabela oficial.",
+    "dim_indicador.variavel_origem_nome": "Nome da variável na tabela oficial.",
+    "dim_indicador.licenca": "Licença da fonte.",
+    "dim_indicador.link_oficial": "Endereço oficial de referência.",
+    "dim_indicador.ressalvas": "Ressalvas do indicador.",
+    "dim_indicador.correcao": "Correção de preços aplicada; vazio quando não há.",
+    "dim_territorio.nome": "Nome do território no release consultado.",
+    "dim_territorio.nivel_id": "Identificador do nível territorial.",
+    "dim_territorio.nivel": "Nível territorial.",
+    "dim_territorio.nivel_ordem": "Posição do nível, do mais amplo ao mais detalhado.",
+    "dim_territorio.codigo": "Código do território.",
+    "dim_territorio.parent_key": "Chave do território imediatamente acima.",
+    "dim_territorio.uf_codigo": "Código da UF.",
+    "dim_territorio.regiao_codigo": "Código da grande região.",
+    "dim_periodo.semestre": "Semestre do período; vazio quando não se aplica.",
+    "dim_periodo.trimestre": "Trimestre do período; vazio quando não se aplica.",
+    "dim_periodo.mes": "Mês do período; vazio quando não se aplica.",
+    "dim_periodo.rotulo": "Rótulo do período.",
+    "dim_periodo.ordem": "Posição do período na ordem das datas de início.",
+    "dim_desagregacao.rotulo": "Categorias da linha por extenso; 'Total' quando não há detalhe.",
+    "dim_desagregacao.is_total": "Verdadeiro quando nenhuma categoria detalhada difere do Total.",
+    "dim_desagregacao.non_total_count": "Quantas classificações da linha estão fora do Total.",
+    "dim_desagregacao.classificacoes": "Classificações detalhadas na linha.",
+    "dim_status_valor.descricao": "O que significa o estado do valor.",
+    "dim_status_valor.tem_valor": "Verdadeiro nos estados em que a linha tem número.",
+    "fato_pagamento.valor": "Valor em reais nominais; preserve os negativos.",
+    "fato_pagamento.situacao_territorial": "Situação do território no lançamento.",
+    "fato_pagamento.classe_pagamento": "Classe do favorecido no pagamento; define a "
+    "elegibilidade para rankings.",
+    "fato_pagamento.elegivel_ranking": "Falso em agregados, fluxos dentro da União, bancos "
+    "pagadores, sigilosos e sem informação.",
+    "fato_pagamento.fonte_valor": "Fonte do montante.",
+    "fato_pagamento.tipo_transferencia": "Tipo de transferência.",
+    "fato_pagamento.tipo_favorecido": "Tipo de favorecido.",
+    "fato_pagamento.exercicio": "Ano do orçamento da ação.",
+    "fato_pagamento.funcao": "Código da função.",
+    "fato_pagamento.subfuncao": "Código da subfunção.",
+    "fato_pagamento.programa": "Código do programa.",
+    "fato_pagamento.acao": "Código da ação.",
+    "fato_pagamento.grupo_despesa": "Código do grupo de despesa.",
+    "fato_pagamento.modalidade": "Código da modalidade de aplicação.",
+    "fato_pagamento.elemento": "Código do elemento de despesa.",
+    "fato_pagamento.linhas_fonte": "Quantas linhas da fonte formam a linha.",
+    "dim_orgao.orgao_codigo": "Código do órgão.",
+    "dim_orgao.orgao": "Nome do órgão.",
+    "dim_orgao.ug_codigo": "Código da unidade gestora.",
+    "dim_orgao.ug": "Nome da unidade gestora.",
+    "dim_orgao.superior_codigo": "Código do órgão superior.",
+    "dim_orgao.superior": "Nome do órgão superior.",
+    "dim_favorecido.codigo": "Código do favorecido como publicado; o CPF vem mascarado.",
+    "dim_favorecido.nome": "Nome do favorecido como publicado.",
+    "dim_favorecido.classe": "Classe do favorecido.",
+    "dim_favorecido.pessoa_fisica": "Verdadeiro quando o favorecido é pessoa física.",
+    "dim_lente.nome": "Nome da lente.",
+    "dim_lente.descricao": "O que a lente mede.",
+}
+# Colunas de ``dim_categoria_<classificação>`` (floco de neve).
+_CATEGORY_DEFINITIONS = {
+    "category_key": "Chave da categoria no release, com identificador da classificação.",
+    "classificacao_id": "Identificador da classificação.",
+    "classificacao": "Nome da classificação.",
+    "codigo": "Código da categoria.",
+    "nome": "Nome da categoria.",
+    "nome_oficial": "Nome oficial da categoria.",
+    "parent_category_key": "Categoria imediatamente acima. Não some pai e filho juntos.",
+    "nivel": "Profundidade da categoria na hierarquia.",
+    "is_total": "Verdadeiro na linha do Total da classificação.",
+    "no_fato": "Falso quando a categoria entra só para completar a hierarquia.",
+    "ordem": "Ordem da categoria na classificação.",
+}
+
+
+def _definition(table: str, column: str, labels: set[str]) -> str | None:
+    """Definição da coluna; ``None`` quando não há uma (nenhuma é inventada)."""
+    if table.startswith("dim_categoria_"):
+        return _CATEGORY_DEFINITIONS.get(column)
+    if known := _DEFINITIONS.get(f"{table}.{column}") or _DEFINITIONS.get(column):
+        return known
+    if flat := _flat_column(table, column, labels):
+        return exports._column_definition(flat)
+    if table == DIM_BREAKDOWN and column.endswith("_ordem"):
+        return "Ordem da categoria na classificação."
+    if table == DIM_TERRITORY:
+        for suffix, what in (("_key", "Chave"), ("_nome", "Nome")):
+            if column.endswith(suffix):
+                level = column.removesuffix(suffix)
+                return f"{what} do território de nível '{level}' que contém este."
+    return None
+
+
+def _flat_column(table: str, column: str, labels: set[str]) -> str | None:
+    """Coluna da exportação plana que tem o mesmo significado, se houver."""
+    name = _FLAT_NAME.get(column, column)
+    if (
+        name in _FLAT_COLUMNS
+        or column in labels
+        or column.endswith(("_category_key", "_nome_original"))
+    ):
+        return name
+    if table == DIM_BREAKDOWN:
+        for suffix, like in (("_codigo", "_code"), ("_total", "_e_total")):
+            if column.endswith(suffix):
+                return column.removesuffix(suffix) + like
+    return None
+
+
+def _readable_type(dtype: pl.DataType) -> str:
+    """Tipo em pt-BR, com o tipo físico entre parênteses."""
+    if dtype == pl.Boolean:
+        name = "lógico"
+    elif dtype.is_integer():
+        name = "inteiro"
+    elif dtype.is_numeric():
+        name = "decimal"
+    elif dtype.is_temporal():
+        name = "data"
+    else:
+        name = "texto"
+    return f"{name} ({dtype})"
+
+
+def table_dictionary(
+    tables: Mapping[str, pl.DataFrame],
+    *,
+    labels: set[str] | None = None,
+    values: Mapping[str, str | None] | None = None,
+) -> list[dict[str, Any]]:
+    """Dicionário das colunas das tabelas do pacote, como ``<tabela>.<coluna>``."""
+    return [
+        {
+            "campo": f"{table}.{column}",
+            "tipo": _readable_type(dtype),
+            "definicao": _definition(table, column, labels or set()),
+            "valores": (values or {}).get(f"{table}.{column}"),
+            "fonte": _SOURCE,
+        }
+        for table, frame in tables.items()
+        for column, dtype in frame.schema.items()
+    ]
+
+
+def _legend_from_dictionary(dictionary: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """Estados e descrições da coluna ``valores`` da linha ``status`` do dicionário."""
+    for row in dictionary:
+        if row.get("campo") == "status" and row.get("valores"):
+            # As descrições podem ter ";": só separa antes do próximo código de estado.
+            parts = re.split(r";\s+(?=[a-z_]+: )", str(row["valores"]))
+            pairs = (part.partition(": ") for part in parts)
+            return {code: text for code, found, text in pairs if found}
+    return {}
+
+
+def _legend_text(legend: Mapping[str, str], present: set[str]) -> str | None:
+    """``valid: valor publicado; …`` só com os estados presentes no arquivo."""
+    return "; ".join(f"{k}: {v}" for k, v in legend.items() if k in present) or None

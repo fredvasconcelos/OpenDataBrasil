@@ -3,9 +3,9 @@
 - **Data:** 30/12/2026.
 - **Estado:** aceita pelo mantenedor em 30/12/2026 ("tome todas as decisões necessárias e
   implemente tudo"). Etapa 1 (rota de dados planos e piloto Sinesp) implementada localmente;
-  etapa 1b (conferência da soma dos municípios) proposta em 30/12 e aguardando aprovação;
-  formato Power BI com `.pbit` como caminho principal aprovado em 30/12 (item 21), sem
-  implementação;
+  etapa 1b (conferência da soma dos municípios) aprovada em 30/12 e implementada localmente,
+  sem commit; formato Power BI com `.pbit` genérico como caminho principal aprovado e
+  implementado localmente em 30/12 (itens 21–24), sem commit;
   etapa 2 (extrações pagas) só desenhada.
 - **Relacionadas:** ADR-0043 (exportação rastreável), ADR-0065 (pacote BI), ADR-0066 (API
   externa, chaves e quotas), ADR-0027 (contagem de downloads), §11.4 e §18.5 do prompt mestre.
@@ -137,13 +137,25 @@ Também foram avaliados, e adiados:
     contas públicas com pessoas físicas entram no plano pago, atualizar os termos de uso e a
     política de privacidade, e aprovar o gateway de pagamento (§28.5).
 
-### Etapa 1b: conferência da soma dos municípios (proposta, não implementada)
+### Etapa 1b: conferência da soma dos municípios (aprovada e implementada em 30/12)
 
 A medição de 30/12 (Andamento) mostrou que somar os municípios reproduz o valor oficial em alguns
 indicadores, mas não em todos. Na população por sexo e idade, a soma bateu em 100% das linhas de
 UF, região e Brasil. No homicídio doloso do Sinesp, o Total oficial ficou 0,16% acima da soma no
 Brasil, por causa de vítimas que a fonte atribui à UF sem município. O recorte por sexo, além
 disso, só existe no município. Por isso, hoje a consulta pronta entrega um endereço por nível.
+
+Decisões do mantenedor ao aprovar (30/12), que refinam os itens 15 a 17:
+
+- **Fluxo e estoque sem atributo novo:** só a agregação temporal `sum` soma períodos; qualquer
+  outra usa o último período do contexto.
+- **Resultado só no arquivo do release:** `bi.json.gz` (esquema `odb-bi/1`) e o seu `.sha256`,
+  ao lado do índice de metadados do catálogo. O manifesto, a tabela de publicação, o registro e a
+  reprodução não mudam.
+- **Regra conservadora:** a linha oficial entra na comparação só com estado `valid`, `true_zero`
+  ou `rounded_zero` e com valor; um grupo em que algum município não tem valor fica fora e conta
+  como incompleto; `derived_sum` e `partial_sum` nunca são tratados como oficiais; sem nenhuma
+  comparação válida, o indicador fica sem classe.
 
 15. **Conferência no fechamento do release, na Fábrica.** Para cada indicador publicado com nível
     municipal, um passo Polars soma os municípios por UF, região e Brasil, para cada período e
@@ -310,3 +322,43 @@ disso, só existe no município. Por isso, hoje a consulta pronta entrega um end
     municípios por causa dessas UFs sem recorte por sexo. Daí a proposta da etapa 1b;
   - falta: o teste do mantenedor no Power BI Desktop, no Excel e na atualização agendada do
     Serviço do Power BI (relatório do piloto no ops, `docs/relatorios/2026-12-30-piloto-dados-planos-bi.md`).
+- 30/12/2026 (noite): etapa 1b e `.pbit` genérico implementados e testados localmente, sem
+  commit:
+  - conferência na Fábrica (`odb_orchestration.conferencia_municipios`, script
+    `infrastructure/scripts/conferir_soma_municipios.py`) e arquivo do release
+    (`odb_orchestration.catalogo_bi`, etapa `bi` do empacotamento entre `navegacao_familias` e
+    `camadas`); a API lê o arquivo (`BiCatalog`) e nunca calcula;
+  - a conferência lê a Gold em lotes de indicadores e blocos de até 4 milhões de linhas: o
+    release `0c475f08` inteiro (35.415 indicadores) levou 80 s com pico de 3,2 GiB. A primeira
+    versão, sem blocos, morreu por memória em 13 s com 14 GB;
+  - classes no release `0c475f08`: 129 `soma_confere`, 25 `soma_diverge`, 785 `nao_somavel`,
+    34.476 `sem_municipio`, nenhum sem classe. Entre os `soma_diverge`: homicídio doloso,
+    feminicídio e latrocínio do Sinesp, PIB dos municípios, população estimada, óbitos,
+    nascidos vivos, produção das lavouras e área territorial;
+  - pela regra conservadora, a população confere em 19.008 de 19.008 linhas de UF e 2.376 de
+    2.376 de região; o Brasil fica sem comparação (792 grupos incompletos, por municípios
+    criados depois do Censo 2010). No homicídio doloso, 12.770 de 12.921 linhas de UF são iguais
+    (diferença líquida −1.196) e 1.193 linhas oficiais indisponíveis têm valor municipal; região
+    e Brasil ficam sem comparação, porque toda linha tem algum município sem valor. Os −0,16% do
+    Brasil medidos antes, sobre a soma com faltas, ficam assim de fora da classe;
+  - coluna `regiao` no arquivo municipal (sem nulos no Parquet da população, 735.240 linhas);
+    a versão do contrato de colunas entrou na chave do cache de 1 h;
+  - gerador em `odb_api.powerbi` e rota pública `GET /api/v1/kpis/{kpi_id}/modelo.pbit`, só na
+    API externa, sem login, fora da fila de consultas caras e sem cobrança de linhas; o nome do
+    arquivo leva KPI, nível e grão. `export-options` ganhou o bloco `powerbi` (classe, níveis
+    sugeridos e se há modelo). O script `gerar_pbit.py` virou demonstração dos dois recortes;
+  - com `soma_diverge`, o modelo traz as tabelas Dados (municipal), OficialUF e OficialBrasil e
+    a medida "Diferença para o oficial"; com `soma_confere`, só Dados e a hierarquia
+    região → UF → município. Os dois modelos têm 9 partes, sem `DataMashup` e sem chave
+    (Sinesp 9.768 B, população 7.400 B; cerca de 1 s pela API);
+  - portal: na janela de exportação, o `.pbit` é a ação principal quando há modelo e a consulta
+    M fica como alternativa; `/api/documentacao` explica os dois;
+  - compose da Vitrine: o catálogo do release entra nas duas APIs por `ODB_CATALOGO_DIR`
+    (`/catalogo`, só leitura) e a API externa recebe `ODB_API_EXTERNA_URL`;
+  - testes: 1.705 passaram e 92 pulados na suíte Python; portal com tsc, eslint e vitest
+    (447/447);
+  - ressalvas: o modelo municipal pode passar do teto de linhas do plano padrão (10 mil por
+    arquivo) e o Power BI recebe 413; um erro 422 ou 503 do `.pbit` abre JSON no navegador; o
+    envoltório `serve_combinado_beta.py` da beta monta as dependências da API à mão e precisa
+    receber o `BiCatalog`, senão a rota responde 503; falta abrir os dois modelos no Power BI
+    Desktop.

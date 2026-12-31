@@ -20,37 +20,83 @@ afterEach(() => {
   saved.names.length = 0;
 });
 
-// Pacote BI (ADR-0065): o formato aparece na janela, explica o ZIP e vai no pedido.
-describe("exportação em formato BI", () => {
-  it("envia format=bi e salva o ZIP com o nome da API", async () => {
-    const kpi = allKpis(navFixture)[0]!;
-    const level = kpi.levels[0]!;
-    const bodies: Record<string, unknown>[] = [];
-    globalThis.fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
-      const path = String(url);
-      if (path.includes("/export-options")) {
-        return Response.json({ release_id: "r", within: null, territory_counts: { [level]: 27 }, max_rows: 10_000 });
-      }
-      if (path.includes("/exports")) {
-        bodies.push(JSON.parse(String(init?.body)));
-        return new Response(new Blob(["zip"]), { headers: { "content-disposition": `attachment; filename="${kpi.kpi_id}_${level}_bi.zip"` } });
-      }
-      return Response.json([]);
-    }) as typeof fetch;
-    render(
-      <NextIntlClientProvider locale="pt-BR" messages={messages}>
-        <DataExport kpi={kpi} level={level} dimensions={[]} />
-      </NextIntlClientProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: messages.export.openDialog }));
-    const radio = screen.getByRole("radio", { name: messages.export.formatBi });
-    expect(screen.queryByText(messages.export.biNote)).toBeNull();
-    fireEvent.click(radio);
-    expect(screen.getByText(messages.export.biNote)).toBeTruthy();
-    const download = screen.getByRole("button", { name: messages.export.download });
-    await waitFor(() => expect((download as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(download);
-    await waitFor(() => expect(saved.names).toEqual([`${kpi.kpi_id}_${level}_bi.zip`]));
-    expect(bodies[0]).toMatchObject({ kpi_id: kpi.kpi_id, format: "bi" });
+// Modelo para BI (ADR-0065): a caixa aparece na janela, explica o ZIP e vai no pedido.
+function abrir() {
+  const kpi = allKpis(navFixture)[0]!;
+  const level = kpi.levels[0]!;
+  const bodies: Record<string, unknown>[] = [];
+  globalThis.fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+    const path = String(url);
+    if (path.includes("/export-options")) {
+      return Response.json({ release_id: "r", within: null, territory_counts: { [level]: 27 }, max_rows: 10_000 });
+    }
+    if (path.includes("/exports")) {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(new Blob(["zip"]), { headers: { "content-disposition": 'attachment; filename="arquivo.zip"' } });
+    }
+    return Response.json([]);
+  }) as typeof fetch;
+  render(
+    <NextIntlClientProvider locale="pt-BR" messages={messages}>
+      <DataExport kpi={kpi} level={level} dimensions={[]} />
+    </NextIntlClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: messages.export.openDialog }));
+  return { kpi, bodies };
+}
+
+const caixa = () => screen.getByRole<HTMLInputElement>("checkbox", { name: messages.export.starModel });
+const descricao = () => caixa().getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent);
+const formato = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+async function baixar() {
+  const botao = screen.getByRole<HTMLButtonElement>("button", { name: messages.export.download });
+  await waitFor(() => expect(botao.disabled).toBe(false));
+  fireEvent.click(botao);
+  await waitFor(() => expect(saved.names).toEqual(["arquivo.zip"]));
+}
+
+describe("modelo para BI na exportação", () => {
+  it("não oferece BI como formato", () => {
+    abrir();
+    expect(screen.getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["CSV", "XLSX", "Parquet", "JSON", messages.export.formatPowerBi]);
+    expect(caixa().checked).toBe(false);
+    expect(descricao()).toEqual([messages.export.starModelNote]);
+  });
+
+  it.each(["CSV", "XLSX", "Parquet"])("%s marcado envia modelo estrela no formato escolhido", async (nome) => {
+    const { bodies } = abrir();
+    formato(nome);
+    fireEvent.click(caixa());
+    await baixar();
+    expect(bodies[0]).toMatchObject({ format: nome.toLowerCase(), modelo: "estrela" });
+  });
+
+  it("desmarcado não envia modelo", async () => {
+    const { bodies } = abrir();
+    await baixar();
+    expect(bodies[0]).toMatchObject({ format: "csv" });
+    expect(bodies[0]).not.toHaveProperty("modelo");
+  });
+
+  it.each([
+    ["JSON", messages.export.starModelJson],
+    [messages.export.formatPowerBi, messages.export.starModelPowerBi],
+  ])("%s desativa a caixa e mostra a razão", (nome, razao) => {
+    abrir();
+    fireEvent.click(caixa());
+    formato(nome);
+    expect(caixa().disabled).toBe(true);
+    expect(caixa().checked).toBe(false);
+    expect(descricao()).toEqual([messages.export.starModelNote, razao]);
+    expect(screen.getByText(razao)).toBeTruthy();
+  });
+
+  it("JSON depois de marcar não leva modelo no pedido", async () => {
+    const { bodies } = abrir();
+    fireEvent.click(caixa());
+    formato("JSON");
+    await baixar();
+    expect(bodies[0]).toMatchObject({ format: "json" });
+    expect(bodies[0]).not.toHaveProperty("modelo");
   });
 });

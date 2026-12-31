@@ -7,10 +7,12 @@ HTTP, com o prefixo ``ODB_API_``.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AfterValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from odb_api.powerbi.escapes import validar_servidor
 
 
 class ApiSettings(BaseSettings):
@@ -19,6 +21,7 @@ class ApiSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ODB_API_", extra="ignore", frozen=True)
 
     mode: Literal["portal", "externa", "admin"] = "portal"
+    externa_url: Annotated[str, AfterValidator(validar_servidor)] = "https://api.opendatabrasil.org"
     externa_ip_per_minute: int = Field(default=120, ge=1)
     externa_auth_failures_per_10min: int = Field(default=20, ge=1)
     externa_page_max: int = Field(default=10_000, ge=1, le=10_000)

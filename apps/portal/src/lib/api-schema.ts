@@ -500,7 +500,10 @@ export interface paths {
         put?: never;
         /**
          * Exportação de um KPI
-         * @description CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados.
+         * @description Pacote ZIP com os dados em CSV, XLSX, Parquet ou JSON.
+         *
+         *     O modelo estrela separa a tabela fato das dimensões. JSON aceita apenas o modelo plano.
+         *     Todos os formatos trazem LEIA-ME.pdf, metadados e SHA256SUMS.txt (ADR-0068).
          */
         post: operations["export_api_v1_exports_post"];
         delete?: never;
@@ -723,11 +726,13 @@ export interface paths {
         };
         /**
          * Exportação das contas para BI
-         * @description ZIP com fato mensal e dimensões em CSV e Parquet, sem paginação.
+         * @description ZIP em modelo estrela com a tabela fato mensal e as dimensões em CSV, XLSX ou Parquet.
+         *
+         *     Inclui LEIA-ME em PDF, metadados e hashes. O arquivo traz todo o recorte, sem paginação.
          *
          *     Use o mesmo recorte da tabela. Apenas group_by=recipient exclui intermediários
          *     por padrão. O agrupamento da tela não altera o grão do arquivo. O código do
-         *     favorecido segue a Gold, com CPF mascarado na fonte.
+         *     favorecido vem como publicado, com o CPF mascarado na fonte.
          */
         get: operations["export_api_v1_contas_export_get"];
         put?: never;
@@ -1549,14 +1554,22 @@ export interface components {
             grains?: ("mes" | "trimestre" | "semestre" | "ano")[];
             /**
              * Format
+             * @description Formato dos dados. 'bi' é um apelido obsoleto de 'csv' com modelo 'estrela'.
              * @default csv
              * @enum {string}
              */
             format: "csv" | "xlsx" | "parquet" | "json" | "bi";
+            /**
+             * Modelo
+             * @description Plano reúne os dados em uma tabela. Estrela separa a tabela fato das dimensões e está disponível em CSV, XLSX e Parquet.
+             * @default plano
+             * @enum {string}
+             */
+            modelo: "plano" | "estrela";
         };
         /**
          * ExportOptionsOut
-         * @description Territórios reais do recorte e limite de linhas da janela de exportação (D6).
+         * @description Territórios, limite de linhas e opções de BI do recorte.
          */
         ExportOptionsOut: {
             /** Release Id */
@@ -1569,6 +1582,7 @@ export interface components {
             };
             /** Max Rows */
             max_rows: number;
+            powerbi?: components["schemas"]["PowerBiOut"] | null;
         };
         /**
          * FamilyMemberOut
@@ -2328,6 +2342,18 @@ export interface components {
             dimension_order: string[];
             /** Themes */
             themes: components["schemas"]["ThemeIndexOut"][];
+        };
+        /**
+         * PowerBiOut
+         * @description Sugestão de modelo de BI para o release.
+         */
+        PowerBiOut: {
+            /** Classe */
+            classe: ("soma_confere" | "soma_diverge" | "nao_somavel" | "sem_municipio") | null;
+            /** Niveis Sugeridos */
+            niveis_sugeridos: string[];
+            /** Modelo Disponivel */
+            modelo_disponivel: boolean;
         };
         /**
          * Provenance
@@ -4717,16 +4743,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description Pacote ZIP (contrato odb-export/2.0.0) */
             200: {
                 headers: {
+                    "X-ODB-Format"?: "csv" | "xlsx" | "parquet" | "json";
+                    "X-ODB-Modelo"?: "plano" | "estrela";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/zip": unknown;
-                    "application/vnd.apache.parquet": unknown;
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
-                    "application/json": unknown;
+                    "application/zip": string;
                 };
             };
             /** @description Recurso inexistente no release */
@@ -5524,7 +5549,8 @@ export interface operations {
     export_api_v1_contas_export_get: {
         parameters: {
             query?: {
-                format?: "bi";
+                /** @description Formato das tabelas. 'bi' é um apelido obsoleto de 'csv'. */
+                format?: "csv" | "xlsx" | "parquet" | "bi";
                 /** @description Território, ex.: uf:25. */
                 geography_key?: string;
                 /** @description A: transferências; B: favorecidos. */
@@ -5545,6 +5571,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    "X-ODB-Format"?: "csv" | "xlsx" | "parquet";
+                    "X-ODB-Modelo"?: "estrela";
                     [name: string]: unknown;
                 };
                 content: {

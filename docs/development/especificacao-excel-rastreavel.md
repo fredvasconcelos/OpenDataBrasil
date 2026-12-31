@@ -1,5 +1,20 @@
 # Proposta de Excel rastreável e metadados comuns
 
+**Atualização de 30/12/2026:** o contrato em vigor é o `odb-export/2.0.0`
+([ADR-0068](../adr/0068-pacote-zip-das-exportacoes.md)), descrito em
+[exportacao-rastreavel.md](exportacao-rastreavel.md). O que muda em relação a esta proposta:
+
+| Tema | Proposta (26/11/2026) | Contrato 2.0.0 |
+|---|---|---|
+| Entrega do XLSX | Arquivo solto | `dados.xlsx` dentro do ZIP, com `LEIA-ME.pdf` e `SHA256SUMS.txt` |
+| Abas | Apresentação, dados, metadados, dicionario, fontes, metodos | Leia-me, dados, dicionario, categorias, fontes, metodos, proveniencia, arquivos, textos_longos |
+| Aba `metadados` | Pares campo e valor, com JSON em células | Substituída por `proveniencia`, legível; o JSON fica em `metadados.json` |
+| `dicionario` | Colunas e códigos na mesma aba | Só as colunas do arquivo; os códigos exportados ficam em `categorias` |
+| Chaves em `dados` | `kpi_id`, `indicator_id` e `release_id` em cada linha | Na capa e nos metadados; `block_id` só com mais de um bloco |
+| Demais formatos | Um objeto de metadados por formato | Os mesmos arquivos de metadados em todos os formatos |
+
+O restante do texto é histórico e preserva o escopo da proposta.
+
 **Atualização de 26/11/2026:** o mantenedor solicitou a implementação. O primeiro
 contrato executável, seus campos e limites estão em
 [exportacao-rastreavel.md](exportacao-rastreavel.md) e na ADR-0043. O texto abaixo

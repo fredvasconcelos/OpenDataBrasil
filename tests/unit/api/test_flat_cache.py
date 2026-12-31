@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 
-from odb_api.external.flat_cache import FlatCache, flat_key
+from odb_api.external.flat_cache import FLAT_CACHE_VERSION, FlatCache, flat_key
 
 
 def test_prazo_renovado_pela_leitura(tmp_path: Path) -> None:
@@ -42,3 +44,19 @@ def test_varredura_apaga_vencidos(tmp_path: Path) -> None:
     os.utime(old, (900, 900))
     cache.put("b", b"2")
     assert not old.exists()
+
+
+def test_chave_inclui_versao_interna_do_contrato() -> None:
+    args = ("rel", "bi_piloto", "/api/v1/kpis/x/dados.parquet", [("level", "municipio")])
+    antiga = hashlib.sha256(
+        json.dumps([args[0], args[1], args[2], list(args[3])], ensure_ascii=False).encode()
+    ).hexdigest()
+    esperada = hashlib.sha256(
+        json.dumps(
+            [FLAT_CACHE_VERSION, args[0], args[1], args[2], list(args[3])],
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
+    atual = flat_key(*args)
+    assert atual == esperada
+    assert atual != antiga

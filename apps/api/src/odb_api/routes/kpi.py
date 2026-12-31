@@ -12,10 +12,27 @@ from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import FileResponse, Response
 
 from odb_api import export_bi, exports
+from odb_api.bi_catalog import BiCatalogUnavailableError
 from odb_api.dictionaries import DictionaryEntryOut, DictionaryIndexOut, load_dictionaries
 from odb_api.external.flat_cache import flat_key
+from odb_api.flat_region import acrescentar_regiao
 from odb_api.gold import NotFoundError
-from odb_api.routes.common import ERRORS, GEOGRAPHY_KEY, ID, PERIOD, Cats, Ctx, Deps, Dims, Periods
+from odb_api.routes.common import (
+    ERRORS,
+    GEOGRAPHY_KEY,
+    PERIOD,
+    Cats,
+    CorrectionQ,
+    Ctx,
+    Deps,
+    Dims,
+    GrainQ,
+    KpiId,
+    Level,
+    Periods,
+    Within,
+    validar_nivel_unico,
+)
 from odb_api.schemas import (
     MAX_OFFSET,
     DetailOut,
@@ -29,6 +46,7 @@ from odb_api.schemas import (
     NavigationOut,
     PivotOut,
     PortalIndexOut,
+    PowerBiOut,
     Provenance,
     SeasonalOut,
     SeriesOut,
@@ -39,24 +57,10 @@ from odb_semantics import SemanticError
 navigation_router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 router = APIRouter(prefix="/api/v1", tags=["portal"], responses=ERRORS)
 flat_router = APIRouter(prefix="/api/v1", tags=["dados"], responses=ERRORS)
-KpiId = Annotated[str, Path(pattern=ID)]
-Level = Annotated[str, Query(pattern=ID, description="Nível territorial, ex.: uf.")]
 Period = Annotated[str | None, Query(pattern=PERIOD, description="Padrão: o mais recente.")]
-Within = Annotated[str | None, Query(pattern=GEOGRAPHY_KEY, description="Recorte, ex.: uf:29.")]
 Geography = Annotated[str, Query(pattern=GEOGRAPHY_KEY, description="Território, ex.: uf:29.")]
-GrainQ = Annotated[
-    Grain | None,
-    Query(description="Grão de tempo: soma os meses em trimestre, semestre ou ano (só fluxos)."),
-]
 AccumulateQ = Annotated[
     bool, Query(description="Acumulado dos períodos em ``periods`` (só fluxos e variações %).")
-]
-CorrectionQ = Annotated[
-    str | None,
-    Query(
-        pattern=r"^[a-z][a-z0-9_]{0,31}$",
-        description="Correção por índice de preços (ADR-0020), ex.: ipca, ipca_grupo.",
-    ),
 ]
 
 
@@ -398,6 +402,17 @@ def kpi_pivot(
     return result
 
 
+def _sugestao_powerbi(d: Deps, ctx: Ctx, kpi_id: str, within: str | None) -> PowerBiOut | None:
+    if d.bi_catalog is None:
+        return None
+    try:
+        classe, niveis = d.bi_catalog.sugestao(ctx.release_id, kpi_id, within=within)
+    except (BiCatalogUnavailableError, NotFoundError):
+        # A ausência de metadados de BI não impede as demais exportações do KPI.
+        return None
+    return PowerBiOut(classe=classe, niveis_sugeridos=list(niveis), modelo_disponivel=True)
+
+
 @router.get(
     "/kpis/{kpi_id}/export-options",
     response_model=ExportOptionsOut,
@@ -415,6 +430,7 @@ def export_options(d: Deps, ctx: Ctx, kpi_id: KpiId, within: Within = None) -> E
             for level in d.gold.indicators(ctx)[kpi.indicator]["available_levels"]
         },
         max_rows=exports.row_limit(kpi_id, d.settings.export_max_rows),
+        powerbi=_sugestao_powerbi(d, ctx, kpi_id, within),
     )
 
 
@@ -424,8 +440,10 @@ def _bi_package(
     data: pl.DataFrame,
     meta: dict[str, Any],
     base: export_bi.BiContext,
-    where: str,
-) -> tuple[bytes, str]:
+    pedido: dict[str, Any],
+    *,
+    formato: export_bi.FormatoTabelas,
+) -> bytes:
     """Pacote BI (ADR-0065) sobre as mesmas linhas da exportação plana."""
     bi_ctx = dataclasses.replace(
         base,
@@ -434,7 +452,36 @@ def _bi_package(
             ctx, data.get_column("geography_key").unique().to_list()
         ),
     )
-    return export_bi.render_bi(data, meta, bi_ctx), f"{base.kpi_id}_{where}_bi.zip"
+    pacote = exports.metadados_pacote(meta, data, formato=formato, pedido=pedido)
+    with exports.limite_planilha():
+        return export_bi.render_bi(data, meta, bi_ctx, pacote, formato=formato)
+
+
+def _export_dataset(d: Deps, dataset_id: str) -> dict[str, Any] | None:
+    """Dataset do indicador, com a licença e o nome da instituição que o publica."""
+    found = d.catalog.datasets(dataset_id)
+    if not found:
+        return None
+    dataset = {k: v for k, v in found[0].items() if k != "description"}
+    source = next(
+        (s for s in d.catalog.sources() if s["source_id"] == dataset.get("source_id")), {}
+    )
+    name, acronym = source.get("institution_name"), source.get("institution_acronym")
+    if name:
+        dataset["produtor"] = f"{name} ({acronym})" if acronym else name
+        dataset["produtor_sigla"] = acronym
+    return dataset
+
+
+def _conference(d: Deps, ctx: Ctx, indicator_id: str) -> dict[str, Any] | None:
+    """Conferência da soma dos municípios (ADR-0067), quando o release a tem."""
+    if d.bi_catalog is None:
+        return None
+    try:
+        found = d.bi_catalog.conferencia(ctx.release_id, indicator_id)
+    except BiCatalogUnavailableError:
+        return None
+    return dataclasses.asdict(found) if found else None
 
 
 def _export_block(
@@ -557,8 +604,6 @@ def _period_columns(data: pl.DataFrame) -> pl.DataFrame:
     Mesmas regras do calendário do pacote BI (ADR-0013, ADR-0065): o Power BI ganha um
     eixo de datas sem converter ``2024M01``. Período fora do calendário fica sem datas.
     """
-    if data.is_empty():
-        return data
     calendar = export_bi.period_calendar(data["periodo"].unique().to_list()).select(
         pl.col("periodo_key").alias("periodo"),
         pl.col("inicio").alias("periodo_inicio"),
@@ -661,17 +706,19 @@ def _flat_export(
             frames.append(part)
     data = exports.concat(frames)
     if by_address:
+        if data.is_empty():
+            # Sem observações, o Polars infere Null nas colunas de texto, inclusive periodo.
+            data = data.cast({pl.Null: pl.String})
         data = _period_columns(_total_flags(d, ctx, data, all_dims))
+        if body.level == "municipio":
+            data = acrescentar_regiao(data, gold=d.gold, ctx=ctx)
     data = data.with_row_index("row_id", offset=1)
     prov = exports.merge_provenance(provenances, ctx.release_id)
-    found = d.catalog.datasets(indicator["dataset_id"])
     meta = exports.metadata(
         display=d.kpis.display(str(indicator.get("unit") or "")),
         kpi={"kpi_id": cfg.id, "label": cfg.label},
         indicator=indicator,
-        dataset=(
-            {k: v for k, v in found[0].items() if k not in {"description"}} if found else None
-        ),
+        dataset=_export_dataset(d, indicator["dataset_id"]),
         filters={
             "level": levels if multi else body.level,
             "grains": [g or "publicado" for g in grains] if multi else body.grain,
@@ -688,8 +735,11 @@ def _flat_export(
         if (dictionaries := load_dictionaries(d.settings.dictionaries_dir))
         else None,
         blocks=blocks,
-        columns=data.schema,
+        data=data,
+        labels=labels,
         series=d.gold.series(ctx).get(cfg.indicator),
+        territory=d.gold.geography(ctx, body.within)["name"] if body.within else None,
+        conference=_conference(d, ctx, cfg.indicator) if "municipio" in levels else None,
     )
     base = export_bi.BiContext(
         kpi_id=cfg.id,
@@ -711,35 +761,58 @@ def _flat_export(
     summary="Exportação de um KPI",
     response_class=Response,
     responses={
-        200: {"content": {t: {} for t in exports.MEDIA_TYPES.values()}},
+        200: {
+            "description": "Pacote ZIP (contrato odb-export/2.0.0)",
+            "headers": {
+                "X-ODB-Format": {
+                    "schema": {"type": "string", "enum": ["csv", "xlsx", "parquet", "json"]}
+                },
+                "X-ODB-Modelo": {"schema": {"type": "string", "enum": ["plano", "estrela"]}},
+            },
+            "content": {
+                exports.PACKAGE_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}
+            },
+        },
         413: {"model": ErrorOut, "description": "Exportação acima do limite de linhas"},
     },
 )
 def export(request: Request, d: Deps, ctx: Ctx, body: ExportIn) -> Response:
-    """CSV (ZIP com metadados), XLSX, Parquet ou JSON, sempre com metadados."""
+    """Pacote ZIP com os dados em CSV, XLSX, Parquet ou JSON.
+
+    O modelo estrela separa a tabela fato das dimensões. JSON aceita apenas o modelo plano.
+    Todos os formatos trazem LEIA-ME.pdf, metadados e SHA256SUMS.txt (ADR-0068).
+    """
+    fmt = "csv" if body.format == "bi" else body.format
+    modelo = "estrela" if body.format == "bi" else body.modelo
+    formato_estrela = None
+    if modelo == "estrela":
+        if fmt == "json":
+            raise SemanticError("O modelo estrela não está disponível em JSON.")
+        formato_estrela = fmt
+
     limit = exports.row_limit(body.kpi_id, d.settings.export_max_rows)
     data, meta, base = _flat_export(d, ctx, body, limit=limit, by_address=False)
     levels = body.levels or [body.level]
     where = "niveis" if len(levels) > 1 else levels[0]
-    content, name = (
-        _bi_package(d, ctx, data, meta, base, where)
-        if body.format == "bi"
-        else (
-            exports.render(data, meta, body.format),
-            f"{base.kpi_id}_{where}.{exports.EXTENSIONS[body.format]}",
-        )
-    )
+    pedido = body.model_dump(mode="json", exclude_unset=True) | {"format": fmt, "modelo": modelo}
+    if formato_estrela is not None:
+        content = _bi_package(d, ctx, data, meta, base, pedido, formato=formato_estrela)
+    else:
+        content = exports.render_pacote(data, meta, fmt, pedido=pedido)
+    sufixo = "_estrela" if modelo == "estrela" else ""
+    name = f"{base.kpi_id}_{where}_{fmt}{sufixo}.zip"
     request.state.rows = data.height
     return Response(
         content,
-        media_type=exports.MEDIA_TYPES[body.format],
+        media_type=exports.PACKAGE_MEDIA_TYPE,
         headers={
             "Content-Disposition": f'attachment; filename="{name}"',
             "X-ODB-Release": ctx.release_id,
             # Lidos pelo log de acesso do Caddy para contar downloads (ADR-0027): o corpo
             # do POST não aparece no log.
             "X-ODB-KPI": base.kpi_id,
-            "X-ODB-Format": body.format,
+            "X-ODB-Format": fmt,
+            "X-ODB-Modelo": modelo,
         },
     )
 
@@ -781,8 +854,7 @@ def flat_data(
     correction: CorrectionQ = None,
 ) -> Response:
     """Um nível por endereço. Sem ``periods``, inclui todos os períodos publicados."""
-    if len(request.query_params.getlist("level")) != 1:
-        raise SemanticError("Use um endereço para cada nível territorial.")
+    validar_nivel_unico(request)
     # Os parâmetros já passaram pelos validadores das rotas de KPI. A lista de
     # períodos do GET não tem o teto de 50 itens do corpo do POST.
     body = ExportIn.model_construct(
