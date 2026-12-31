@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import runpy
@@ -94,13 +95,15 @@ def test_unidade_monetaria_literal_preserva_descritor_valor_e_sigilo(tmp_path: P
     validate_partition(raw, partition)
     source = tmp_path / "values.json"
     source.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha}))
     result = scope["materialize"](
         resolved,
         scope["native_catalog"](resolved),
         [
             {
                 "raw_path": str(source),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": "https://apisidra.ibge.gov.br/values/t/10/n1/all/v/1/p/2025/c2/0,5",
                 "retrieved_at": "2026-12-04T00:00:00+00:00",
             }
@@ -278,6 +281,51 @@ def test_reentrega_integral_nao_repete_http_e_recusa_bytes_alterados(tmp_path: P
         with pytest.raises(ValueError, match="Bronze diverge"):
             capture_partition(part(), tmp_path, http)
         assert len(calls) == 1
+
+
+def test_reutiliza_gzip_sem_http_e_revalida_contrato_e_sha(tmp_path: Path) -> None:
+    def recusar_http(_: httpx.Request) -> httpx.Response:
+        pytest.fail("A retomada não deve consultar a fonte")
+
+    original = httpx.Response(200, json=payload()).content
+    dados = gzip.compress(original)
+    corpo = tmp_path / "values.json.gz"
+    corpo.write_bytes(dados)
+    manifesto = {
+        "partition_sha256": part().key,
+        "sha256": hashlib.sha256(original).hexdigest(),
+        "stored_as": "gzip",
+        "stored_sha256": hashlib.sha256(dados).hexdigest(),
+    }
+    (tmp_path / "capture.json").write_text(json.dumps(manifesto))
+    with HttpClient(
+        HttpPolicy(min_interval_s=0), transport=httpx.MockTransport(recusar_http)
+    ) as http:
+        resultado = capture_partition(part(), tmp_path, http)
+        assert resultado == {**manifesto, "reused": True, "downloaded_bytes": 0}
+        assert not (tmp_path / "values.json").exists()
+        with pytest.raises(ValueError, match="Contrato alterado"):
+            capture_partition(replace(part(), period="2023"), tmp_path, http)
+        with pytest.raises(ValueError, match="Cabeçalho SIDRA"):
+            capture_partition(part(), tmp_path, http, period_type="Mês")
+        corpo.write_bytes(dados[:-1])
+        with pytest.raises(ValueError, match="Bronze diverge do checkpoint"):
+            capture_partition(part(), tmp_path, http)
+
+
+def test_gzip_sem_manifesto_e_preservado_antes_do_download(tmp_path: Path) -> None:
+    dados = b"captura interrompida"
+    (tmp_path / "values.json.gz").write_bytes(dados)
+    resposta = httpx.Response(200, json=payload())
+    with HttpClient(
+        HttpPolicy(min_interval_s=0), transport=httpx.MockTransport(lambda _: resposta)
+    ) as http:
+        resultado = capture_partition(part(), tmp_path, http)
+    assert not resultado["reused"]
+    assert (tmp_path / "values.json").read_bytes() == resposta.content
+    assert not (tmp_path / "values.json.gz").exists()
+    assert [p.read_bytes() for p in tmp_path.glob("uncommitted-*.json.gz")] == [dados]
+    assert "stored_as" not in json.loads((tmp_path / "capture.json").read_text())
 
 
 def test_resposta_parcial_nao_cria_checkpoint_e_retoma_preservando_original(tmp_path: Path) -> None:
@@ -869,10 +917,12 @@ def test_municipio_concilia_zero_sigilo_e_recusa_codigo_sem_referencia(
     raw = json.dumps(body).encode()
     source = tmp_path / "values.json"
     source.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha}))
     captures = [
         {
             "raw_path": str(source),
-            "sha256": hashlib.sha256(raw).hexdigest(),
+            "sha256": sha,
             "url": f"https://apisidra.ibge.gov.br/values/t/10/n6/1100205/v/1/p/{source_period}/c2/0,5",
             "retrieved_at": "2026-12-03T10:00:00+00:00",
         }
@@ -1057,7 +1107,10 @@ def test_ate_13_casas_cabem_com_allow_decimals_e_14_recusam() -> None:
                 integer_annual_plan(desc, "abc", allow_decimals=True)
 
 
-def test_materializacao_nominal_reconcilia_raw_codigo_e_contrato(tmp_path: Path) -> None:
+@pytest.mark.parametrize("comprimido", [False, True])
+def test_materializacao_nominal_reconcilia_raw_codigo_e_contrato(
+    tmp_path: Path, comprimido: bool
+) -> None:
     module = runpy.run_path(
         str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/carga_sidra_contratos.py")
     )
@@ -1087,8 +1140,11 @@ def test_materializacao_nominal_reconcilia_raw_codigo_e_contrato(tmp_path: Path)
     body[1]["V"] = "Sim"
     body[2]["V"] = "Não"
     raw = json.dumps(body).encode()
-    path = tmp_path / "values.json"
-    path.write_bytes(raw)
+    path = tmp_path / ("values.json.gz" if comprimido else "values.json")
+    path.write_bytes(gzip.compress(raw) if comprimido else raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    extras = {"stored_as": "gzip"} if comprimido else {}
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha, **extras}))
     dictionaries = {"1": {"Não": 0, "Sim": 1}}
     result = module["materialize"](
         descriptor,
@@ -1096,7 +1152,7 @@ def test_materializacao_nominal_reconcilia_raw_codigo_e_contrato(tmp_path: Path)
         [
             {
                 "raw_path": str(path),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": "https://apisidra.ibge.gov.br/values/t/10",
                 "retrieved_at": "2026-12-10T00:00:00+00:00",
             }
@@ -1187,13 +1243,15 @@ def test_ausencia_de_unidade_na_bronze_segue_vazia_e_indisponivel_na_gold(tmp_pa
     validate_partition(raw, partition)
     source = tmp_path / "values.json"
     source.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha}))
     scope["materialize"](
         descriptor,
         scope["native_catalog"](descriptor),
         [
             {
                 "raw_path": str(source),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": "https://apisidra.ibge.gov.br/values/t/10/n1/all/v/1/p/2024/c2/0,5",
                 "retrieved_at": "2026-12-11T12:50:00+00:00",
             }

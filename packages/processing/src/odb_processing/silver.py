@@ -38,6 +38,7 @@ from odb_ingestion.bronze import sha256_file
 from odb_ingestion.config import ConfigError, DatasetConfig, SourceCatalog
 from odb_ingestion.connectors.http_periodic import CsvContract, HttpPeriodicConnector
 from odb_ingestion.connectors.sidra import SidraConnector, SidraParams, shared_table_partition
+from odb_ingestion.corpo import NOMES_CORPO, abrir_corpo
 from odb_lakehouse import DeltaReader, DeltaWriter
 from odb_processing import contas
 from odb_processing.contas_layout import (
@@ -118,7 +119,23 @@ _PERIOD = re.compile(r"-p(?P<period>[0-9A-Za-z]+)")
 
 
 def _bronze_bytes(inputs: Sequence[SilverInput]) -> int:
-    return sum(Path(uri_to_local_path(i.storage_uri)).stat().st_size for i in inputs)
+    """Dimensiona o lote pelo JSON original mesmo quando o corpo está em gzip."""
+    total = 0
+    for item in inputs:
+        path = Path(uri_to_local_path(item.storage_uri))
+        if path.name in NOMES_CORPO:
+            total += int(json.loads((path.parent / "capture.json").read_bytes())["bytes"])
+        else:
+            total += path.stat().st_size
+    return total
+
+
+def _ler_sidra(item: SilverInput) -> bytes:
+    """Uma entrada reutilizada por SHA pode apontar para uma captura de lote."""
+    path = Path(uri_to_local_path(item.storage_uri))
+    if path.name in NOMES_CORPO:
+        return abrir_corpo(path.parent, sha256_esperado=item.checksum_sha256)
+    return path.read_bytes()
 
 
 def _period_of(item: SilverInput) -> str:
@@ -468,14 +485,17 @@ class SilverBuilder:
             run.delta_version = previous.delta_version
             logger.info("silver unchanged", extra={"delta_version": previous.delta_version})
             return
+        transformer = self.transformer(dataset)
         for item in inputs:
             path = Path(uri_to_local_path(item.storage_uri))
+            if transformer == "sidra_observation" and path.name in NOMES_CORPO:
+                # O SHA do catálogo é do original. Conferi-lo na leitura, antes do parser.
+                continue
             if not path.is_file() or sha256_file(path) != item.checksum_sha256:
                 msg = f"artefato Bronze ausente ou corrompido: {item.storage_uri}"
                 raise SilverBuildError(msg)
 
         processed_at = datetime.now(UTC)
-        transformer = self.transformer(dataset)
         if transformer in _MONTHLY or (
             transformer == "sidra_observation" and _bronze_bytes(inputs) > BATCH_BYTES
         ):
@@ -691,7 +711,7 @@ class SilverBuilder:
         params = SidraConnector.params(dataset)
         frames = [
             parse_sidra(
-                Path(uri_to_local_path(item.storage_uri)).read_bytes(),
+                _ler_sidra(item),
                 table_id=params.table,
                 lineage=self._lineage(item, run, processed_at),
                 territory_dim=params.territory_dimension,

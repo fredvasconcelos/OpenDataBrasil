@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from odb_ingestion.corpo import CorpoDivergenteError, abrir_corpo, caminho_corpo, corpo_existe
 from odb_ingestion.http import HttpClient, HttpError
 
 MAX_PERIODS = 10
@@ -361,20 +362,22 @@ def capture_partition(
     """Reutiliza somente bytes íntegros, revalidados contra o contrato assinado."""
     directory.mkdir(parents=True, exist_ok=True)
     manifest = directory / "capture.json"
-    raw = directory / "values.json"
     if manifest.exists():
         stored = json.loads(manifest.read_text())
         if stored["partition_sha256"] != part.key:
             raise ValueError("Contrato alterado: iniciar outro diretório de partição")
-        content = raw.read_bytes()
-        if hashlib.sha256(content).hexdigest() != stored["sha256"]:
-            raise ValueError("Bronze diverge do checkpoint; preservar e investigar")
+        try:
+            content = abrir_corpo(directory, sha256_esperado=stored["sha256"])
+        except CorpoDivergenteError as exc:
+            raise ValueError("Bronze diverge do checkpoint; preservar e investigar") from exc
         validate_partition(content, part, period_type=period_type)
         return {**stored, "reused": True, "downloaded_bytes": 0}
     # Uma interrupção pode deixar bytes sem manifesto. Preservá-los para auditoria;
     # não promover nem sobrescrever esse pacote incompleto.
-    if raw.exists():
-        raw.rename(directory / ("uncommitted-" + uuid4().hex + ".json"))
+    if corpo_existe(directory):
+        anterior = caminho_corpo(directory)
+        anterior.rename(directory / ("uncommitted-" + uuid4().hex + "".join(anterior.suffixes)))
+    raw = directory / "values.json"
     attempt = directory / ("attempt-" + uuid4().hex + ".json")
     try:
         result = http.download(part.url, raw, max_bytes=50 * 1024**2)

@@ -12,6 +12,7 @@ import typer
 from odb_catalog import make_engine
 from odb_catalog.migrate import current_revision, head_revision, upgrade
 from odb_cli.api_clients import api_clients_app
+from odb_cli.bronze import bronze_app
 from odb_cli.doctor import Status, run_checks
 from odb_cli.fontes import fontes_app
 from odb_cli.gold import gold_app, indicators_app, quality_gold, query_command, release_app
@@ -33,6 +34,7 @@ app.add_typer(db_app, name="db")
 app.add_typer(smoke_app, name="smoke")
 app.add_typer(sources_app, name="sources")
 app.add_typer(ingest_app, name="ingest")
+app.add_typer(bronze_app, name="bronze")
 app.add_typer(silver_app, name="silver")
 app.add_typer(quality_app, name="quality")
 app.add_typer(gold_app, name="gold")

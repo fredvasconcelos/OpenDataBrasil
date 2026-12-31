@@ -24,6 +24,10 @@ class ReleaseUnavailableError(RuntimeError):
     """Não há release ativo, ou o catálogo está inacessível."""
 
 
+class ReleaseRetiredError(ReleaseUnavailableError):
+    """O catálogo registra que os arquivos do release foram retirados."""
+
+
 class TableNotInReleaseError(RuntimeError):
     """Tabela ausente do release resolvido."""
 
@@ -77,6 +81,9 @@ class ReleaseResolver:
             if self._cached is None or now - self._loaded_at >= self._ttl_s:
                 try:
                     release = self._load()
+                except ReleaseRetiredError:
+                    self._cached = None
+                    raise
                 except Exception as exc:
                     if self._cached is None:
                         msg = "catálogo de publicação inacessível"
@@ -89,6 +96,16 @@ class ReleaseResolver:
                     if release is None:
                         msg = "nenhum release ativo"
                         raise ReleaseUnavailableError(msg)
+                    armazenamento = release.armazenamento
+                    if armazenamento is not None and armazenamento.disponibilidade == "retirado":
+                        self._cached = None
+                        # A retirada exige uma linha em release_storage, com data obrigatória.
+                        assert armazenamento.decidido_em is not None  # noqa: S101
+                        msg = (
+                            f"release {release.release_id} retirado do disco em "
+                            f"{armazenamento.decidido_em.isoformat()}: {armazenamento.motivo}"
+                        )
+                        raise ReleaseRetiredError(msg)
                     if self._cached is None or release.release_id != self._cached.release_id:
                         logger.info("active release", extra={"release_id": release.release_id})
                     self._cached = release

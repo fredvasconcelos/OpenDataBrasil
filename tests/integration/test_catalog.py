@@ -11,12 +11,12 @@ pytestmark = pytest.mark.integration
 
 
 def test_migration_roundtrip(engine: Engine, pg_settings: Settings) -> None:
-    assert current_revision(engine) == head_revision() == "0006"
+    assert current_revision(engine) == head_revision() == "0008"
     url = pg_settings.postgres_url()
     downgrade(url, "base")
     assert current_revision(engine) is None
     upgrade(url)
-    assert current_revision(engine) == "0006"
+    assert current_revision(engine) == "0008"
 
 
 def test_tracked_run_success_and_failure(engine: Engine) -> None:

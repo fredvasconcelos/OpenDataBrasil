@@ -1,4 +1,7 @@
+import gzip
+import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -10,7 +13,7 @@ from odb_common.storage import LakehouseLayout
 from odb_ingestion import BronzeStore, HttpClient, IngestionRunner, build_connectors, load_sources
 from odb_ingestion.contract import BaseConnector
 from odb_lakehouse import DeltaReader, DeltaWriter, InProcessLock
-from odb_processing.silver import SilverBuilder
+from odb_processing.silver import SilverBuilder, _bronze_bytes
 from tests.ingestion_support import TEST_SOURCES, FakeSources, InMemoryRegistry, fixture_bytes
 from tests.silver_support import InMemorySilverRegistry
 
@@ -81,6 +84,37 @@ def test_build_all_with_lineage_and_reference(env: Env) -> None:
     assert checks["reference.municipality"] == "pass"  # sem nível 6 nos testes
     dtb_frame = reader.scan(dtb.target_uri, dtb.delta_version).collect()  # type: ignore[arg-type]
     assert dtb_frame["reference_year"].unique().to_list() == ["2025"]
+
+
+@pytest.mark.parametrize("nome_uri", ["values.json", "values.json.gz"])
+def test_silver_confere_captura_reutilizada_contra_manifesto_e_catalogo(
+    env: Env, tmp_path: Path, nome_uri: str
+) -> None:
+    dataset = "ibge-sidra-4714"
+    env.ingest(dataset)
+    registro = env.ingestion.by_status("stored")[0]
+    original = Path(str(registro.storage_uri).removeprefix("file://")).read_bytes()
+    corpo = tmp_path / "values.json.gz"
+    manifesto = tmp_path / "capture.json"
+    corpo.write_bytes(gzip.compress(original))
+    entrada = {"sha256": registro.checksum_sha256, "stored_as": "gzip", "bytes": len(original)}
+    manifesto.write_text(json.dumps(entrada))
+    indice = env.ingestion.artifacts.index(registro)
+    env.ingestion.artifacts[indice] = replace(registro, storage_uri=(tmp_path / nome_uri).as_uri())
+    assert _bronze_bytes(env.registry.current_inputs(dataset)) == len(original)
+    resultado = env.builder.build(dataset)
+    assert resultado.status == "succeeded", resultado.error
+    assert resultado.rows == 99
+
+    # Mesmo com um novo manifesto coerente, o SHA fixado no catálogo continua obrigatório.
+    alterado = original + b"\n"
+    corpo.write_bytes(gzip.compress(alterado))
+    entrada.update(sha256=hashlib.sha256(alterado).hexdigest(), bytes=len(alterado))
+    manifesto.write_text(json.dumps(entrada))
+    recusado = env.builder.build(dataset, force=True)
+    assert recusado.status == "failed"
+    assert "CorpoDivergenteError" in (recusado.error or "")
+    assert DeltaTable(resultado.target_uri).version() == resultado.delta_version
 
 
 def test_rebuild_without_changes_is_skipped(env: Env) -> None:

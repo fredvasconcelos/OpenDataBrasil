@@ -260,6 +260,8 @@ def coded(
     raw = json.dumps(body).encode()
     source = tmp_path / "values.json"
     source.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha}))
     contract = (
         origins()
         if request.param == SIGNIFICANCE_POLICY
@@ -277,7 +279,7 @@ def coded(
         [
             {
                 "raw_path": str(source),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": "https://apisidra.ibge.gov.br/values/t/6468/n1/all/v/9130/p/202401/c2/0,5",
                 "retrieved_at": "2026-12-11T00:00:00+00:00",
             }

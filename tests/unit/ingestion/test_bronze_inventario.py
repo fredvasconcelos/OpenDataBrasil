@@ -1,0 +1,220 @@
+import gzip
+import json
+from dataclasses import asdict
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from odb_ingestion import bronze_inventario
+from odb_ingestion.bronze_inventario import InventarioInvalidoError, inventariar
+from odb_ingestion.sidra_batch import SidraPartition
+
+
+def _gravar(caminho: Path, corpo: bytes) -> Path:
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    caminho.write_bytes(corpo)
+    return caminho
+
+
+def _capturar(pasta: Path, periodo: str, corpo: bytes, *, comprimido: bool = False) -> Path:
+    particao = SidraPartition("123", periodo, (("1", 1),), (("5", "Unidade"),), (), "0" * 64)
+    dados = {
+        "partition_sha256": particao.key,
+        "partition": asdict(particao),
+        "url": particao.url,
+        "sha256": sha256(corpo).hexdigest(),
+        "bytes": len(corpo),
+        "retrieved_at": "2026-12-30T00:00:00+00:00",
+        "http_status": 200,
+        "headers": {},
+        "rows": 1,
+        "territories": {"1": ["1"]},
+    }
+    pasta = pasta / periodo
+    corpo_armazenado = gzip.compress(corpo) if comprimido else corpo
+    nome = "values.json.gz" if comprimido else "values.json"
+    if comprimido:
+        dados.update(
+            stored_as="gzip",
+            stored_sha256=sha256(corpo_armazenado).hexdigest(),
+            stored_bytes=len(corpo_armazenado),
+        )
+    _gravar(pasta / "capture.json", json.dumps(dados).encode())
+    _gravar(pasta / "attempt-123.json", b"{}")
+    return _gravar(pasta / nome, corpo_armazenado)
+
+
+def _jsonl(caminho: Path) -> list[dict[str, Any]]:
+    return [json.loads(linha) for linha in caminho.read_text().splitlines()]
+
+
+def _estado(raiz: Path) -> dict[Path, tuple[int, bytes | None]]:
+    return {
+        p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
+        for p in (raiz, *raiz.rglob("*"))
+    }
+
+
+def test_inventario_classifica_e_preserva_as_raizes(tmp_path: Path) -> None:
+    capturas, outras = tmp_path / "capturas", tmp_path / "outras-capturas"
+    bronze, backup, saida = (tmp_path / nome for nome in ("bronze", "backup", "relatorio"))
+    lote, outro = capturas / "lote-a", outras / "lote-b"
+    tabela, outra_tabela = (p / "captura" / "t123" for p in (lote, outro))
+    corpo_a, corpo_b, corpo_c = b"[1]", b"[22]", b"[333]"
+    primeiro = _capturar(tabela / "bronze", "2020", corpo_a)
+    comprimido = _capturar(tabela / "bronze", "2021", corpo_b, comprimido=True)
+    terceiro = _capturar(tabela / "bronze", "2022", corpo_c)
+    repetido = _capturar(outra_tabela / "bronze", "2020", corpo_a)
+    hardlink = repetido.with_name("corpo-auxiliar")
+    hardlink.hardlink_to(repetido)
+    copia = _capturar(backup / "ibge-sidra-integral" / "t123", "2021", corpo_b)
+    derivado = _gravar(tabela / "lakehouse" / "gold" / "arquivo", b"delta")
+    derivado.with_name("alias").hardlink_to(derivado)
+    (outra_tabela / "lakehouse").mkdir()
+    relativo = Path("fonte/dataset/quarantine/20261230t000000z-1234abcd/dados.dbc")
+    curado = _gravar(bronze / relativo, b"conteudo dbc")
+    lotes = _gravar(tmp_path / "lotes.json", json.dumps([str(lote)]).encode())
+    raizes = (capturas, outras, bronze, backup)
+    antes = {raiz: _estado(raiz) for raiz in raizes}
+
+    inventariar(
+        capturas=[capturas, outras],
+        bronze=bronze,
+        backup=backup,
+        saida=saida,
+        lotes_integrados=lotes,
+        conferir_sha=True,
+    )
+
+    assert {raiz: _estado(raiz) for raiz in raizes} == antes
+    artefatos = {Path(a["locator_primary"]): a for a in _jsonl(saida / "artefatos.jsonl")}
+    assert artefatos.keys() == {primeiro, comprimido, terceiro, repetido, curado}
+    recibo = comprimido.with_name("capture.json")
+    dados = json.loads(recibo.read_text())
+    assert artefatos[comprimido] == {
+        "source_id": "ibge-sidra-integral",
+        "dataset_id": "t123",
+        "capture_key": dados["partition_sha256"],
+        "sha256": sha256(corpo_b).hexdigest(),
+        "size_bytes": len(corpo_b),
+        "stored_as": "gzip",
+        "stored_sha256": sha256(comprimido.read_bytes()).hexdigest(),
+        "stored_bytes": comprimido.stat().st_size,
+        "locator_primary": str(comprimido),
+        "locator_backup": str(copia),
+        "origem": {k: dados[k] for k in ("url", "partition", "retrieved_at", "http_status")},
+        "lote": str(lote),
+        "integrado": True,
+        "sha_conferido": True,
+        "recibos": [str(recibo), str(comprimido.with_name("attempt-123.json"))],
+    }
+    assert artefatos[repetido]["integrado"] is False
+    assert artefatos[curado]["integrado"] is None
+    assert artefatos[curado]["source_id"] == "fonte"
+    assert artefatos[curado]["dataset_id"] == "dataset"
+    assert artefatos[curado]["capture_key"] == Path(*relativo.parts[2:]).as_posix()
+    assert artefatos[terceiro]["locator_backup"] is None
+    assert _jsonl(saida / "repetidos.jsonl") == [
+        {
+            "sha256": sha256(corpo_a).hexdigest(),
+            "caminhos": sorted([str(primeiro), str(repetido)]),
+            "contagem": 2,
+            "bytes": 2 * len(corpo_a),
+        }
+    ]
+    assert _jsonl(saida / "derivados.jsonl") == [
+        {
+            "caminho": str(tabela / "lakehouse"),
+            "lote": str(lote),
+            "integrado": True,
+            "candidato_b1": True,
+            "contagem": 1,
+            "bytes": len(b"delta"),
+        },
+        {
+            "caminho": str(outra_tabela / "lakehouse"),
+            "lote": str(outro),
+            "integrado": False,
+            "candidato_b1": False,
+            "contagem": 0,
+            "bytes": 0,
+        },
+    ]
+    resumo = json.loads((saida / "resumo.json").read_text())
+    assert resumo["classes"] == {
+        "original_com_backup": {"contagem": 1, "bytes": comprimido.stat().st_size},
+        "original_sem_segunda_copia": {
+            "contagem": 4,
+            "bytes": len(corpo_a) * 2 + len(corpo_c) + curado.stat().st_size,
+        },
+        "derivado": {"contagem": 1, "bytes": len(b"delta")},
+        "repetido": {"contagem": 2, "bytes": len(corpo_a) * 2},
+    }
+    assert resumo["raizes"].keys() == {str(p) for p in raizes}
+    assert resumo["raizes"][str(outras)]["contagem"] == 3
+    assert resumo["raizes"][str(capturas)]["contagem"] == 10
+    assert resumo["total"]["contagem"] == 17
+    assert resumo["duracao_segundos"] >= 0
+    assert (
+        resumo["codigo_sha256"] == sha256(Path(bronze_inventario.__file__).read_bytes()).hexdigest()
+    )
+
+
+def test_sha_registrado_sem_conferencia_e_divergencia_com_conferencia(tmp_path: Path) -> None:
+    lote = tmp_path / "lote"
+    corpo = _capturar(lote / "captura" / "t123" / "bronze", "2020", b"[1]")
+    corpo.write_bytes(b"[2]")
+    bronze = tmp_path / "bronze"
+    bronze.mkdir()
+    saida = tmp_path / "relatorio"
+    inventariar(capturas=[lote], bronze=bronze, saida=saida)
+
+    (artefato,) = _jsonl(saida / "artefatos.jsonl")
+    assert artefato["sha256"] == sha256(b"[1]").hexdigest()
+    assert artefato["sha_conferido"] is False
+    assert artefato["integrado"] is None
+    outra_saida = tmp_path / "outro-relatorio"
+    with pytest.raises(InventarioInvalidoError, match="SHA-256 armazenado diverge"):
+        inventariar(capturas=[lote], bronze=bronze, saida=outra_saida, conferir_sha=True)
+    assert not outra_saida.exists()
+
+
+def test_conferencia_do_gzip_usa_o_sha_do_corpo_descompactado(tmp_path: Path) -> None:
+    lote = tmp_path / "lote"
+    corpo = _capturar(lote / "captura" / "t123" / "bronze", "2020", b"[1]", comprimido=True)
+    caminho = corpo.with_name("capture.json")
+    dados = json.loads(caminho.read_text())
+    dados["sha256"] = sha256(b"[2]").hexdigest()
+    caminho.write_text(json.dumps(dados))
+    bronze = tmp_path / "bronze"
+    bronze.mkdir()
+
+    with pytest.raises(InventarioInvalidoError, match="descompactado diverge"):
+        inventariar(capturas=[lote], bronze=bronze, saida=tmp_path / "saida", conferir_sha=True)
+
+
+def test_hardlink_em_backup_nao_conta_como_segunda_copia(tmp_path: Path) -> None:
+    bronze = tmp_path / "bronze"
+    backup = tmp_path / "backup"
+    relativo = Path("fonte/dataset/20261230t000000z-1234abcd/dados.dbc")
+    corpo = _gravar(bronze / relativo, b"conteudo")
+    alias = corpo.with_name("alias.dbc")
+    alias.hardlink_to(corpo)
+    copia = backup / relativo
+    copia.parent.mkdir(parents=True)
+    copia.hardlink_to(corpo)
+    saida = tmp_path / "saida"
+
+    inventariar(capturas=[], bronze=bronze, backup=backup, saida=saida)
+
+    artefatos = _jsonl(saida / "artefatos.jsonl")
+    assert {a["locator_primary"] for a in artefatos} == {str(corpo), str(alias)}
+    assert all(a["locator_backup"] is None for a in artefatos)
+    (grupo,) = _jsonl(saida / "repetidos.jsonl")
+    assert grupo["caminhos"] == sorted([str(corpo), str(alias)])
+    assert grupo["contagem"] == 1
+    assert grupo["bytes"] == len(b"conteudo")
+    resumo = json.loads((saida / "resumo.json").read_text())
+    assert resumo["total"] == {"contagem": 1, "bytes": len(b"conteudo")}

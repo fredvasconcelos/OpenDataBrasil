@@ -33,6 +33,7 @@ from odb_ingestion import load_sources
 from odb_ingestion.config import DatasetConfig
 from odb_ingestion.connectors.sidra import SidraParams
 from odb_ingestion.contract import PartitionState
+from odb_ingestion.corpo import CorpoDivergenteError, abrir_corpo, caminho_corpo
 from odb_ingestion.runner import ArtifactRecord
 from odb_ingestion.sidra_batch import fingerprint, save_json
 from odb_lakehouse.locking import InProcessLock
@@ -514,6 +515,16 @@ def unrecorded_checks(
     return [c for c in checks if c.check_id not in previous]
 
 
+def _captura_conferida(checkpoint: Path) -> tuple[dict[str, Any], str]:
+    """Conserva a identidade do original e aponta para o arquivo físico conferido."""
+    entry = json.loads(checkpoint.read_text())
+    try:
+        abrir_corpo(checkpoint.parent, sha256_esperado=entry["sha256"])
+    except CorpoDivergenteError as exc:
+        raise ValueError("Bronze alterada no registro") from exc
+    return entry, caminho_corpo(checkpoint.parent).as_uri()
+
+
 def register_lineage(
     out: Path, candidate: dict[str, Any], catalog: SemanticCatalog, engine: Engine
 ) -> None:
@@ -535,15 +546,10 @@ def register_lineage(
     ingestion.save_plan(run_id, json.loads((folder / "plan.json").read_text()))
     inputs, watermark = [], {}
     for checkpoint in sorted((folder / "bronze").glob("*/capture.json")):
-        entry = json.loads(checkpoint.read_text())
-        raw_path = checkpoint.parent / "values.json"
-        require(
-            hashlib.sha256(raw_path.read_bytes()).hexdigest() == entry["sha256"],
-            "Bronze alterada no registro",
-        )
+        entry, uri = _captura_conferida(checkpoint)
         aid = str(uuid5(NAMESPACE_URL, entry["url"] + entry["sha256"]))
         at = datetime.fromisoformat(entry["retrieved_at"])
-        key, uri = entry["partition_sha256"], raw_path.as_uri()
+        key = entry["partition_sha256"]
         with engine.connect() as conn:
             existing = conn.execute(
                 text(

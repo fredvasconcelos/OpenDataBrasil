@@ -26,6 +26,7 @@ from polars.testing import assert_frame_equal
 from odb_cli.panorama_gen import Detail, _detail_of, _tree, official_notes
 from odb_common.storage import LakehouseLayout, Layer
 from odb_ingestion.config import HttpPolicy
+from odb_ingestion.corpo import CorpoDivergenteError, abrir_corpo, caminho_corpo
 from odb_ingestion.http import HttpClient, HttpError
 from odb_ingestion.sidra_batch import (
     SidraPartition,
@@ -473,7 +474,9 @@ def measure_split(descriptor: dict[str, Any], measures: list[str] | None) -> dic
     """
     if not measures:
         return None
-    found = [cl for cl in descriptor["Classificacoes"] if str(cl["Id"]) in measures]
+    found: list[dict[str, Any]] = [
+        cl for cl in descriptor["Classificacoes"] if str(cl["Id"]) in measures
+    ]
     if len(measures) != 1 or len(found) != 1:
         raise ValueError("Classificação de medida: exatamente uma, publicada na tabela")
     cl = found[0]
@@ -580,6 +583,7 @@ def native_catalog(
         only = str(cl["Id"]) in (detail_only_classifications or [])
         if sum([override is not None, declared is not None, only]) > 1:
             raise ValueError(f"c{cl['Id']}: mais de um contrato de Total ao mesmo tempo")
+        detail: Detail | None
         if only:
             detail = detail_only(cl, restricted=str(cl["Id"]) in restricted)
         elif declared is not None:
@@ -765,7 +769,7 @@ def nominal_origin_contracts(
             raise ValueError("Nota oficial não comprova o significado de A/Z a 95%")
         comparison_id = declaration["comparison_variable_id"] if bound else None
         current = variables.get(variable)
-        comparison = variables.get(comparison_id) if bound else None
+        comparison = variables.get(comparison_id) if comparison_id is not None else None
         if current is None or (
             current.get("Tipo") != "Básica"
             or current.get("UnidadeMedida") != "Nenhuma"
@@ -891,9 +895,10 @@ def materialize(  # noqa: PLR0912, PLR0915 - etapas transacionais com conferênc
         raise ValueError("Entradas alteradas: usar nova rodada isolada")
     frames = []
     for entry in captures:
-        raw = Path(entry["raw_path"]).read_bytes()
-        if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
-            raise ValueError("Bronze alterada antes da transformação")
+        try:
+            raw = abrir_corpo(Path(entry["raw_path"]).parent, sha256_esperado=entry["sha256"])
+        except CorpoDivergenteError as exc:
+            raise ValueError("Bronze alterada antes da transformação") from exc
         aid = str(uuid5(NAMESPACE_URL, entry["url"] + entry["sha256"]))
         lineage = Lineage(
             aid,
@@ -1510,7 +1515,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915 - coordenação explícita de plan
                     entry = capture_partition(
                         part, dest, http, period_type=descriptor["TipoPeriodo"]
                     )
-                    captures.append({**entry, "raw_path": str(dest / "values.json")})
+                    captures.append({**entry, "raw_path": str(caminho_corpo(dest))})
                 native_scope = reviewed.get(tid, {}).get("native_scope", {})
                 if native_scope and reference_geography is None:
                     reference = args.root / "data/logs/operacional-10457-20261202/lakehouse/gold"

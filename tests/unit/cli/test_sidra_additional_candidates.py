@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import runpy
 from pathlib import Path
@@ -17,6 +19,23 @@ from odb_lakehouse.tables import DeltaReader, DeltaWriter
 from odb_modeling import model
 from odb_semantics import SemanticCatalog, load_catalog
 from tests.gold_support import curated_indicators
+
+
+def test_registro_preserva_sha_original_e_localiza_gzip(tmp_path: Path) -> None:
+    modulo = runpy.run_path(
+        str(Path(__file__).resolve().parents[3] / "infrastructure/scripts/preparar_onda_sidra.py")
+    )
+    conferir = modulo["_captura_conferida"]
+    corpo = tmp_path / "values.json.gz"
+    original = b"[]\r\n"
+    corpo.write_bytes(gzip.compress(original))
+    manifesto = tmp_path / "capture.json"
+    entrada = {"sha256": hashlib.sha256(original).hexdigest(), "stored_as": "gzip"}
+    manifesto.write_text(json.dumps(entrada))
+    assert conferir(manifesto) == (entrada, corpo.as_uri())
+    corpo.write_bytes(gzip.compress(original.strip()))
+    with pytest.raises(ValueError, match="Bronze alterada no registro"):
+        conferir(manifesto)
 
 
 def test_compact_metadata_preserves_dimensions_availability_and_global_node_order(

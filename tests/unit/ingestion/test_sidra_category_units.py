@@ -191,13 +191,15 @@ def test_bronze_silver_gold_conservam_unidade_por_produto_sem_converter(tmp_path
     raw = json.dumps(payload()).encode()
     source = tmp_path / "values.json"
     source.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha}))
     candidate = module["materialize"](
         resolved,
         catalog,
         [
             {
                 "raw_path": str(source),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": partition().url,
                 "retrieved_at": "2026-12-10T00:00:00+00:00",
             }

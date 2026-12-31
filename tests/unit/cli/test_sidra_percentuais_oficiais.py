@@ -223,13 +223,15 @@ def test_percentual_oficial_atravessa_bronze_silver_gold_sem_recalculo(
     raw = json.dumps(payload).encode()
     bronze = tmp_path / "values.json"
     bronze.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "capture.json").write_text(json.dumps({"sha256": sha}))
     CAPTURA["materialize"](
         desc,
         catalogo,
         [
             {
                 "raw_path": str(bronze),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": "https://apisidra.ibge.gov.br/values/t/9514",
                 "retrieved_at": "2026-12-10T00:00:00Z",
             }

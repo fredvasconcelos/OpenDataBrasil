@@ -25,6 +25,7 @@ from odb_catalog import (
 )
 from odb_catalog.gold import PostgresGoldRegistry
 from odb_catalog.ingestion import PostgresIngestionRegistry
+from odb_catalog.retencao_gold import RetencaoError, relatorio
 from odb_common.logging import configure_logging
 from odb_common.settings import Settings, load_settings
 from odb_common.storage import LakehouseLayout, Layer
@@ -49,6 +50,8 @@ from odb_semantics.portal import load_portal, release_problems
 DEFAULT_SCOPE = "demografia"
 
 gold_app = typer.Typer(no_args_is_help=True, help="Camada Gold (Delta Lake) e publicação.")
+retencao_app = typer.Typer(no_args_is_help=True, help="Inventário de retenção da Gold.")
+gold_app.add_typer(retencao_app, name="retencao")
 release_app = typer.Typer(no_args_is_help=True, help="Releases publicados (PostgreSQL).")
 indicators_app = typer.Typer(no_args_is_help=True, help="Catálogo de indicadores publicados.")
 
@@ -100,6 +103,40 @@ def _same_versions(release: Release | None, build: GoldBuild) -> bool:
 
 
 # ------------------------------------------------------------------ gold
+
+
+@retencao_app.command("relatorio")
+def retencao_relatorio(
+    *,
+    catalogo: Annotated[
+        list[str], typer.Option(help="URL SQLAlchemy de cada catálogo, começando pelo vivo.")
+    ],
+    raiz_gold: Annotated[Path, typer.Option(help="Raiz física da Gold.")],
+    saida: Annotated[Path, typer.Option(help="Diretório novo fora da Gold.")],
+    prefixo: Annotated[
+        list[str] | None, typer.Option(help="Montagem ORIGEM=DESTINO (repetível).")
+    ] = None,
+    conferir_sha: Annotated[
+        bool, typer.Option("--conferir-sha", help="Calcula o SHA-256 de cada arquivo elegível.")
+    ] = False,
+    trava: Annotated[
+        list[Path] | None, typer.Option(help="Arquivo --trava do orquestrador (repetível).")
+    ] = None,
+) -> None:
+    """Relata arquivos elegíveis e bloqueios sem alterar a Gold ou os catálogos."""
+    try:
+        resumo = relatorio(
+            catalogos=catalogo,
+            raiz_gold=raiz_gold,
+            prefixos=prefixo or [],
+            saida=saida,
+            conferir_sha=conferir_sha,
+            travas=trava or [],
+        )
+    except (RetencaoError, OSError) as exc:
+        typer.echo(f"Falha no relatório de retenção da Gold: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    _echo_json(resumo)
 
 
 @gold_app.command("build")

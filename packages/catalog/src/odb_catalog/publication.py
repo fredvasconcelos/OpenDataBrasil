@@ -31,6 +31,11 @@ from sqlalchemy import Connection, Engine, text
 
 QualityStatus = Literal["passed", "failed", "not_run"]
 ReleaseStatus = Literal["draft", "validated", "active", "superseded", "failed"]
+PapelRelease = Literal[
+    "vitrine", "desenvolvimento", "insercao", "retorno", "contas_vigente", "protegido"
+]
+_PAPEIS_EXCLUSIVOS = ("vitrine", "desenvolvimento", "insercao")
+Disponibilidade = Literal["disponivel", "arquivado", "retirado"]
 
 
 class PublicationError(RuntimeError):
@@ -57,6 +62,19 @@ class TableVersion:
 
 
 @dataclass(frozen=True, slots=True)
+class ArmazenamentoRelease:
+    """Papéis atuais e última decisão sobre os arquivos, se houver (ADR-0069)."""
+
+    release_id: str
+    papeis: list[str]
+    disponibilidade: Disponibilidade
+    motivo: str | None
+    decidido_por: str | None
+    decidido_em: datetime | None
+    arquivos_removidos: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
 class Release:
     """Estado de um release lido do catálogo."""
 
@@ -68,12 +86,55 @@ class Release:
     tables: dict[str, TableVersion] = field(default_factory=dict)
     activated_at: datetime | None = None
     failure_reason: str | None = None
+    armazenamento: ArmazenamentoRelease | None = None
 
 
 _SELECT_RELEASE = """
     SELECT release_id::text, scope, status, code_version, manifest, activated_at, failure_reason
     FROM publication.release
 """
+
+_SELECT_STORAGE = """
+    SELECT release_id::text, COALESCE(papeis, '{}'::text[]) AS papeis,
+           COALESCE(disponibilidade, 'disponivel') AS disponibilidade,
+           motivo, decidido_por, decidido_em,
+           COALESCE(arquivos_removidos, '{}'::jsonb) AS arquivos_removidos
+    FROM publication.release_storage
+    FULL JOIN (
+        SELECT release_id, array_agg(papel ORDER BY papel) AS papeis
+        FROM publication.release_role GROUP BY release_id
+    ) AS atribuicoes USING (release_id)
+"""
+
+
+def _tem_armazenamento(conn: Connection) -> bool:
+    """Catálogos anteriores à 0007 ainda podem servir releases."""
+    return (
+        conn.execute(text("SELECT to_regclass('publication.release_storage')")).scalar() is not None
+    )
+
+
+def _armazenamento(conn: Connection, release_id: str) -> ArmazenamentoRelease | None:
+    if not _tem_armazenamento(conn):
+        return None
+    row = (
+        conn.execute(text(_SELECT_STORAGE + "WHERE release_id = :id"), {"id": release_id})
+        .mappings()
+        .one_or_none()
+    )
+    return ArmazenamentoRelease(**row) if row is not None else None
+
+
+def _travar_release(conn: Connection, release_id: str) -> str:
+    """Estabiliza o status do evento e serializa as decisões do mesmo release."""
+    status = conn.execute(
+        text("SELECT status FROM publication.release WHERE release_id = :id FOR NO KEY UPDATE"),
+        {"id": release_id},
+    ).scalar_one_or_none()
+    if status is None:
+        msg = f"release inexistente: {release_id}"
+        raise PublicationError(msg)
+    return str(status)
 
 
 class PublicationService:
@@ -117,6 +178,7 @@ class PublicationService:
             tables=tables,
             activated_at=row["activated_at"],
             failure_reason=row["failure_reason"],
+            armazenamento=_armazenamento(conn, row["release_id"]),
         )
 
     def get(self, release_id: str) -> Release:
@@ -163,6 +225,151 @@ class PublicationService:
             msg = f"tabela {table_id!r} não publicada no escopo {scope!r}"
             raise PublicationError(msg) from exc
 
+    # ------------------------------------------------------------- retenção
+
+    def armazenamento(self, release_id: str) -> ArmazenamentoRelease | None:
+        """Sem decisão registrada, o release continua disponível."""
+        with self._engine.connect() as conn:
+            return _armazenamento(conn, release_id)
+
+    def papeis(self) -> list[ArmazenamentoRelease]:
+        """Lista os titulares atuais, com todos os papéis de cada release."""
+        with self._engine.connect() as conn:
+            if not _tem_armazenamento(conn):
+                return []
+            rows = conn.execute(
+                text(_SELECT_STORAGE + "WHERE papeis IS NOT NULL ORDER BY release_id")
+            ).mappings()
+            return [ArmazenamentoRelease(**row) for row in rows]
+
+    def papeis_do_release(self, release_id: str) -> list[str]:
+        """Um release sem papéis está aposentado."""
+        registro = self.armazenamento(release_id)
+        return registro.papeis if registro else []
+
+    def definir_papel(
+        self, release_id: str, papel: PapelRelease, motivo: str, decidido_por: str
+    ) -> None:
+        """Acrescenta um papel ou transfere sua titularidade em uma transação."""
+        with self._engine.begin() as conn:
+            if papel in _PAPEIS_EXCLUSIVOS:
+                # Inclui a primeira atribuição, sem titular anterior para travar.
+                conn.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtextextended('odb.retencao', 0))")
+                )
+            status = _travar_release(conn, release_id)
+            registro = _armazenamento(conn, release_id)
+            if registro and registro.disponibilidade == "retirado":
+                msg = f"release {release_id} retirado do disco, restaure antes de atribuir papel"
+                raise PublicationError(msg)
+            if papel in _PAPEIS_EXCLUSIVOS:
+                anterior = conn.execute(
+                    text(
+                        "SELECT release_id::text FROM publication.release_role "
+                        "WHERE papel = :papel AND release_id <> :id"
+                    ),
+                    {"papel": papel, "id": release_id},
+                ).scalar_one_or_none()
+                if anterior is not None:
+                    self._remover_papel(conn, anterior, papel, motivo, decidido_por)
+            result = conn.execute(
+                text(
+                    """
+                    INSERT INTO publication.release_role
+                        (release_id, papel, motivo, decidido_por)
+                    VALUES (:id, :papel, :motivo, :por)
+                    ON CONFLICT (release_id, papel) DO NOTHING
+                    """
+                ),
+                {"id": release_id, "papel": papel, "motivo": motivo, "por": decidido_por},
+            )
+            if result.rowcount:
+                self._event(
+                    conn,
+                    release_id,
+                    status,
+                    status,
+                    {"papel": papel, "acao": "atribuir", "motivo": motivo},
+                    actor=decidido_por,
+                )
+
+    def remover_papel(
+        self, release_id: str, papel: PapelRelease, motivo: str, decidido_por: str
+    ) -> None:
+        """Remove apenas o papel informado, mantendo a disponibilidade física."""
+        with self._engine.begin() as conn:
+            self._remover_papel(conn, release_id, papel, motivo, decidido_por)
+
+    def _remover_papel(
+        self, conn: Connection, release_id: str, papel: PapelRelease, motivo: str, decidido_por: str
+    ) -> None:
+        status = _travar_release(conn, release_id)
+        result = conn.execute(
+            text("DELETE FROM publication.release_role WHERE release_id = :id AND papel = :papel"),
+            {"id": release_id, "papel": papel},
+        )
+        if result.rowcount:
+            self._event(
+                conn,
+                release_id,
+                status,
+                status,
+                {"papel": papel, "acao": "remover", "motivo": motivo},
+                actor=decidido_por,
+            )
+
+    def marcar_disponibilidade(
+        self,
+        release_id: str,
+        disponibilidade: Disponibilidade,
+        motivo: str,
+        decidido_por: str,
+        arquivos_removidos: dict[str, Any],
+    ) -> None:
+        """Grava a decisão e o evento juntos, mantendo o estado de publicação."""
+        with self._engine.begin() as conn:
+            status = _travar_release(conn, release_id)
+            registro = _armazenamento(conn, release_id)
+            papeis = registro.papeis if registro else []
+            anterior = registro.disponibilidade if registro else "disponivel"
+            if disponibilidade == "retirado" and papeis:
+                msg = f"release {release_id} ainda tem papéis: {', '.join(papeis)}"
+                raise PublicationError(msg)
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO publication.release_storage
+                        (release_id, disponibilidade, motivo, decidido_por, arquivos_removidos)
+                    VALUES (:id, :disponibilidade, :motivo, :por, CAST(:arquivos AS jsonb))
+                    ON CONFLICT (release_id) DO UPDATE SET
+                        disponibilidade = EXCLUDED.disponibilidade, motivo = EXCLUDED.motivo,
+                        decidido_por = EXCLUDED.decidido_por, decidido_em = EXCLUDED.decidido_em,
+                        arquivos_removidos = EXCLUDED.arquivos_removidos
+                    """
+                ),
+                {
+                    "id": release_id,
+                    "disponibilidade": disponibilidade,
+                    "motivo": motivo,
+                    "por": decidido_por,
+                    "arquivos": json.dumps(arquivos_removidos),
+                },
+            )
+            self._event(
+                conn,
+                release_id,
+                status,
+                status,
+                {
+                    "papeis": papeis,
+                    "disponibilidade_anterior": anterior,
+                    "disponibilidade": disponibilidade,
+                    "motivo": motivo,
+                    "arquivos_removidos": arquivos_removidos,
+                },
+                actor=decidido_por,
+            )
+
     # ------------------------------------------------------------- escrita
 
     def _event(
@@ -172,6 +379,8 @@ class PublicationService:
         from_status: str | None,
         to_status: str,
         detail: dict[str, Any] | None = None,
+        *,
+        actor: str | None = None,
     ) -> None:
         conn.execute(
             text(
@@ -183,7 +392,7 @@ class PublicationService:
                 "id": release_id,
                 "f": from_status,
                 "t": to_status,
-                "a": self._actor,
+                "a": self._actor if actor is None else actor,
                 "d": json.dumps(detail or {}),
             },
         )

@@ -43,7 +43,8 @@ api = ApiSettings()
 pg = make_engine(settings, pool_size=5)
 publication = PublicationService(pg, _NoVerifier(), actor="api-revisao-combinado")
 release_id = os.environ["ODB_REVIEW_RELEASE_ID"]
-release = publication.get(release_id)
+resolver = ReleaseResolver(lambda: publication.get(release_id), ttl_s=api.release_ttl_s)
+release = resolver.current().release
 if release.status != "validated":
     raise RuntimeError(f"A revisão exige release validated, não {release.status}")
 layout = LakehouseLayout(settings.lakehouse_root_uri)
@@ -80,7 +81,7 @@ with pg.connect() as conn:
 app = create_app(
     ApiDeps(
         settings=api,
-        resolver=ReleaseResolver(lambda: publication.get(release_id), ttl_s=api.release_ttl_s),
+        resolver=resolver,
         gold=gold,
         # Famílias de tabelas irmãs (ADR-0046), quando o release tem o registro.
         kpis=families.wrap(

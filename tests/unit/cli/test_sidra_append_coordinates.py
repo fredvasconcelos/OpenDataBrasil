@@ -92,13 +92,15 @@ def materialize(
     source = folder / "values.json"
     folder.mkdir()
     source.write_bytes(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    (folder / "capture.json").write_text(json.dumps({"sha256": sha}))
     result = CAPTURE["materialize"](
         desc,
         catalog,
         [
             {
                 "raw_path": str(source),
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha,
                 "url": f"https://apisidra.ibge.gov.br/values/t/10/n{level}/all/v/{variable}",
                 "retrieved_at": "2026-12-10T00:00:00+00:00",
             }
