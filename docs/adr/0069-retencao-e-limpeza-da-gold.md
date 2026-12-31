@@ -147,6 +147,9 @@ Parquet por hash, criar hardlinks, reescrever logs ou mover tabelas vivas.
 2. **Execução só com lista aprovada.** `odb gold retencao aplicar --lista <arquivo>
    --aprovado-por <nome>`. Antes de cada lote, o comando refaz o conjunto vivo,
    confere tamanho e mtime, e cancela se algo divergir do relatório aprovado.
+   O lote é a pasta que contém as tabelas (`combinado/<release>/`, `sidra_nativo/`,
+   `demografia/`...): no R0 são 29 lotes para 6.313 tabelas, e o inventário leva ≈40 s.
+   Sem `--executar` é ensaio; `--max-lotes` (padrão 1) deixa a bateria rodar entre lotes.
 3. **Antes e depois de cada lote:** a API de cada papel responde à bateria de 358
    consultas do D10.4 sem diferença, e o DuckDB lê as versões fixadas.
 4. **Registro** em `publication.release_storage` e `release_event` na mesma

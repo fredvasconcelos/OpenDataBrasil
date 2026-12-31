@@ -25,6 +25,7 @@ from odb_catalog import (
 )
 from odb_catalog.gold import PostgresGoldRegistry
 from odb_catalog.ingestion import PostgresIngestionRegistry
+from odb_catalog.retencao_aplicar import aplicar
 from odb_catalog.retencao_gold import RetencaoError, relatorio
 from odb_common.logging import configure_logging
 from odb_common.settings import Settings, load_settings
@@ -135,6 +136,48 @@ def retencao_relatorio(
         )
     except (RetencaoError, OSError) as exc:
         typer.echo(f"Falha no relatório de retenção da Gold: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    _echo_json(resumo)
+
+
+@retencao_app.command("aplicar")
+def retencao_aplicar(
+    *,
+    lista: Annotated[Path, typer.Option(help="Lista JSONL aprovada, completa ou parcial.")],
+    relatorio: Annotated[Path, typer.Option(help="Diretório do relatório de origem.")],
+    aprovado_por: Annotated[str, typer.Option(help="Nome de quem aprovou a lista.")],
+    registro: Annotated[Path, typer.Option(help="Diário fora da Gold, reutilizado na retomada.")],
+    catalogo: Annotated[
+        list[str], typer.Option(help="URL SQLAlchemy de cada catálogo, começando pelo vivo.")
+    ],
+    raiz_gold: Annotated[Path, typer.Option(help="Raiz física da Gold.")],
+    prefixo: Annotated[
+        list[str] | None, typer.Option(help="Montagem ORIGEM=DESTINO (repetível).")
+    ] = None,
+    trava: Annotated[
+        list[Path] | None, typer.Option(help="Arquivo --trava do orquestrador (repetível).")
+    ] = None,
+    max_lotes: Annotated[int, typer.Option(min=1, help="Limite de tabelas nesta chamada.")] = 1,
+    executar: Annotated[
+        bool, typer.Option("--executar", help="Marca os releases e apaga os arquivos aprovados.")
+    ] = False,
+) -> None:
+    """Reconfere a lista aprovada. Sem --executar, faz apenas um ensaio."""
+    try:
+        resumo = aplicar(
+            lista=lista,
+            relatorio=relatorio,
+            aprovado_por=aprovado_por,
+            registro=registro,
+            catalogos=catalogo,
+            raiz_gold=raiz_gold,
+            prefixos=prefixo or [],
+            travas=trava or [],
+            max_lotes=max_lotes,
+            executar=executar,
+        )
+    except (RetencaoError, OSError) as exc:
+        typer.echo(f"Falha ao aplicar a retenção da Gold: {exc}", err=True)
         raise typer.Exit(1) from exc
     _echo_json(resumo)
 

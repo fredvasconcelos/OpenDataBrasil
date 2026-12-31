@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from odb_catalog.retencao_gold import Catalogos
+from odb_catalog.retencao_gold import Catalogos, Referencia
 from odb_cli.main import app
 
 
@@ -81,3 +81,33 @@ def test_erro_na_url_nao_expoe_credencial(tmp_path: Path) -> None:
     assert "URL de catálogo inválida" in resultado.output
     assert "segredo" not in resultado.output
     assert not saida.exists()
+
+
+def test_aplicar_exige_aprovador_e_ensaia_por_padrao(tmp_path: Path) -> None:
+    raiz, saida = tmp_path / "gold", tmp_path / "relatorio"
+    registro = tmp_path / "diario"
+    (raiz / "fato/_delta_log").mkdir(parents=True)
+    arquivo = raiz / "fato/part.parquet"
+    arquivo.write_bytes(b"teste")
+    dados = Catalogos(referencias=[Referencia(1, "antigo", "fato", "/base/fato", 0)])
+    args = [*_argumentos(raiz, saida), "--prefixo", f"/base={raiz}"]
+    runner = CliRunner()
+    with patch("odb_catalog.retencao_gold._ler_catalogos", return_value=dados):
+        assert runner.invoke(app, args).exit_code == 0
+        args[2] = "aplicar"
+        args[args.index("--saida")] = "--relatorio"
+        args.extend(["--lista", str(saida / "elegiveis.jsonl"), "--registro", str(registro)])
+        assert runner.invoke(app, args).exit_code == 2
+        assert runner.invoke(app, [*args, "--aprovado-por", " "]).exit_code == 1
+        args.extend(["--aprovado-por", "mantenedor"])
+        assert runner.invoke(app, [*args, "--max-lotes", "0"]).exit_code == 2
+        ensaio = runner.invoke(app, args)
+        assert ensaio.exit_code == 0, ensaio.output
+        assert json.loads(ensaio.stdout)["ensaio"]
+        assert arquivo.read_bytes() == b"teste"
+        with patch("odb_catalog.retencao_aplicar._servico") as abrir:
+            abrir.return_value.__enter__.return_value.armazenamento.return_value = None
+            resultado = runner.invoke(app, [*args, "--executar"])
+        assert resultado.exit_code == 0, resultado.output
+        assert json.loads(resultado.stdout)["bytes_apagados"] == 5
+        assert not arquivo.exists()

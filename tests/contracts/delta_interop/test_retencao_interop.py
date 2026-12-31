@@ -10,6 +10,7 @@ import polars as pl
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from odb_catalog.retencao_aplicar import aplicar
 from odb_catalog.retencao_gold import Catalogos, Referencia, relatorio
 from tests.contracts.delta_interop.conftest import make_frame
 
@@ -110,3 +111,56 @@ def test_une_versoes_de_montagens_distintas_com_particao_escapada(tmp_path: Path
     sobra = Path(unico["caminho"])
     assert sobra.name == Path(DeltaTable(tabela, version=1).file_uris()[0]).name
     assert pl.read_parquet(sobra)["obs_id"].to_list() == [1]
+
+
+def test_aplicacao_preserva_v1_no_delta_rs_e_duckdb(
+    tmp_path: Path, duck: duckdb.DuckDBPyConnection
+) -> None:
+    raiz = tmp_path / "gold"
+    fato, antiga = raiz / "fato", raiz / "antiga"
+    for i in range(3):
+        write_deltalake(fato, make_frame([i]).to_arrow(), mode="append", partition_by=["uf"])
+    delta = DeltaTable(fato)
+    delta.optimize.compact()
+    assert delta.version() == 3
+    delta.create_checkpoint()
+    write_deltalake(antiga, make_frame([10]).to_arrow())
+    vivos = set(DeltaTable(fato, version=1).file_uris())
+    dados = Catalogos(
+        papeis={"vigente": ["vitrine"]},
+        referencias=[
+            Referencia(1, "vigente", "fato", "/base/fato", 1),
+            Referencia(1, "antigo", "fato", "/base/fato", 3),
+            Referencia(1, "antigo", "antiga", "/base/antiga", 0),
+        ],
+    )
+    saida = tmp_path / "relatorio"
+    antes = _estado(fato / "_delta_log")
+    prefixos = [f"/base={raiz}"]
+    with (
+        patch("odb_catalog.retencao_gold._ler_catalogos", return_value=dados),
+        patch("odb_catalog.retencao_aplicar._servico") as abrir,
+    ):
+        servico = abrir.return_value.__enter__.return_value
+        servico.armazenamento.return_value = None
+        resumo = relatorio(catalogos=["vivo"], raiz_gold=raiz, prefixos=prefixos, saida=saida)
+        resultado = aplicar(
+            lista=saida / "elegiveis.jsonl",
+            relatorio=saida,
+            registro=tmp_path / "diario",
+            aprovado_por="mantenedor",
+            catalogos=["vivo"],
+            raiz_gold=raiz,
+            prefixos=prefixos,
+            executar=True,
+            max_lotes=2,
+        )
+    assert resultado["bytes_apagados"] == resumo["bytes_elegiveis"]
+    assert resultado["releases_marcados"] == ["antigo"]
+    assert not antiga.exists()
+    assert _estado(fato / "_delta_log") == antes
+    assert {str(p) for p in fato.glob("uf=*/*.parquet")} == vivos
+    assert sorted(DeltaTable(fato, version=1).to_pyarrow_table()["obs_id"].to_pylist()) == [0, 1]
+    assert duck.execute(
+        "SELECT obs_id FROM delta_scan(?, version => 1) ORDER BY obs_id", [str(fato)]
+    ).fetchall() == [(0,), (1,)]

@@ -51,6 +51,7 @@ class Catalogos:
     papeis: dict[str, list[str]] = field(default_factory=dict)
     travas: set[int] = field(default_factory=set)
     referencias: list[Referencia] = field(default_factory=list)
+    releases_vivo: set[str] = field(default_factory=set)
 
 
 def _ler_vivo(engine: Engine, dados: Catalogos) -> None:
@@ -73,6 +74,9 @@ def _ler_vivo(engine: Engine, dados: Catalogos) -> None:
             )
         )
         dados.travas = {(alta << 32) | baixa for alta, baixa in chaves}
+        dados.releases_vivo = set(
+            conn.scalars(text("SELECT release_id::text FROM publication.release"))
+        )
     servico = PublicationService(engine, DeltaReader(), actor="odb gold retencao relatorio")
     dados.papeis = {r.release_id: r.papeis for r in servico.papeis()}
 
@@ -271,23 +275,21 @@ def _indexar(
             inv.bloquear(prefixo, "uri_nao_resolvida", storage_uri=uri, releases=sorted(releases))
 
 
-def _em_escrita(
-    tabela: Path, refs: Sequence[Referencia], montagens: Prefixos, chaves: set[int]
-) -> bool:
-    if not chaves:
-        return False
+def _uris(tabela: Path, refs: Sequence[Referencia], montagens: Prefixos) -> set[str]:
     # O escritor pode enxergar a mesma tabela por outra montagem configurada.
     uris = {tabela.as_uri(), str(tabela), *(r.storage_uri for r in refs)}
     for origem, destino in montagens.items():
         if tabela.is_relative_to(destino):
             alias = origem / tabela.relative_to(destino)
             uris.update((str(alias), alias.as_uri()))
-    return any(lock_key(uri) % (1 << 64) in chaves for uri in uris)
+    return uris
 
 
 def _proteger(inv: _Inventario, dados: Catalogos, montagens: Prefixos) -> None:
     for tabela, refs in sorted(inv.referencias.items()):
-        if _em_escrita(tabela, refs, montagens, dados.travas):
+        if dados.travas and any(
+            lock_key(uri) % (1 << 64) in dados.travas for uri in _uris(tabela, refs, montagens)
+        ):
             inv.bloquear(tabela, "escrita_delta")
             continue
         versoes = {r.delta_version for r in refs if r.release_id in dados.papeis}
@@ -314,6 +316,16 @@ def _json(caminho: Path, valor: object) -> None:
         destino.write("\n")
 
 
+def _classe(inv: _Inventario, tabela: Path, arquivo: Path) -> str | None:
+    if arquivo in inv.vivos or arquivo.suffix == ".trava":
+        return None
+    if tabela in inv.vivas:
+        if arquivo.suffix != ".parquet" or "_delta_log" in arquivo.parts:
+            return None
+        return "sobra_de_versao"
+    return "tabela_aposentada"
+
+
 def _classificar(
     inv: _Inventario, tabelas: dict[Path, list[Path]], saida: Path, conferir_sha: bool
 ) -> Linha:
@@ -330,12 +342,9 @@ def _classificar(
         if inv.bloqueada(tabela):
             continue
         releases = sorted({r.release_id for r in inv.referencias[tabela]})
-        viva = tabela in inv.vivas
-        classe = "sobra_de_versao" if viva else "tabela_aposentada"
         for arquivo in sorted(arquivos):
-            if arquivo in inv.vivos or arquivo.suffix == ".trava":
-                continue
-            if viva and (arquivo.suffix != ".parquet" or "_delta_log" in arquivo.parts):
+            classe = _classe(inv, tabela, arquivo)
+            if classe is None:
                 continue
             info = arquivo.stat()
             linha: Linha = {
@@ -364,6 +373,19 @@ def _classificar(
     }
 
 
+def _inventariar(
+    raiz: Path, montagens: Prefixos, dados: Catalogos, arquivos_trava: set[Path]
+) -> tuple[_Inventario, dict[Path, list[Path]]]:
+    inv = _Inventario(raiz)
+    tabelas = _listar(raiz, arquivos_trava)
+    for trava in sorted(arquivos_trava):
+        if _ocupada(trava):
+            inv.bloquear(raiz, "orquestrador_em_execucao", trava=trava)
+    _indexar(inv, dados, montagens, tabelas)
+    _proteger(inv, dados, montagens)
+    return inv, tabelas
+
+
 def relatorio(
     *,
     catalogos: Sequence[str],
@@ -381,14 +403,8 @@ def relatorio(
     montagens = _prefixos(prefixos)
     destino = _validar_saida(saida, [raiz, *montagens.values()])
     dados = _ler_catalogos(catalogos)
-    inv = _Inventario(raiz)
     arquivos_trava = set(travas)
-    tabelas = _listar(raiz, arquivos_trava)
-    for trava in sorted(arquivos_trava):
-        if _ocupada(trava):
-            inv.bloquear(raiz, "orquestrador_em_execucao", trava=trava)
-    _indexar(inv, dados, montagens, tabelas)
-    _proteger(inv, dados, montagens)
+    inv, tabelas = _inventariar(raiz, montagens, dados, arquivos_trava)
     destino.mkdir(parents=True)
     _json(destino / "protegidos.json", inv.protegidos)
     _jsonl(destino / "bloqueios.jsonl", inv.bloqueios)
