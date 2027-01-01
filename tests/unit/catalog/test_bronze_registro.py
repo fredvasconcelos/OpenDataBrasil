@@ -1,13 +1,16 @@
 """Validação e agrupamento do inventário B0 antes de abrir a transação."""
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy import Connection, Engine
 
-from odb_catalog.bronze_registro import RegistroInvalidoError, _ler_inventario
+from odb_catalog.bronze_registro import RegistroInvalidoError, _ler_inventario, registrar_promocao
+from odb_ingestion.bronze_promocao import PromocaoParticao
 
 _GERADO = "2026-12-31T23:59:59+00:00"
 _SHA = "a" * 64
@@ -142,3 +145,34 @@ def test_copia_da_particao_no_mesmo_lote_soma_os_recibos(tmp_path: Path) -> None
         registros.blobs[_SHA]["locator_primary"]
         == "data/logs/lote/t123-history/bronze/p/values.json"
     )
+
+
+def test_promocao_atualiza_localizador_e_confirma_transacao(tmp_path: Path) -> None:
+    engine = MagicMock(spec=Engine)
+    conn = engine.begin.return_value.__enter__.return_value
+    promocao = PromocaoParticao(
+        tmp_path / "origem", tmp_path / "destino", _SHA, "b" * 64, 42, datetime.now(UTC)
+    )
+    registrar_promocao(engine, promocao)
+    engine.begin.assert_called_once()
+    engine.begin.return_value.__exit__.assert_called_once_with(None, None, None)
+    consulta, parametros = conn.execute.call_args.args
+    assert "UPDATE operations.bronze_blob" in str(consulta)
+    assert parametros == {
+        "sha": _SHA,
+        "armazenado": "b" * 64,
+        "tamanho": 42,
+        "uri": (tmp_path / "destino/values.json.gz").as_uri(),
+        "instante": promocao.verificado_em,
+    }
+
+
+def test_promocao_sem_blob_compativel_nao_confirma_conexao_externa(tmp_path: Path) -> None:
+    conn = MagicMock(spec=Connection)
+    conn.execute.return_value.scalar_one_or_none.return_value = None
+    promocao = PromocaoParticao(
+        tmp_path, tmp_path / "destino", _SHA, "b" * 64, 42, datetime.now(UTC)
+    )
+    with pytest.raises(RegistroInvalidoError, match="Blob ausente ou SHA-256"):
+        registrar_promocao(conn, promocao)
+    conn.commit.assert_not_called()

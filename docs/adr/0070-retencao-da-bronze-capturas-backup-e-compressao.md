@@ -1,6 +1,6 @@
 # ADR-0070 — Retenção da Bronze: capturas, backup e compressão
 
-Estado: **aprovada pelo mantenedor em 31/12/2026, com D1–D4 como propostas (gzip, volume Bronze, disco externo a indicar, comprimir antes do backup); nada removido nem movido ainda.**
+Estado: **aprovada pelo mantenedor em 31/12/2026, com D1–D4 como propostas (gzip, volume Bronze, disco externo a indicar, comprimir antes do backup); B0, B1, B2 e B3 executadas em 01/01/2027 (ver §3); B4–B7 pendentes.**
 Relacionadas: ADR-0069 (retenção da Gold), auditoria de 13/12
 (`docs/relatorios/2026-12-13-auditoria-copias-armazenamento.md`, §4 e §6), proposta de
 armazenamento de 13/12 (`docs/architecture/proposta-otimizacao-armazenamento-2026-12-13.md`,
@@ -121,6 +121,18 @@ Três riscos:
 
 As estimativas de B3 e B4 vêm de um piloto de cinco arquivos. O B2 mede de novo antes
 de qualquer promessa.
+
+**Execução em 01/01/2027.** O **B2** comprimiu uma cópia do lote
+`retomada-sidra-20261210/lote-002` (106 partições): 762,5 MB viraram 20,5 MB (−97,3 %), com
+SHA-256 igual e a Silver (`parse_sidra`) idêntica nas 106. A **B3** usou o comando
+`odb bronze promover`. Cada partição vai para
+`/lakehouse/bronze/ibge-sidra-integral/t<N>/<chave>/` em `values.json.gz`. A origem mantém os
+recibos, e o lote ganha o índice `captura-localizadores.json`, que o `abrir_corpo` segue a
+partir do caminho antigo. Foram 266 lotes integrados, com tabela e períodos nos releases
+vigentes: 14.056 partições promovidas e 87 repetidas, que só guardam recibos em
+`recibos/<lote>/`, sem erro. Os 158,4 GB viraram 2,3 GB (−98,6 %). O inventário seguinte
+conferiu os 24.182 conteúdos. Oito lotes não integrados, ou da fila da O3, ficaram sem
+compressão.
 
 ## 4. Decisões para o mantenedor
 

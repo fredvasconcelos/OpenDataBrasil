@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -9,8 +10,9 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, text
 
-from odb_catalog.bronze_registro import RegistroInvalidoError, registrar
+from odb_catalog.bronze_registro import RegistroInvalidoError, registrar, registrar_promocao
 from odb_ingestion.bronze_inventario import inventariar
+from odb_ingestion.bronze_promocao import PromocaoParticao, promover_lote
 
 pytestmark = pytest.mark.integration
 
@@ -132,3 +134,56 @@ def test_tamanho_divergente_impede_registro(engine: Engine, tmp_path: Path) -> N
     with pytest.raises(RegistroInvalidoError, match="Tamanho divergente"):
         registrar(engine, inventario=saida, localizadores=[f"{tmp_path}=data"], executar=True)
     assert _contagens(engine) == (1, 0)
+
+
+def test_promocao_registra_gzip_e_recusa_conflitos(pipeline_engine: Engine, tmp_path: Path) -> None:
+    lote = tmp_path / "logs/lote"
+    origem = lote / "t123/bronze" / ("c" * 64)
+    origem.mkdir(parents=True)
+    dados = b"[1]\r\n"
+    recibo = {
+        "partition_sha256": origem.name,
+        "partition": {"table": "123"},
+        "sha256": sha256(dados).hexdigest(),
+        "bytes": len(dados),
+    }
+    (origem / "capture.json").write_text(json.dumps(recibo))
+    (origem / "values.json").write_bytes(dados)
+    raiz, saida = tmp_path / "bronze", tmp_path / "saida"
+    raiz.mkdir()
+    inventariar(capturas=[lote], bronze=raiz, saida=saida, conferir_sha=True)
+    registrar(
+        pipeline_engine,
+        inventario=saida,
+        localizadores=[f"{tmp_path}/logs=data/logs"],
+        executar=True,
+    )
+    promocoes: list[PromocaoParticao] = []
+
+    def atualizar(promocao: PromocaoParticao) -> None:
+        registrar_promocao(pipeline_engine, promocao)
+        promocoes.append(promocao)
+
+    relatorio = promover_lote(lote, destino_raiz=raiz, executar=True, ao_promover=atualizar)
+    assert not relatorio.erros
+    (promocao,) = promocoes
+    with pipeline_engine.begin() as conn:
+        registrar_promocao(conn, promocao)
+        with pytest.raises(RegistroInvalidoError, match="divergente"):
+            registrar_promocao(conn, replace(promocao, stored_sha256="0" * 64))
+        with pytest.raises(RegistroInvalidoError, match="ausente"):
+            registrar_promocao(conn, replace(promocao, sha256="0" * 64))
+        linha = conn.execute(
+            text(
+                "SELECT sha256, stored_as, stored_sha256, stored_bytes, "
+                "locator_primary, verified_at FROM operations.bronze_blob"
+            )
+        ).one()
+    gzip_destino = promocao.destino / "values.json.gz"
+    assert linha.sha256 == recibo["sha256"]
+    assert linha.stored_as == "gzip"
+    assert linha.stored_sha256 == sha256(gzip_destino.read_bytes()).hexdigest()
+    assert linha.stored_bytes == gzip_destino.stat().st_size
+    assert linha.locator_primary == gzip_destino.as_uri()
+    assert linha.verified_at == promocao.verificado_em
+    assert _contagens(pipeline_engine) == (1, 1)

@@ -126,3 +126,43 @@ def test_corpo_grande_preserva_todos_os_blocos(tmp_path: Path) -> None:
     (tmp_path / "values.json.gz").write_bytes(gzip.compress(original))
     _manifesto(tmp_path, sha256=hashlib.sha256(original).hexdigest(), stored_as="gzip")
     assert abrir_corpo(tmp_path) == original
+
+
+def test_indice_ate_seis_niveis_preserva_as_conferencias(tmp_path: Path) -> None:
+    lote = tmp_path / "lote"
+    pasta = lote / "sub/outra/captura/t123/bronze/chave"
+    pasta.mkdir(parents=True)
+    _manifesto(pasta)
+    destino = tmp_path / "pasta com espaço"
+    destino.mkdir()
+    comprimido = gzip.compress(ORIGINAL)
+    (destino / "values.json.gz").write_bytes(comprimido)
+    _manifesto(destino, stored_as="gzip", stored_sha256=hashlib.sha256(comprimido).hexdigest())
+    indice = lote / "captura-localizadores.json"
+    entrada = {"sha256": SHA, "destino": destino.as_uri()}
+    localizadores = {"versao": 1, "particoes": {pasta.relative_to(lote).as_posix(): entrada}}
+    indice.write_text(json.dumps(localizadores))
+    assert abrir_corpo(pasta, sha256_esperado=SHA) == ORIGINAL
+    assert caminho_corpo(pasta) == destino / "values.json.gz"
+    assert not corpo_existe(pasta)
+    with pytest.raises(CorpoDivergenteError):
+        abrir_corpo(pasta, sha256_esperado="0" * 64)
+    entrada["sha256"] = "0" * 64
+    indice.write_text(json.dumps(localizadores))
+    with pytest.raises(CorpoDivergenteError):
+        abrir_corpo(pasta)
+    (pasta / "values.json").write_bytes(ORIGINAL)
+    assert abrir_corpo(pasta) == ORIGINAL
+
+
+def test_indice_sem_entrada_ou_fora_do_alcance(tmp_path: Path) -> None:
+    pasta = tmp_path / "lote/sub/outra/captura/t123/bronze/chave"
+    pasta.mkdir(parents=True)
+    _manifesto(pasta)
+    (pasta.parent / "captura-localizadores.json").write_text('{"versao":1,"particoes":{}}')
+    entrada = {"sha256": "0" * 64, "destino": tmp_path.as_uri()}
+    (tmp_path / "captura-localizadores.json").write_text(
+        json.dumps({"versao": 1, "particoes": {pasta.relative_to(tmp_path).as_posix(): entrada}})
+    )
+    with pytest.raises(CorpoAusenteError):
+        abrir_corpo(pasta)

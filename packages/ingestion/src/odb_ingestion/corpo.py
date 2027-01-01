@@ -9,8 +9,14 @@ import shutil
 import zlib
 from io import BytesIO
 from pathlib import Path
+from typing import Any
+
+from odb_common.storage import uri_to_local_path
 
 NOMES_CORPO = ("values.json", "values.json.gz")
+INDICE = "captura-localizadores.json"
+NIVEIS_INDICE = 6
+type Localizadores = dict[str, dict[str, Any]]
 
 
 class CorpoAmbiguoError(ValueError):
@@ -30,7 +36,7 @@ def corpo_existe(diretorio: Path) -> bool:
     return any((diretorio / nome).is_file() for nome in NOMES_CORPO)
 
 
-def caminho_corpo(diretorio: Path) -> Path:
+def _caminho_local(diretorio: Path) -> Path:
     """Localiza o único arquivo físico, mesmo sem manifesto."""
     arquivos = [diretorio / nome for nome in NOMES_CORPO if (diretorio / nome).is_file()]
     if not arquivos:
@@ -60,17 +66,81 @@ def _ler_gzip(caminho: Path, manifesto: dict[str, object]) -> bytes:
         raise CorpoDivergenteError(f"{caminho}: gzip inválido ou incompleto") from exc
 
 
+def ler_indice(caminho: Path) -> Localizadores:
+    """Lê o índice do lote sem substituir silenciosamente uma versão desconhecida."""
+    dados = json.loads(caminho.read_bytes())
+    if (
+        not isinstance(dados, dict)
+        or dados.get("versao") != 1
+        or not isinstance(dados.get("particoes"), dict)
+        or not all(isinstance(item, dict) for item in dados["particoes"].values())
+    ):
+        raise CorpoDivergenteError(f"Índice de capturas inválido em {caminho}")
+    particoes: Localizadores = dados["particoes"]
+    return particoes
+
+
+def localizar_promocao(
+    diretorio: Path, *, indices: dict[Path, Localizadores] | None = None
+) -> tuple[Path, str] | None:
+    """Confere a referência contra o recibo histórico, sem seguir cadeias de índices."""
+    diretorio = diretorio.absolute()
+    recibo = diretorio / "capture.json"
+    if not recibo.is_file():
+        return None
+    for pai in diretorio.parents[:NIVEIS_INDICE]:
+        caminho = pai / INDICE
+        if not caminho.is_file():
+            continue
+        if indices is not None and caminho in indices:
+            particoes = indices[caminho]
+        else:
+            particoes = ler_indice(caminho)
+            if indices is not None:
+                indices[caminho] = particoes
+        entrada = particoes.get(diretorio.relative_to(pai).as_posix())
+        if entrada is not None:
+            origem = json.loads(recibo.read_bytes())
+            if not isinstance(entrada.get("destino"), str) or not isinstance(
+                entrada.get("sha256"), str
+            ):
+                raise CorpoDivergenteError(f"Localizador inválido em {caminho} para {diretorio}")
+            _conferir(caminho, origem["sha256"], entrada["sha256"])
+            return Path(uri_to_local_path(entrada["destino"])), origem["sha256"]
+    return None
+
+
+def _resolver(diretorio: Path) -> tuple[Path, str | None]:
+    try:
+        return _caminho_local(diretorio), None
+    except CorpoAusenteError:
+        referencia = localizar_promocao(diretorio)
+        if referencia is None:
+            raise
+    destino, sha = referencia
+    return _caminho_local(destino), sha
+
+
+def caminho_corpo(diretorio: Path) -> Path:
+    """Localiza o arquivo físico para os leitores que registram o caminho ou a URI."""
+    return _resolver(diretorio)[0]
+
+
 def abrir_corpo(diretorio: Path, *, sha256_esperado: str | None = None) -> bytes:
-    """Confere o original contra o manifesto e, se informado, o SHA fixado pelo leitor."""
-    caminho = caminho_corpo(diretorio)
-    manifesto = json.loads((diretorio / "capture.json").read_bytes())
+    """Prioriza o corpo local. Na ausência dele, exige também o SHA do recibo histórico."""
+    caminho, sha_origem = _resolver(diretorio)
+    manifesto = json.loads((caminho.parent / "capture.json").read_bytes())
     comprimido = manifesto.get("stored_as") == "gzip"
     esperado = "values.json.gz" if comprimido else "values.json"
     if caminho.name != esperado:
-        raise CorpoAusenteError(f"Corpo declarado no manifesto ausente: {diretorio / esperado}")
+        raise CorpoAusenteError(
+            f"Corpo declarado no manifesto ausente: {caminho.parent / esperado}"
+        )
     conteudo = _ler_gzip(caminho, manifesto) if comprimido else caminho.read_bytes()
     obtido = hashlib.sha256(conteudo).hexdigest()
     _conferir(caminho, manifesto["sha256"], obtido)
+    if sha_origem is not None:
+        _conferir(caminho, sha_origem, obtido)
     if sha256_esperado is not None:
         _conferir(caminho, sha256_esperado, obtido)
     return conteudo

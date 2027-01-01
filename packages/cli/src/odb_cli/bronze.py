@@ -2,6 +2,7 @@
 
 import json
 import zlib
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -9,9 +10,10 @@ import typer
 from sqlalchemy.exc import SQLAlchemyError
 
 from odb_catalog import make_engine
-from odb_catalog.bronze_registro import RegistroInvalidoError, registrar
+from odb_catalog.bronze_registro import RegistroInvalidoError, registrar, registrar_promocao
 from odb_common.settings import load_settings
 from odb_ingestion.bronze_inventario import InventarioInvalidoError, inventariar
+from odb_ingestion.bronze_promocao import PromocaoParticao, RelatorioLote, promover_lote
 
 bronze_app = typer.Typer(no_args_is_help=True, help="Inspeção e registro da camada Bronze.")
 
@@ -76,3 +78,63 @@ def registrar_capturas(
     finally:
         engine.dispose()
     typer.echo(json.dumps(resumo, ensure_ascii=False))
+
+
+@bronze_app.command("promover")
+def promover(
+    *,
+    lote: Annotated[list[Path], typer.Option(help="Lote integrado. Pode ser repetido.")],
+    destino: Annotated[Path, typer.Option(help="Raiz do volume Bronze.")],
+    diario: Annotated[Path | None, typer.Option(help="Diário JSONL da execução.")] = None,
+    executar: Annotated[
+        bool, typer.Option("--executar", help="Grava, registra e libera os corpos na origem.")
+    ] = False,
+) -> None:
+    """Promove as capturas SIDRA. Sem --executar, apenas ensaia a promoção."""
+    engine = make_engine(load_settings(), pool_size=1) if executar else None
+
+    def atualizar(promocao: PromocaoParticao) -> None:
+        if engine is not None:
+            try:
+                registrar_promocao(engine, promocao)
+            except SQLAlchemyError as exc:
+                raise RegistroInvalidoError(f"Falha no catálogo ({type(exc).__name__})") from exc
+
+    relatorios = []
+    simuladas: dict[Path, str] = {}
+    try:
+        for pasta in lote:
+            try:
+                relatorio = promover_lote(
+                    pasta,
+                    destino_raiz=destino,
+                    executar=executar,
+                    ao_promover=atualizar if executar else None,
+                    diario=diario,
+                    simuladas=simuladas,
+                )
+            except (OSError, ValueError) as exc:
+                relatorio = RelatorioLote(str(pasta), erros=[{"motivo": str(exc)}])
+            relatorios.append(asdict(relatorio))
+    finally:
+        if engine is not None:
+            engine.dispose()
+    total = {
+        campo: sum(r[campo] for r in relatorios)
+        for campo in (
+            "particoes",
+            "promovidas",
+            "ja_promovidas",
+            "repetidas",
+            "de_outro_lote",
+            "bytes_originais",
+            "bytes_gzip",
+            "duracao_segundos",
+        )
+    }
+    total["erros"] = sum(len(r["erros"]) for r in relatorios)
+    typer.echo(
+        json.dumps({"executado": executar, "lotes": relatorios, "total": total}, ensure_ascii=False)
+    )
+    if total["erros"]:
+        raise typer.Exit(1)

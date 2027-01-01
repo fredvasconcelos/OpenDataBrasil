@@ -12,6 +12,8 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from odb_ingestion.bronze_promocao import PromocaoParticao
+
 type Linha = dict[str, Any]
 type Mapeamentos = list[tuple[PurePosixPath, PurePosixPath]]
 _SHA = re.compile(r"[0-9a-f]{64}")
@@ -19,6 +21,35 @@ _SHA = re.compile(r"[0-9a-f]{64}")
 
 class RegistroInvalidoError(ValueError):
     """O inventário não permite um registro consistente das capturas."""
+
+
+def registrar_promocao(conexao_ou_engine: Connection | Engine, promocao: PromocaoParticao) -> None:
+    """Atualiza apenas o blob existente. Com Engine, confirma uma transação por partição."""
+    if isinstance(conexao_ou_engine, Engine):
+        with conexao_ou_engine.begin() as conn:
+            registrar_promocao(conn, promocao)
+        return
+    parametros = {
+        "sha": promocao.sha256,
+        "armazenado": promocao.stored_sha256,
+        "tamanho": promocao.stored_bytes,
+        "uri": (promocao.destino / "values.json.gz").as_uri(),
+        "instante": promocao.verificado_em,
+    }
+    resultado = conexao_ou_engine.execute(
+        text(
+            "UPDATE operations.bronze_blob SET stored_as = 'gzip', "
+            "stored_sha256 = :armazenado, stored_bytes = :tamanho, "
+            "locator_primary = :uri, verified_at = :instante "
+            "WHERE sha256 = :sha AND (stored_as = 'original' OR stored_sha256 = :armazenado) "
+            "RETURNING sha256"
+        ),
+        parametros,
+    )
+    if resultado.scalar_one_or_none() is None:
+        raise RegistroInvalidoError(
+            f"Blob ausente ou SHA-256 do gzip divergente no catálogo para {promocao.sha256}"
+        )
 
 
 def _mapeamentos(localizadores: Iterable[str]) -> Mapeamentos:

@@ -10,6 +10,7 @@ import pytest
 
 from odb_ingestion import bronze_inventario
 from odb_ingestion.bronze_inventario import InventarioInvalidoError, inventariar
+from odb_ingestion.bronze_promocao import promover_lote
 from odb_ingestion.sidra_batch import SidraPartition
 
 
@@ -265,3 +266,45 @@ def test_hardlink_em_backup_nao_conta_como_segunda_copia(tmp_path: Path) -> None
     assert grupo["bytes"] == len(b"conteudo")
     resumo = json.loads((saida / "resumo.json").read_text())
     assert resumo["total"] == {"contagem": 1, "bytes": len(b"conteudo")}
+
+
+def test_inventario_conta_so_o_gzip_e_inclui_os_recibos_das_copias(tmp_path: Path) -> None:
+    logs, bronze, saida = (tmp_path / nome for nome in ("logs", "bronze", "saida"))
+    for nome in ("a", "b"):
+        lote = logs / nome
+        corpo = _capturar(lote / "captura/t123/bronze", "2020", b"[1]")
+        chave = json.loads(corpo.with_name("capture.json").read_text())["partition_sha256"]
+        corpo.parent.rename(corpo.parent.with_name(chave))
+        assert not promover_lote(lote, destino_raiz=bronze, executar=True).erros
+    inventariar(capturas=[logs], bronze=bronze, saida=saida, conferir_sha=True)
+    classes = json.loads((saida / "resumo.json").read_text())["classes"]
+    assert classes["promovida"] == {"contagem": 2, "bytes": 0}
+    assert classes["repetido"] == {"contagem": 0, "bytes": 0}
+    (artefato,) = _jsonl(saida / "artefatos.jsonl")
+    assert artefato["lote"] is None
+    assert artefato["stored_as"] == "gzip"
+    assert artefato["sha_conferido"] is True
+    assert artefato["sha256"] == sha256(b"[1]").hexdigest()
+    destino = bronze / "ibge-sidra-integral" / "t123" / artefato["capture_key"]
+    assert set(artefato["recibos"]) == {
+        str(pasta / nome)
+        for pasta in (destino, destino / "recibos/b")
+        for nome in ("capture.json", "attempt-123.json")
+    }
+    assert classes["original_sem_segunda_copia"] == {
+        "contagem": 1,
+        "bytes": (destino / "values.json.gz").stat().st_size,
+    }
+
+
+def test_inventario_aceita_gzip_anterior_ao_campo_stored_as(tmp_path: Path) -> None:
+    logs, bronze, saida = (tmp_path / nome for nome in ("logs", "bronze", "saida"))
+    bronze.mkdir()
+    corpo = _capturar(logs / "lote/t123/bronze", "2020", b"[1]", comprimido=True)
+    recibo = corpo.with_name("capture.json")
+    dados = json.loads(recibo.read_text())
+    recibo.write_text(json.dumps({k: v for k, v in dados.items() if not k.startswith("stored_")}))
+    inventariar(capturas=[logs], bronze=bronze, saida=saida, conferir_sha=True)
+    (artefato,) = _jsonl(saida / "artefatos.jsonl")
+    assert artefato["sha_conferido"] is True
+    assert artefato["stored_sha256"] == sha256(corpo.read_bytes()).hexdigest()

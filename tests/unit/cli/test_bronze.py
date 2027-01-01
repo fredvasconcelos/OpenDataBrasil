@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -106,3 +107,64 @@ def test_registrar_repassa_localizadores_e_so_confirma_com_executar(
         fabrica.return_value, inventario=tmp_path, localizadores=regras, executar=executar
     )
     fabrica.return_value.dispose.assert_called_once()
+
+
+@pytest.mark.parametrize("executar", [False, True])
+def test_promover_varios_lotes_e_total(tmp_path: Path, executar: bool) -> None:
+    destino = tmp_path / "bronze"
+    diario = tmp_path / "diario.jsonl"
+    argumentos = ["bronze", "promover", "--destino", str(destino), "--diario", str(diario)]
+    for nome in ("a", "b"):
+        lote = tmp_path / nome
+        pasta = lote / "t123/bronze" / ("a" * 64)
+        pasta.mkdir(parents=True)
+        (pasta / "values.json").write_bytes(b"[]")
+        (pasta / "capture.json").write_text(
+            json.dumps(
+                {
+                    "sha256": sha256(b"[]").hexdigest(),
+                    "bytes": 2,
+                    "partition_sha256": pasta.name,
+                    "partition": {"table": "123"},
+                }
+            )
+        )
+        argumentos.extend(["--lote", str(lote)])
+    if executar:
+        argumentos.append("--executar")
+    with (
+        patch.object(bronze, "make_engine") as fabrica,
+        patch.object(bronze, "registrar_promocao") as registrar,
+    ):
+        resultado = CliRunner().invoke(app, argumentos)
+    assert resultado.exit_code == 0, resultado.output
+    resumo = json.loads(resultado.output)
+    assert resumo["executado"] is executar
+    assert len(resumo["lotes"]) == 2
+    assert resumo["total"]["particoes"] == 2
+    assert resumo["total"]["promovidas"] == resumo["total"]["repetidas"] == 1
+    assert resumo["total"]["erros"] == 0
+    if executar:
+        assert registrar.call_count == 2
+        assert all(c.args[0] == fabrica.return_value for c in registrar.call_args_list)
+        fabrica.return_value.dispose.assert_called_once()
+        assert len(diario.read_text().splitlines()) == 2
+    else:
+        fabrica.assert_not_called()
+        registrar.assert_not_called()
+        assert not diario.exists()
+        assert not destino.exists()
+
+
+def test_promover_falha_com_relatorio_e_preserva_origem(tmp_path: Path) -> None:
+    lote = tmp_path / "lote"
+    pasta = lote / "t123/bronze/p"
+    pasta.mkdir(parents=True)
+    (pasta / "capture.json").write_text(json.dumps({"sha256": "0" * 64, "bytes": 2}))
+    (pasta / "values.json").write_bytes(b"[]")
+    resultado = CliRunner().invoke(
+        app, ["bronze", "promover", "--lote", str(lote), "--destino", str(tmp_path / "bronze")]
+    )
+    assert resultado.exit_code == 1
+    assert json.loads(resultado.output)["total"]["erros"] == 1
+    assert (pasta / "values.json").read_bytes() == b"[]"

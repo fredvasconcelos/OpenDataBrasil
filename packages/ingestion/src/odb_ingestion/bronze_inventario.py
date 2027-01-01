@@ -7,8 +7,8 @@ import hashlib
 import json
 import re
 from collections import defaultdict
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from os import stat_result
 from pathlib import Path
@@ -17,6 +17,13 @@ from time import perf_counter
 from typing import Any, Literal
 
 from odb_ingestion.bronze import QUARANTINE_DIR, sha256_file
+from odb_ingestion.corpo import (
+    NOMES_CORPO,
+    CorpoDivergenteError,
+    Localizadores,
+    abrir_corpo,
+    localizar_promocao,
+)
 
 _SIDRA = "ibge-sidra-integral"
 _TABELA = re.compile(r"(t[0-9]+)(?:-vars-[0-9a-f]{8})?")
@@ -38,7 +45,6 @@ _CAMPOS_ORIGEM = (
     "revalidated_from",
     "reason",
 )
-_BLOCO = 1024 * 1024
 _PASTAS_VOLUME = 3
 _PASTAS_QUARENTENA = 4
 
@@ -146,14 +152,22 @@ def _integrado(lote: Path | None, lotes: set[Path] | None) -> bool | None:
     return lote in lotes if lote is not None and lotes is not None else None
 
 
-def _corpo_gzip(caminho: Path) -> tuple[str, int]:
-    digest = hashlib.sha256()
-    tamanho = 0
-    with gzip.open(caminho, "rb") as corpo:
-        while bloco := corpo.read(_BLOCO):
-            digest.update(bloco)
-            tamanho += len(bloco)
-    return digest.hexdigest(), tamanho
+def _conferir_gzip(caminho: Path, sha: str, tamanho: int, *, legado: bool) -> None:
+    if legado:
+        # O B0 também aceita gzip anterior ao campo stored_as do manifesto.
+        with gzip.open(caminho, "rb") as fluxo:
+            obtido = hashlib.file_digest(fluxo, "sha256").hexdigest()
+            tamanho_lido = fluxo.tell()
+    else:
+        try:
+            tamanho_lido = len(abrir_corpo(caminho.parent, sha256_esperado=sha))
+        except CorpoDivergenteError as exc:
+            raise InventarioInvalidoError(
+                f"SHA-256 físico ou descompactado diverge: {exc}"
+            ) from exc
+        obtido = sha
+    if (obtido, tamanho_lido) != (sha, tamanho):
+        raise InventarioInvalidoError(f"SHA-256 ou tamanho descompactado diverge em {caminho}")
 
 
 def _metadados_armazenados(
@@ -174,11 +188,13 @@ def _metadados_armazenados(
 
     if formato == "original" and (tamanho != tamanho_armazenado or esperado != sha):
         raise InventarioInvalidoError(f"Tamanho ou SHA-256 original diverge do recibo em {caminho}")
+    if conferir_sha and formato == "gzip":
+        _conferir_gzip(caminho, sha, tamanho, legado="stored_as" not in dados)
+        if "stored_as" in dados and esperado is not None:
+            return formato, esperado
     armazenado = sha256_file(caminho) if conferir_sha or esperado is None else esperado
     if esperado is not None and armazenado != esperado:
         raise InventarioInvalidoError(f"SHA-256 armazenado diverge do recibo em {caminho}")
-    if conferir_sha and formato == "gzip" and _corpo_gzip(caminho) != (sha, tamanho):
-        raise InventarioInvalidoError(f"SHA-256 ou tamanho descompactado diverge em {caminho}")
     return formato, armazenado
 
 
@@ -187,7 +203,7 @@ def _particao(
 ) -> _Artefato | None:
     por_nome = {arquivo.caminho.name: arquivo for arquivo in arquivos}
     recibo = por_nome.get("capture.json")
-    corpos = [por_nome[nome] for nome in ("values.json", "values.json.gz") if nome in por_nome]
+    corpos = [por_nome[nome] for nome in NOMES_CORPO if nome in por_nome]
     if recibo is None or not corpos:
         return None
     if len(corpos) != 1:
@@ -228,23 +244,27 @@ def _particao(
     )
 
 
+def particoes_captura(caminhos: Iterable[Path]) -> Iterator[tuple[Path, str, Path]]:
+    """Identifica pasta, tabela canônica e lote inclusive depois da saída do corpo."""
+    for caminho in caminhos:
+        if caminho.name != "capture.json" or caminho.parent.parent.name != "bronze":
+            continue
+        tabela = caminho.parents[2]
+        if id_tabela := _TABELA_CAPTURA.fullmatch(tabela.name):
+            lote = tabela.parent
+            yield caminho.parent, id_tabela[1], lote.parent if lote.name == "captura" else lote
+
+
 def _capturas(
     raiz: Path, arquivos: list[_Arquivo], lakehouses: list[Path], conferir_sha: bool
-) -> tuple[list[_Artefato], dict[Path, list[_Arquivo]]]:
-    particoes: dict[tuple[Path, str, Path], list[_Arquivo]] = defaultdict(list)
+) -> tuple[list[_Artefato], dict[Path, list[_Arquivo]], set[Path]]:
+    particoes: dict[Path, list[_Arquivo]] = defaultdict(list)
     derivados: dict[Path, list[_Arquivo]] = {pasta: [] for pasta in lakehouses}
 
     for arquivo in arquivos:
         caminho = arquivo.caminho
         if caminho.parent.parent.name == "bronze":
-            tabela = caminho.parents[2]
-            id_tabela = _TABELA_CAPTURA.fullmatch(tabela.name)
-            if id_tabela:
-                lote = tabela.parent
-                if lote.name == "captura":
-                    lote = lote.parent
-                chave = (caminho.parent, id_tabela[1], lote)
-                particoes[chave].append(arquivo)
+            particoes[caminho.parent].append(arquivo)
         for ancestral in caminho.parents:
             if ancestral in derivados:
                 derivados[ancestral].append(arquivo)
@@ -253,19 +273,36 @@ def _capturas(
                 break
 
     artefatos = []
-    for (_, dataset, lote), itens in particoes.items():
-        artefato = _particao(itens, dataset, lote, conferir_sha)
+    promovidas = set()
+    indices: dict[Path, Localizadores] = {}
+    for pasta, dataset, lote in particoes_captura(a.caminho for a in arquivos):
+        artefato = _particao(particoes[pasta], dataset, lote, conferir_sha)
         if artefato is not None:
             artefatos.append(artefato)
-    return artefatos, derivados
+            continue
+        try:
+            if localizar_promocao(pasta, indices=indices) is not None:
+                promovidas.add(pasta)
+        except (ValueError, KeyError) as exc:
+            raise InventarioInvalidoError(f"Localizador inválido em {pasta}: {exc}") from exc
+    return artefatos, derivados, promovidas
 
 
 def _volume(raiz: Path, arquivos: list[_Arquivo], conferir_sha: bool) -> list[_Artefato]:
     artefatos = []
     particoes: dict[Path, list[_Arquivo]] = defaultdict(list)
+    recibos: dict[Path, list[Path]] = defaultdict(list)
     for arquivo in arquivos:
         relativo = arquivo.caminho.relative_to(raiz)
         pastas = relativo.parts[:-1]
+        if (
+            len(pastas) == _PASTAS_VOLUME + 2
+            and pastas[0] == _SIDRA
+            and pastas[_PASTAS_VOLUME] == "recibos"
+            and (relativo.name == "capture.json" or relativo.match("attempt-*.json"))
+        ):
+            recibos[arquivo.caminho.parents[2]].append(arquivo.caminho)
+            continue
         if len(pastas) == _PASTAS_VOLUME and pastas[0] == _SIDRA and _TABELA.fullmatch(pastas[1]):
             particoes[arquivo.caminho.parent].append(arquivo)
             continue
@@ -290,7 +327,7 @@ def _volume(raiz: Path, arquivos: list[_Arquivo], conferir_sha: bool) -> list[_A
     for pasta, itens in particoes.items():
         artefato = _particao(itens, pasta.parent.name, None, conferir_sha)
         if artefato is not None:
-            artefatos.append(artefato)
+            artefatos.append(replace(artefato, recibos=(*artefato.recibos, *recibos[pasta])))
     return artefatos
 
 
@@ -347,8 +384,10 @@ def inventariar(
         a.arquivo.caminho: a for a in _volume(raiz_bronze, raizes[raiz_bronze], conferir_sha)
     }
     derivados: dict[Path, list[_Arquivo]] = {}
+    promovidas: set[Path] = set()
     for raiz in raizes_capturas:
-        capturados, gerados = _capturas(raiz, *leituras[raiz], conferir_sha)
+        capturados, gerados, referencias = _capturas(raiz, *leituras[raiz], conferir_sha)
+        promovidas.update(referencias)
         artefatos.update((a.arquivo.caminho, a) for a in capturados)
         derivados.update(gerados)
 
@@ -400,15 +439,19 @@ def inventariar(
             for sha, itens in sorted(repetidos.items())
         ),
     )
+    classes = {
+        "original_sem_segunda_copia": _totais(originais[False]),
+        "original_com_backup": _totais(originais[True]),
+        "derivado": _totais(a for itens in derivados.values() for a in itens),
+        "repetido": _totais(a for itens in repetidos.values() for a in itens),
+    }
+    if promovidas:
+        # Os bytes e o artefato pertencem somente ao volume Bronze.
+        classes["promovida"] = {"contagem": len(promovidas), "bytes": 0}
     resumo = {
         "raizes": {str(raiz): _totais(itens) for raiz, itens in raizes.items()},
         "total": _totais(arquivo for itens in raizes.values() for arquivo in itens),
-        "classes": {
-            "original_sem_segunda_copia": _totais(originais[False]),
-            "original_com_backup": _totais(originais[True]),
-            "derivado": _totais(a for itens in derivados.values() for a in itens),
-            "repetido": _totais(a for itens in repetidos.values() for a in itens),
-        },
+        "classes": classes,
         "duracao_segundos": perf_counter() - inicio,
         "codigo_sha256": sha256_file(Path(__file__)),
         "gerado_em": datetime.now(UTC).isoformat(),
