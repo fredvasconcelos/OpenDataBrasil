@@ -1,14 +1,19 @@
-"""Comandos de inspeção da camada Bronze."""
+"""Comandos de inspeção e registro da camada Bronze."""
 
+import json
 import zlib
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from sqlalchemy.exc import SQLAlchemyError
 
+from odb_catalog import make_engine
+from odb_catalog.bronze_registro import RegistroInvalidoError, registrar
+from odb_common.settings import load_settings
 from odb_ingestion.bronze_inventario import InventarioInvalidoError, inventariar
 
-bronze_app = typer.Typer(no_args_is_help=True, help="Inspeção da camada Bronze.")
+bronze_app = typer.Typer(no_args_is_help=True, help="Inspeção e registro da camada Bronze.")
 
 
 @bronze_app.command("inventario")
@@ -42,3 +47,32 @@ def inventario(
         typer.echo(f"Falha no inventário da Bronze: {exc}", err=True)
         raise typer.Exit(1) from exc
     typer.echo(f"Inventário da Bronze gravado em {saida}")
+
+
+@bronze_app.command("registrar")
+def registrar_capturas(
+    *,
+    inventario: Annotated[Path, typer.Option(help="Diretório do inventário B0 com SHA conferido.")],
+    localizador: Annotated[
+        list[str],
+        typer.Option(help="PREFIXO=SUBSTITUTO, por exemplo /logs=data/logs. Pode ser repetido."),
+    ],
+    executar: Annotated[
+        bool, typer.Option("--executar", help="Confirma a transação. Por padrão faz ensaio.")
+    ] = False,
+) -> None:
+    """Registra no catálogo as capturas em lote da Bronze."""
+    engine = make_engine(load_settings(), pool_size=1)
+    try:
+        resumo = registrar(
+            engine, inventario=inventario, localizadores=localizador, executar=executar
+        )
+    except (RegistroInvalidoError, OSError) as exc:
+        typer.echo(f"Falha no registro da Bronze: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    except SQLAlchemyError as exc:
+        typer.echo(f"Falha no catálogo ao registrar a Bronze ({type(exc).__name__})", err=True)
+        raise typer.Exit(1) from exc
+    finally:
+        engine.dispose()
+    typer.echo(json.dumps(resumo, ensure_ascii=False))

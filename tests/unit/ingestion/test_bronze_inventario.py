@@ -1,6 +1,7 @@
 import gzip
 import json
 from dataclasses import asdict
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,7 @@ def _capturar(pasta: Path, periodo: str, corpo: bytes, *, comprimido: bool = Fal
         "bytes": len(corpo),
         "retrieved_at": "2026-12-30T00:00:00+00:00",
         "http_status": 200,
-        "headers": {},
+        "headers": {"content-type": "application/json"},
         "rows": 1,
         "territories": {"1": ["1"]},
     }
@@ -104,7 +105,9 @@ def test_inventario_classifica_e_preserva_as_raizes(tmp_path: Path) -> None:
         "stored_bytes": comprimido.stat().st_size,
         "locator_primary": str(comprimido),
         "locator_backup": str(copia),
-        "origem": {k: dados[k] for k in ("url", "partition", "retrieved_at", "http_status")},
+        "origem": {
+            k: dados[k] for k in ("url", "partition", "retrieved_at", "http_status", "headers")
+        },
         "lote": str(lote),
         "integrado": True,
         "sha_conferido": True,
@@ -160,6 +163,50 @@ def test_inventario_classifica_e_preserva_as_raizes(tmp_path: Path) -> None:
     assert (
         resumo["codigo_sha256"] == sha256(Path(bronze_inventario.__file__).read_bytes()).hexdigest()
     )
+
+
+@pytest.mark.parametrize(
+    ("tabela", "lote"),
+    [
+        ("carga/t123", "carga"),
+        ("carga/staging56/t123", "carga/staging56"),
+        ("pia/captura2/t123-vars-0dc386fd", "pia/captura2"),
+        ("remessa/sub/pasta/t123", "remessa/sub/pasta"),
+        ("remessa/sub/captura/t123", "remessa/sub"),
+        ("carga/t123-history", "carga"),
+        ("retomada/rec/preflight-t123-inicial", "retomada/rec"),
+    ],
+)
+def test_inventario_identifica_lote_pela_pasta_da_tabela(
+    tmp_path: Path, tabela: str, lote: str
+) -> None:
+    raiz, bronze, saida = (tmp_path / nome for nome in ("logs", "bronze", "saida"))
+    bronze.mkdir()
+    corpo = _capturar(raiz / tabela / "bronze", "2020", b"[1]")
+    _gravar(raiz / tabela / "lakehouse" / "gold", b"delta")
+    lotes = _gravar(tmp_path / "lotes.json", json.dumps([str(raiz / lote)]).encode())
+    inicio = datetime.now(UTC)
+    inventariar(capturas=[raiz], bronze=bronze, saida=saida, lotes_integrados=lotes)
+
+    (artefato,) = _jsonl(saida / "artefatos.jsonl")
+    assert artefato["locator_primary"] == str(corpo)
+    assert artefato["dataset_id"] == "t123"
+    assert artefato["lote"] == str(raiz / lote)
+    assert artefato["integrado"] is True
+    derivados = _jsonl(saida / "derivados.jsonl")
+    assert bool(derivados) == (Path(tabela).parent.name == "captura")
+    resumo = json.loads((saida / "resumo.json").read_text())
+    instante = datetime.fromisoformat(resumo["gerado_em"])
+    assert instante.tzinfo == UTC
+    assert inicio <= instante <= datetime.now(UTC)
+
+
+def test_inventario_recusa_pasta_de_tabela_diferente_do_recibo(tmp_path: Path) -> None:
+    raiz, bronze = tmp_path / "logs", tmp_path / "bronze"
+    bronze.mkdir()
+    _capturar(raiz / "carga" / "t124-history" / "bronze", "2020", b"[1]")
+    with pytest.raises(InventarioInvalidoError, match="Metadados de captura"):
+        inventariar(capturas=[raiz], bronze=bronze, saida=tmp_path / "saida")
 
 
 def test_sha_registrado_sem_conferencia_e_divergencia_com_conferencia(tmp_path: Path) -> None:

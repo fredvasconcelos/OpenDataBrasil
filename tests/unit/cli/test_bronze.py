@@ -1,7 +1,11 @@
+import json
 from pathlib import Path
+from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
+from odb_cli import bronze
 from odb_cli.main import app
 
 
@@ -59,3 +63,46 @@ def test_comando_recusa_saida_dentro_da_raiz_mesmo_por_link(tmp_path: Path) -> N
         assert resultado.exit_code == 1, resultado.output
         assert "fora das raízes inspecionadas" in resultado.output
         assert not saida.exists()
+
+
+def test_registrar_recusa_inventario_antigo_antes_de_conectar(tmp_path: Path) -> None:
+    (tmp_path / "resumo.json").write_text("{}")
+    resultado = CliRunner().invoke(
+        app,
+        [
+            "bronze",
+            "registrar",
+            "--inventario",
+            str(tmp_path),
+            "--localizador",
+            "/logs=data/logs",
+            "--executar",
+        ],
+    )
+    assert resultado.exit_code == 1, resultado.output
+    assert "gerado_em" in resultado.output
+
+
+@pytest.mark.parametrize("executar", [False, True])
+def test_registrar_repassa_localizadores_e_so_confirma_com_executar(
+    tmp_path: Path, *, executar: bool
+) -> None:
+    argumentos = ["bronze", "registrar", "--inventario", str(tmp_path)]
+    regras = ["/logs=data/logs", "/backup=backups/bronze"]
+    for regra in regras:
+        argumentos.extend(["--localizador", regra])
+    if executar:
+        argumentos.append("--executar")
+
+    resumo = {"executado": executar, "blobs_novos": 2}
+    with (
+        patch.object(bronze, "make_engine") as fabrica,
+        patch.object(bronze, "registrar", return_value=resumo) as registrar,
+    ):
+        resultado = CliRunner().invoke(app, argumentos)
+    assert resultado.exit_code == 0, resultado.output
+    assert json.loads(resultado.output) == resumo
+    registrar.assert_called_once_with(
+        fabrica.return_value, inventario=tmp_path, localizadores=regras, executar=executar
+    )
+    fabrica.return_value.dispose.assert_called_once()

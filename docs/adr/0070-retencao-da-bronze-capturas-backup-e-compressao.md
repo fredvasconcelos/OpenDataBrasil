@@ -17,6 +17,14 @@ armazenamento de 13/12 (`docs/architecture/proposta-otimizacao-armazenamento-202
 | `opendatabrasil_lake_tmp/ingestion/dbbb7a78-…` | 0,5 GB | Temporários da ingestão 4412, que falhou em 14/11 | Sim: Bronze e backup |
 | Capturas repetidas (mesmo SHA em pastas diferentes) | 0,49 GB, 57 grupos | Partições capturadas duas vezes | Sim, entre elas |
 
+**Correção em 01/01/2027.** O B0 de 31/12 só reconhecia `<lote>/captura/t<N>/bronze/`. Com o
+reconhecimento ampliado (tabela direto no lote, subpastas como `staging56/` e `captura2/`, nomes
+como `t2609-history`), as capturas em `data/logs` são **24.315 partições, 24.182 conteúdos
+distintos e 193,3 GB**, todas com SHA conferido (inventário `b0-20270101b`). Os 33 GB a mais
+(`carga-sidra-20261203`, `remessa-contratos-20261207`, `pia-produto-20261207` e uma partição da
+`retomada-sidra-20261210`) também são cópia única. O registro da §2.2 foi gravado no catálogo
+vivo em 01/01/2027.
+
 Três riscos:
 
 1. **A SIDRA integral tem uma só cópia.** São 160 GB de originais numa pasta chamada
@@ -61,6 +69,7 @@ Três riscos:
    A tabela `operations.bronze_artifact` da migração 0003 continua sendo o registro por ingestão
    do framework e não muda. As capturas em lote da SIDRA integral não passaram por
    `operations.ingestion`, e por isso ganham tabela própria.
+   O comando `odb bronze registrar` ensaia o registro do inventário B0 e só grava com `--executar`.
 3. Em `data/logs`, cada lote mantém um índice `captura-localizadores.json` com o
    caminho antigo, o novo e o SHA. Os recibos históricos não são reescritos.
 4. `odb_ingestion.sidra_batch` e os leitores da Silver passam a achar a partição

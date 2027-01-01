@@ -9,6 +9,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from os import stat_result
 from pathlib import Path
 from stat import S_ISREG
@@ -19,8 +20,24 @@ from odb_ingestion.bronze import QUARANTINE_DIR, sha256_file
 
 _SIDRA = "ibge-sidra-integral"
 _TABELA = re.compile(r"(t[0-9]+)(?:-vars-[0-9a-f]{8})?")
+# Nas capturas em lote a pasta da tabela pode ter prefixo ou sufixo (`t2609-history`,
+# `preflight-t472-inicial`); o recibo confirma a tabela em `partition.table`.
+_TABELA_CAPTURA = re.compile(r"(?:[a-z0-9]+-)*(t[0-9]+)(?:-[a-z0-9]+)*")
 _SNAPSHOT = re.compile(r"[0-9]{8}t[0-9]{6}z-[0-9a-f]{8}")
 _SHA = re.compile(r"[0-9a-f]{64}")
+# Campos do capture.json guardados em `origem` (ADR-0070 §2.2), incluindo os cabeçalhos
+# HTTP e as notas de revalidação que alguns recibos registram.
+_CAMPOS_ORIGEM = (
+    "url",
+    "partition",
+    "retrieved_at",
+    "http_status",
+    "headers",
+    "headers_original_recorded",
+    "headers_note",
+    "revalidated_from",
+    "reason",
+)
 _BLOCO = 1024 * 1024
 _PASTAS_VOLUME = 3
 _PASTAS_QUARENTENA = 4
@@ -205,11 +222,7 @@ def _particao(
         formato,
         armazenado,
         conferir_sha,
-        {
-            campo: dados[campo]
-            for campo in ("url", "partition", "retrieved_at", "http_status")
-            if campo in dados
-        },
+        {campo: dados[campo] for campo in _CAMPOS_ORIGEM if campo in dados},
         (recibo.caminho, *(a.caminho for a in arquivos if a.caminho.match("attempt-*.json"))),
         lote,
     )
@@ -225,9 +238,12 @@ def _capturas(
         caminho = arquivo.caminho
         if caminho.parent.parent.name == "bronze":
             tabela = caminho.parents[2]
-            id_tabela = _TABELA.fullmatch(tabela.name)
-            if tabela.parent.name == "captura" and id_tabela:
-                chave = (caminho.parent, id_tabela[1], tabela.parent.parent)
+            id_tabela = _TABELA_CAPTURA.fullmatch(tabela.name)
+            if id_tabela:
+                lote = tabela.parent
+                if lote.name == "captura":
+                    lote = lote.parent
+                chave = (caminho.parent, id_tabela[1], lote)
                 particoes[chave].append(arquivo)
         for ancestral in caminho.parents:
             if ancestral in derivados:
@@ -395,6 +411,7 @@ def inventariar(
         },
         "duracao_segundos": perf_counter() - inicio,
         "codigo_sha256": sha256_file(Path(__file__)),
+        "gerado_em": datetime.now(UTC).isoformat(),
     }
     with (saida / "resumo.json").open("x", encoding="utf-8") as destino:
         json.dump(resumo, destino, ensure_ascii=False, indent=2)
