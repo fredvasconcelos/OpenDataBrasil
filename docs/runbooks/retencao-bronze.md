@@ -225,6 +225,7 @@ SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 | 01/01/2027 | B2 | cópia do `retomada-sidra-20261210/lote-002`: 762,5 → 20,5 MB (−97,3 %), Silver idêntica | `docs-local/retencao/b2-20270101/` |
 | 01/01/2027 | B3 | 266 lotes, 14.056 promovidas e 87 repetidas, 0 erro; 158,4 → 2,3 GB; inventário seguinte com os 24.182 SHAs | `docs-local/retencao/b3-20270101/`, `b0-pos-b3-20270101/` |
 | 01/01/2027 | B3b | os 8 lotes restantes, pelo critério da seção 3: 10.131 promovidas e 41 repetidas, 0 erro; 35,4 → 0,55 GB. Todas as 24.315 partições ficaram no volume, com os 24.182 SHAs conferidos | `docs-local/retencao/b3b-20270101/`, `b0-pos-b3b-20270101/` |
+| 02/01/2027 | órfãs | 67 `values.json` sem `capture.json` classificados; 42 repetidas removidas (119,5 MB), 25 mantidas (ver abaixo) | `docs-local/retencao/orfas-20270101/` |
 
 Na B3b entraram os oito lotes que a B3 deixou de fora. São eles: `carga-sidra-20261203`, com
 duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do orquestrador;
@@ -232,7 +233,18 @@ duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do
 "Sim/Não"; e `pia-produto-20261207/captura2`, com a 10476 de 2024 no release `6ec0608a`, que
 está `validated`.
 
-Ficaram em `data/logs` 67 `values.json` de capturas interrompidas antes do `capture.json`
-(121 MB). Sem recibo, não há SHA de referência, e o inventário não as conta. Em 42 delas, o
-conteúdo já está registrado em outra partição; as outras 25 são inéditas e esperam uma
-decisão.
+Depois da B3b restaram em `data/logs` 67 `values.json` sem `capture.json` (121 MB). São
+capturas que pararam antes do recibo: o capturador baixou o corpo, mas recusou a partição ou
+foi interrompido. O inventário não as conta. A pasta de cada uma tem o nome da chave da
+partição, e 48 guardam um `attempt-*.json` com URL e SHA. Em 02/01/2027 cada uma foi
+classificada:
+
+| Grupo | Quantidade | Bytes | Decisão |
+|---|---|---|---|
+| Repetida | 42 | 119,5 MB | conteúdo idêntico ao de outra partição já comprimida no volume e registrada no catálogo (`gzip`). Conferida byte a byte pelo `abrir_corpo` duas vezes, a segunda logo antes da remoção. O `values.json` foi removido e o `attempt-*.json` ficou |
+| Sem dado | 4 | 738 B | três páginas HTML "Request Rejected" da fonte (7752, 5806 e 10476, capturadas depois em `pia-produto-20261207/captura2`) e uma resposta vazia da 9246 (recuperada em `recuperacao9246-20261212`). Ficam como registro de falha, sem promoção |
+| Inédita fora por regra | 21 | 1,3 MB | cópia única, guardada como está e sem promoção. As 17 de troca de moeda (684, 685, 689 a 702 e 2386) ficam sempre fora (regra de 07/12/2026). A 10427 publica "Sim/Não" e a 8421, a 8425 e a parte "Vide categorias" da 291 têm unidade por categoria; estas quatro esperam contrato próprio |
+
+Restam 25 `values.json` sem recibo, todos listados no manifesto. Evidências:
+`docs-local/retencao/orfas-20270101/` (`orfas.jsonl`, `conferencia-antes-remocao.json`,
+`remocao.jsonl`, `SHA256SUMS`).
