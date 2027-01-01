@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from deltalake import write_deltalake
@@ -98,12 +99,12 @@ def test_recusa_antes_do_primeiro_unlink(
     assert len(list(raiz.rglob("*.parquet"))) == 2
 
 
-@pytest.mark.parametrize("alteracao", ["papel", "uri", "referencia"])
+@pytest.mark.parametrize("alteracao", ["vitrine", "ativo", "servido", "uri", "referencia"])
 def test_recalcula_protecao_e_bloqueios(
     dados: Catalogos, opcoes: dict[str, Any], servico: MagicMock, alteracao: str
 ) -> None:
-    if alteracao == "papel":
-        dados.papeis["antigo"] = ["vitrine"]
+    if alteracao in {"vitrine", "ativo", "servido"}:
+        dados.papeis["antigo"] = [alteracao]
     else:
         uri = "/desconhecida/a" if alteracao == "uri" else "/base/la/a"
         dados.referencias.append(Referencia(1, "novo", "a", uri, 0))
@@ -111,6 +112,49 @@ def test_recalcula_protecao_e_bloqueios(
         aplicar(**opcoes, max_lotes=2)
     servico.marcar_disponibilidade.assert_not_called()
     assert len(list(opcoes["raiz_gold"].rglob("*.parquet"))) == 2
+
+
+@pytest.mark.parametrize("papel", ["ativo", "servido"])
+def test_recusa_afetado_com_papel_ausente_do_inventario(
+    dados: Catalogos, opcoes: dict[str, Any], servico: MagicMock, papel: str
+) -> None:
+    # Exercita a última defesa de _afetados com um inventário desatualizado.
+    inventario = gold._inventariar(
+        opcoes["raiz_gold"], gold._prefixos(opcoes["prefixos"]), dados, set()
+    )
+    dados.papeis["antigo"] = [papel]
+    with (
+        patch.object(gold, "_inventariar", return_value=inventario),
+        pytest.raises(RetencaoError, match="Release afetado ainda tem papel"),
+    ):
+        aplicar(**opcoes)
+    servico.marcar_disponibilidade.assert_not_called()
+    assert len(list(opcoes["raiz_gold"].rglob("*.parquet"))) == 2
+
+
+def test_recusa_servidos_divergentes_antes_do_diario(opcoes: dict[str, Any]) -> None:
+    with pytest.raises(RetencaoError, match="servidos diferentes"):
+        aplicar(**opcoes, servidos=[str(uuid4())])
+    assert not opcoes["registro"].exists()
+
+
+def test_servidos_aceitam_caixa_e_repeticao(opcoes: dict[str, Any]) -> None:
+    rid = str(uuid4())
+    caminho = opcoes["relatorio"] / "resumo.json"
+    resumo = json.loads(caminho.read_text())
+    resumo["servidos"] = [rid]
+    caminho.write_text(json.dumps(resumo))
+    opcoes["executar"] = False
+    assert aplicar(**opcoes, servidos=[rid.upper(), f" {rid} "])["lotes_feitos"] == 1
+
+
+def test_resumo_antigo_sem_servidos(opcoes: dict[str, Any]) -> None:
+    caminho = opcoes["relatorio"] / "resumo.json"
+    resumo = json.loads(caminho.read_text())
+    del resumo["servidos"]
+    caminho.write_text(json.dumps(resumo))
+    opcoes["executar"] = False
+    assert aplicar(**opcoes)["lotes_feitos"] == 1
 
 
 def test_trava_ocupada(tmp_path: Path, opcoes: dict[str, Any], servico: MagicMock) -> None:

@@ -74,11 +74,22 @@ def _ler_vivo(engine: Engine, dados: Catalogos) -> None:
             )
         )
         dados.travas = {(alta << 32) | baixa for alta, baixa in chaves}
-        dados.releases_vivo = set(
-            conn.scalars(text("SELECT release_id::text FROM publication.release"))
+        releases = conn.execute(
+            text(
+                "SELECT release_id::text, status = :ativo FROM publication.release "
+                "ORDER BY release_id"
+            ),
+            {"ativo": "active"},
         )
+        ativos = []
+        for rid, ativo in releases:
+            dados.releases_vivo.add(rid)
+            if ativo:
+                ativos.append(rid)
     servico = PublicationService(engine, DeltaReader(), actor="odb gold retencao relatorio")
-    dados.papeis = {r.release_id: r.papeis for r in servico.papeis()}
+    dados.papeis = {r.release_id: list(r.papeis) for r in servico.papeis()}
+    for rid in ativos:
+        dados.papeis.setdefault(rid, []).append("ativo")
 
 
 def _url_catalogo(valor: str) -> URL:
@@ -91,10 +102,16 @@ def _url_catalogo(valor: str) -> URL:
     return url.set(drivername="postgresql+psycopg") if url.drivername == "postgresql" else url
 
 
-def _ler_catalogos(urls: Sequence[str]) -> Catalogos:
+def normalizar_servidos(servidos: Sequence[str]) -> list[str]:
+    """Forma canônica dos IDs servidos: minúsculos, sem repetição e ordenados."""
+    return sorted({valor.strip().lower() for valor in servidos})
+
+
+def _ler_catalogos(urls: Sequence[str], servidos: Sequence[str] = ()) -> Catalogos:
     if not urls:
         raise RetencaoError("Informe pelo menos um catálogo.")
     dados = Catalogos()
+    conhecidos: set[str] = set()
     for numero, valor in enumerate(urls, 1):
         try:
             url = _url_catalogo(valor)
@@ -107,11 +124,14 @@ def _ler_catalogos(urls: Sequence[str]) -> Catalogos:
                         text(
                             "SELECT release_id::text, table_id, storage_uri, delta_version "
                             "FROM publication.release "
-                            "JOIN publication.release_table USING (release_id) "
+                            "LEFT JOIN publication.release_table USING (release_id) "
                             "ORDER BY release_id, table_id"
                         )
                     )
-                    dados.referencias.extend(Referencia(numero, *linha) for linha in linhas)
+                    for rid, tabela, uri, versao in linhas:
+                        conhecidos.add(rid)
+                        if tabela is not None:
+                            dados.referencias.append(Referencia(numero, rid, tabela, uri, versao))
                 publico = URL.create(
                     url.drivername, host=url.host, port=url.port, database=url.database
                 )
@@ -121,6 +141,12 @@ def _ler_catalogos(urls: Sequence[str]) -> Catalogos:
         except (SQLAlchemyError, ImportError) as exc:
             msg = f"Falha ao ler o catálogo {numero} ({type(exc).__name__})."
             raise RetencaoError(msg) from None
+    for rid in normalizar_servidos(servidos):
+        if rid not in conhecidos:
+            raise RetencaoError(
+                f"Release servido não encontrado nos catálogos: {rid}. Informe o UUID completo."
+            )
+        dados.papeis.setdefault(rid, []).append("servido")
     return dados
 
 
@@ -394,6 +420,7 @@ def relatorio(
     saida: Path,
     conferir_sha: bool = False,
     travas: Sequence[Path] = (),
+    servidos: Sequence[str] = (),
 ) -> Linha:
     """Grava o resumo por último. Os releases de cada linha citam a tabela física."""
     inicio = perf_counter()
@@ -402,7 +429,7 @@ def relatorio(
         raise RetencaoError("--raiz-gold deve ser um diretório.")
     montagens = _prefixos(prefixos)
     destino = _validar_saida(saida, [raiz, *montagens.values()])
-    dados = _ler_catalogos(catalogos)
+    dados = _ler_catalogos(catalogos, servidos)
     arquivos_trava = set(travas)
     inv, tabelas = _inventariar(raiz, montagens, dados, arquivos_trava)
     destino.mkdir(parents=True)
@@ -413,6 +440,7 @@ def relatorio(
         **totais,
         "raiz_gold": raiz,
         "catalogos": dados.nomes,
+        "servidos": normalizar_servidos(servidos),
         "bloqueios": len(inv.bloqueios),
         "prefixos": list(prefixos),
         "travas": sorted(arquivos_trava),

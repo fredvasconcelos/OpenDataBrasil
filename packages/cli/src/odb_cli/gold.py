@@ -114,6 +114,9 @@ def retencao_relatorio(
     ],
     raiz_gold: Annotated[Path, typer.Option(help="Raiz física da Gold.")],
     saida: Annotated[Path, typer.Option(help="Diretório novo fora da Gold.")],
+    servido: Annotated[
+        list[str] | None, typer.Option(help="ID de release servido por uma API viva (repetível).")
+    ] = None,
     prefixo: Annotated[
         list[str] | None, typer.Option(help="Montagem ORIGEM=DESTINO (repetível).")
     ] = None,
@@ -131,6 +134,7 @@ def retencao_relatorio(
             raiz_gold=raiz_gold,
             prefixos=prefixo or [],
             saida=saida,
+            servidos=servido or [],
             conferir_sha=conferir_sha,
             travas=trava or [],
         )
@@ -157,6 +161,9 @@ def retencao_aplicar(
     trava: Annotated[
         list[Path] | None, typer.Option(help="Arquivo --trava do orquestrador (repetível).")
     ] = None,
+    servido: Annotated[
+        list[str] | None, typer.Option(help="ID de release servido por uma API viva (repetível).")
+    ] = None,
     max_lotes: Annotated[int, typer.Option(min=1, help="Limite de tabelas nesta chamada.")] = 1,
     executar: Annotated[
         bool, typer.Option("--executar", help="Marca os releases e apaga os arquivos aprovados.")
@@ -173,6 +180,7 @@ def retencao_aplicar(
             raiz_gold=raiz_gold,
             prefixos=prefixo or [],
             travas=trava or [],
+            servidos=servido or [],
             max_lotes=max_lotes,
             executar=executar,
         )

@@ -427,7 +427,7 @@ class Execucao:
         pilha: ExitStack,
     ) -> None:
         _travar(pilha, self.travas)
-        dados = gold._ler_catalogos(self.catalogos)
+        dados = gold._ler_catalogos(self.catalogos, self.resumo.get("servidos", []))
         if dados.nomes != self.resumo["catalogos"]:
             raise RetencaoError("Catálogos diferentes do relatório.")
         travas = self.travas.copy()
@@ -539,6 +539,7 @@ def aplicar(
     travas: Sequence[Path] = (),
     max_lotes: int = 1,
     executar: bool = False,
+    servidos: Sequence[str] = (),
 ) -> Registro:
     """Reconfere e, somente com autorização explícita, aplica até max_lotes tabelas."""
     if not aprovado_por.strip() or max_lotes < 1:
@@ -549,6 +550,8 @@ def aplicar(
         resumo = json.loads((relatorio / "resumo.json").read_bytes())
         if str(raiz) != resumo["raiz_gold"] or montagens != gold._prefixos(resumo["prefixos"]):
             raise RetencaoError("Raiz ou prefixos diferentes do relatório.")
+        if gold.normalizar_servidos(servidos) != resumo.get("servidos", []):
+            raise RetencaoError("Releases servidos diferentes do relatório.")
         conteudo = lista.read_bytes()
         identidade = {
             "lista": str(lista.resolve()),

@@ -138,7 +138,10 @@ def _interromper_apos_unlink(
         aplicar(**opcoes, executar=True)
 
 
-def test_novo_titular_em_tabela_ja_protegida_cancela_o_lote(tmp_path: Path, engine: Engine) -> None:
+@pytest.mark.parametrize("ativar", [False, True])
+def test_novo_titular_em_tabela_ja_protegida_cancela_o_lote(
+    tmp_path: Path, engine: Engine, ativar: bool
+) -> None:
     raiz = tmp_path / "gold"
     fato, saida = raiz / "fato", tmp_path / "relatorio"
     servico = PublicationService(engine, DeltaReader(), actor="teste")
@@ -156,7 +159,12 @@ def test_novo_titular_em_tabela_ja_protegida_cancela_o_lote(tmp_path: Path, engi
     relatorio(**opcoes, saida=saida)
     lista = saida / "elegiveis.jsonl"
     sobra = Path(json.loads(lista.read_text())["caminho"])
-    servico.definir_papel(releases[1], "insercao", "teste", "teste")
+    if ativar:
+        servico.validate(releases[1])
+        servico.activate(releases[1])
+        assert not servico.papeis_do_release(releases[1])
+    else:
+        servico.definir_papel(releases[1], "insercao", "teste", "teste")
     with pytest.raises(RetencaoError, match="papel novo"):
         aplicar(
             **opcoes,

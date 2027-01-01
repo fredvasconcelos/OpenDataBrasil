@@ -141,6 +141,10 @@ Parquet por hash, criar hardlinks, reescrever logs ou mover tabelas vivas.
 
 ### 2.6. Execução segura
 
+O relatório e a aplicação protegem também o release `active` de cada escopo do catálogo
+vivo e os releases indicados pelos argumentos `--servido` gerados por
+`infrastructure/scripts/releases_servidos.sh`.
+
 1. **Relatório por padrão.** `odb gold retencao relatorio` grava o inventário
    elegível (caminho, bytes, SHA-256, tabela, releases que citavam) e não apaga
    nada.

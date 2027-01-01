@@ -5,10 +5,11 @@ import json
 import os
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from sqlalchemy import Engine
 
 from odb_catalog import PostgresAdvisoryLock, PublicationService, TableVersion
@@ -45,6 +46,73 @@ def _coletar(tmp_path: Path, dados: Catalogos, *travas: Path) -> Path:
             travas=travas,
         )
     return saida
+
+
+def test_ativo_do_vivo_e_servido_do_historico_preservam_versoes(tmp_path: Path) -> None:
+    raiz, saida = tmp_path / "gold", tmp_path / "saida"
+    tabela = raiz / "fato"
+    ativo, servido, antigo, titular = (str(uuid4()) for _ in range(4))
+    for i in range(4):
+        write_deltalake(tabela, make_frame([i]).to_arrow(), mode="overwrite")
+    uri = tabela.as_uri()
+    papeis = MagicMock(release_id=titular, papeis=["vitrine"])
+    with (
+        patch("odb_catalog.retencao_gold.create_engine") as criar,
+        patch("odb_catalog.retencao_gold.current_revision", return_value="0007"),
+        patch.object(PublicationService, "papeis", return_value=[papeis]) as ler_papeis,
+    ):
+        conn = criar.return_value.connect.return_value.__enter__.return_value
+        conn.scalar.return_value = True
+        conn.execute.side_effect = [
+            [],  # Travas do catálogo vivo.
+            [(ativo, True), (titular, True), (antigo, False)],
+            [(ativo, "fato", uri, 0), (titular, "fato", uri, 2), (antigo, "fato", uri, 3)],
+            [(servido, "fato", uri, 1), (antigo, "fato", uri, 3)],
+        ]
+        relatorio(
+            catalogos=["postgresql:///vivo", "postgresql:///historico"],
+            raiz_gold=raiz,
+            prefixos=[f"{raiz}={raiz}"],
+            saida=saida,
+            servidos=[titular, servido, servido],
+        )
+    ler_papeis.assert_called_once()
+    assert conn.execute.call_args_list[1].args[1] == {"ativo": "active"}
+    assert papeis.papeis == ["vitrine"]
+    protegidos = json.loads((saida / "protegidos.json").read_text())
+    assert {r["release_id"]: r["papeis"] for r in protegidos} == {
+        ativo: ["ativo"],
+        servido: ["servido"],
+        titular: ["vitrine", "ativo", "servido"],
+    }
+    resumo = json.loads((saida / "resumo.json").read_text())
+    assert resumo["servidos"] == sorted({titular, servido})
+    assert not resumo["bloqueios"]
+    [sobra] = _linhas(saida, "elegiveis.jsonl")
+    assert sobra["classe"] == "sobra_de_versao"
+    assert [sobra["caminho"]] == DeltaTable(tabela, version=3).file_uris()
+
+
+@pytest.mark.parametrize("prefixo", [True, False])
+def test_servido_exige_uuid_completo_de_release_conhecido(tmp_path: Path, prefixo: bool) -> None:
+    rid = str(uuid4())
+    raiz, saida = tmp_path / "gold", tmp_path / "saida"
+    raiz.mkdir()
+    with (
+        patch("odb_catalog.retencao_gold.create_engine") as criar,
+        patch("odb_catalog.retencao_gold._ler_vivo"),
+    ):
+        conn = criar.return_value.connect.return_value.__enter__.return_value
+        conn.execute.return_value = [(rid, "fato", "/base/fato", 0)]
+        with pytest.raises(RetencaoError, match="Release servido não encontrado"):
+            relatorio(
+                catalogos=["postgresql:///vivo"],
+                raiz_gold=raiz,
+                prefixos=[],
+                saida=saida,
+                servidos=[rid[:8] if prefixo else str(uuid4())],
+            )
+    assert not saida.exists()
 
 
 def test_aposentada_inteira_e_sem_referencia_separada(tmp_path: Path) -> None:
