@@ -133,6 +133,10 @@ vigentes: 14.056 partições promovidas e 87 repetidas, que só guardam recibos 
 `recibos/<lote>/`, sem erro. Os 158,4 GB viraram 2,3 GB (−98,6 %). O inventário seguinte
 conferiu os 24.182 conteúdos. Oito lotes não integrados, ou da fila da O3, ficaram sem
 compressão.
+Na mesma data, esses oito lotes entraram numa B3b, pelo critério do §2.3.3 (lote fechado e
+conciliado, com partições integradas num release ou impedidas por decisão registrada):
+10.131 promovidas, 41 repetidas e 35,4 GB que viraram 0,55 GB. As 24.315 partições ficaram no
+volume.
 
 ## 4. Decisões para o mantenedor
 

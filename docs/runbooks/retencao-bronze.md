@@ -109,15 +109,20 @@ odb bronze registrar --inventario /saida/b0-<data> --localizador /logs=data/logs
 
 ## 3. Escolher os lotes integrados
 
-Um lote entra na promoção quando **todas** as suas partições têm tabela e períodos presentes
-nos índices de metadados dos releases com papel (a vitrine e o de inserção vigentes). Os
+Um lote entra na promoção quando está **fechado e conciliado**: cada partição tem tabela e
+períodos num release (o da vitrine, o de inserção ou um release `validated` da própria
+frente), ou está impedida por decisão registrada (por exemplo, tabela que publica texto e
+espera um contrato categórico). Lote em captura ou com partição sem destino decidido fica
+de fora. Os
 formatos de período diferem: na captura `YYYYMM` e `YYYY0Q`, no índice `YYYYMmm`, `YYYYTq` e
 `YYYYSn`. Normalize antes de comparar.
 
 - Use o campo `lote` do inventário como unidade. Subpastas como `captura-e7/`, `captura2/` e
   `staging56/` são lotes próprios, assim como `…/recuperacao472-20261212/lote-001`, que fica
   dentro de outro lote.
-- Deixe de fora os lotes da fila do orquestrador em andamento, mesmo integrados.
+- Lotes do orquestrador entram quando já estão aceitos e a fila usa uma imagem com a V3
+  (`--imagem` dos próximos lotes). Uma imagem anterior falha com `CorpoAusenteError` ao ler um
+  corpo promovido; não lê nada errado.
 - Grave o critério e a lista (`criterio.json`, `lotes.txt`) na pasta de evidências da onda.
 
 ## 4. Promover e comprimir (B3)
@@ -219,8 +224,15 @@ SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 | 01/01/2027 | B1 | 3.838 `lakehouse/` de lotes integrados e o temporário da 4412 removidos (7,2 GB) | `docs-local/retencao/b1-20270101/` |
 | 01/01/2027 | B2 | cópia do `retomada-sidra-20261210/lote-002`: 762,5 → 20,5 MB (−97,3 %), Silver idêntica | `docs-local/retencao/b2-20270101/` |
 | 01/01/2027 | B3 | 266 lotes, 14.056 promovidas e 87 repetidas, 0 erro; 158,4 → 2,3 GB; inventário seguinte com os 24.182 SHAs | `docs-local/retencao/b3-20270101/`, `b0-pos-b3-20270101/` |
+| 01/01/2027 | B3b | os 8 lotes restantes, pelo critério da seção 3: 10.131 promovidas e 41 repetidas, 0 erro; 35,4 → 0,55 GB. Todas as 24.315 partições ficaram no volume, com os 24.182 SHAs conferidos | `docs-local/retencao/b3b-20270101/`, `b0-pos-b3b-20270101/` |
 
-Ficaram sem compressão na B3 oito lotes: `carga-sidra-20261203`, por duas partições da
-tabela 6819 fora dos releases; os cinco da fila do orquestrador; `remessa-contratos-20261207/
-captura-e6`, por uma partição; e `pia-produto-20261207/captura2`, pelo período 2024 da tabela
-10476.
+Na B3b entraram os oito lotes que a B3 deixou de fora. São eles: `carga-sidra-20261203`, com
+duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do orquestrador;
+`remessa-contratos-20261207/captura-e6`, com uma partição da 9044 impedida por publicar
+"Sim/Não"; e `pia-produto-20261207/captura2`, com a 10476 de 2024 no release `6ec0608a`, que
+está `validated`.
+
+Ficaram em `data/logs` 67 `values.json` de capturas interrompidas antes do `capture.json`
+(121 MB). Sem recibo, não há SHA de referência, e o inventário não as conta. Em 42 delas, o
+conteúdo já está registrado em outra partição; as outras 25 são inéditas e esperam uma
+decisão.
