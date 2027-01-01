@@ -60,7 +60,8 @@ Com um release ativo, o perfil `web` atende o portal em `localhost:3000` e a API
 - [Catálogo IBGE](docs/data_catalog/ibge.md)
 - [Contas públicas: dicionários e fontes oficiais](docs/data_catalog/contas-publicas.md)
 - [Ingestão](docs/runbooks/ingestao.md), [Silver](docs/runbooks/silver.md),
-  [Gold](docs/runbooks/gold.md), [exportação](docs/runbooks/exportacao.md)
+  [Gold](docs/runbooks/gold.md), [exportação](docs/runbooks/exportacao.md),
+  [retenção da Bronze](docs/runbooks/retencao-bronze.md)
 - [API](docs/runbooks/api.md), [portal](docs/runbooks/portal.md),
   [atualização](docs/runbooks/atualizacao.md), [Vitrine](docs/runbooks/vitrine.md)
 - [Como contribuir e validar alterações](CONTRIBUTING.md)
