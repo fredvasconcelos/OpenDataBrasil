@@ -332,7 +332,11 @@ SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 As ondas B0 a B7 terminaram em 02/01/2027. Fica a rotina:
 
 - lote promovido depois do último conjunto do volume no `E:` tem **cópia única** até entrar
-  num conjunto novo (`volume-bronze-AAAAMMDD<letra>`), gravado e relido como na seção 6;
+  num conjunto novo (`volume-bronze-AAAAMMDD<letra>`), gravado e relido como na seção 6. O
+  incremental grava só o que entrou desde as últimas somas e recusa se um arquivo antigo mudou
+  ou sumiu: `docs-local/retencao/incremental-volume-e.sh <somas-anteriores> <letra>` (as
+  somas mais recentes ficam em `docs-local/retencao/incremental-<AAAAMMDD><letra>/somas-agora.txt`).
+  Rode ao fim de cada lote da O3 que promova partições;
 - os recibos de `data/logs` de um lote fechado entram num conjunto de recibos novo;
 - a compressão (seção 7) vale para a SIDRA curada nova que entrar como `stored`.
 
@@ -351,6 +355,7 @@ As ondas B0 a B7 terminaram em 02/01/2027. Fica a rotina:
 | 02/01/2027 | B4 | 10.495 JSON `stored` da SIDRA curada: 54,4 → 1,12 GB (−97,9 %), 0 ausente, 0 divergente; releitura integral e 13.253 artefatos `stored` do volume conferidos; +10.495 linhas gzip em `bronze_blob`; 64 da quarentena sem compressão. `ibge-sidra/` de 52,0 para 1,2 GB | `docs-local/retencao/b4-20270102/` |
 | 02/01/2027 | B7 | encerrada sem remoção: a B3 já guardava só os recibos das 128 repetidas na mesma chave; restam 5 conteúdos iguais entre tabelas diferentes (0,13 MB), mantidos | — |
 | 02/01/2027 | conjunto pós-B4 | `volume-bronze-20270102b` no `E:` pela rota do WSL (bind do `E:` preso no Docker): 86.000 arquivos, 20,95 GB, 5 fatias, conferidos contra as somas lidas no volume; cobre a Bronze comprimida e o que a O3 promoveu até então | `docs-local/retencao/b4-20270102/` |
+| 02/01/2027 | incremental c | `volume-bronze-20270102c`: 2.513 arquivos (158 MB) promovidos pela O3 depois do conjunto pós-B4, conferidos; os 86.000 anteriores sem mudança | `docs-local/retencao/incremental-20270102c/` |
 
 Na B3b entraram os oito lotes que a B3 deixou de fora. São eles: `carga-sidra-20261203`, com
 duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do orquestrador;
