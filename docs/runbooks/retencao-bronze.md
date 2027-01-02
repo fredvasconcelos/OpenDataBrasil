@@ -16,6 +16,7 @@ por padrão e só gravam com `--executar`.
 | Recibos de uma chave repetida | `…/<chave>/recibos/<lote-slug>/` no destino |
 | Índice do lote | `data/logs/<lote>/captura-localizadores.json` (caminho antigo → destino, SHA) |
 | Registro no catálogo | `operations.bronze_blob` (um por conteúdo) e `operations.bronze_capture` (um por partição capturada), migração 0008 |
+| Backup externo (B5) | HD externo `E:` (exFAT), em `E:\OpenDataBrasil-arquivo\bronze-b5\<conjunto>\`, no WSL `/mnt/e/OpenDataBrasil-arquivo/bronze-b5/` |
 
 `<chave>` é o `partition_sha256` da partição (o nome da pasta). `<N>` é o número da tabela,
 mesmo quando a pasta de origem se chama `t8159-vars-b5b3fd55` ou `t2609-history`.
@@ -31,8 +32,9 @@ mesmo quando a pasta de origem se chama `t8159-vars-b5b3fd55` ou `t2609-history`
   `mtime=0`, determinístico).
 - Só se comprime **lote integrado** (§2.3.3). Lote em captura, sem conciliação ou da fila do
   orquestrador fica como está.
-- `data/logs` não é descartável enquanto guardar originais. Não apague `backups/bronze/`
-  antes de existir cópia verificada fora do SSD (B5/B6).
+- `data/logs` não é descartável enquanto guardar originais. A segunda cópia da Bronze fica
+  no HD externo (seção 6); desde a B6 não há `backups/bronze/` no SSD. Um lote novo só deixa
+  de ter cópia única quando entra num conjunto conferido no `E:`.
 
 ## Pré-requisitos
 
@@ -170,6 +172,59 @@ e `verified_at`.
 5. **Pilhas locais:** portal e API respondem (`/health`), porque não leem a Bronze.
 6. Guarde `SHA256SUMS` das evidências (critério, lista, ensaio, execução, diário).
 
+## 6. Backup externo (B5)
+
+O segundo meio é o HD externo `E:`, fora do SSD interno. Por enquanto ficam só a Fábrica e
+esse HD; o servidor doméstico não recebe cópia da Bronze. Cada conjunto é um diretório com
+fatias `fatia-NNNN.tar` de até 4 GiB, `manifesto.jsonl` (nome, bytes, SHA-256 e fatia de cada
+arquivo), `links.jsonl` quando há links, `resumo.json` e `SHA256SUMS`. Poucos arquivos
+grandes atravessam bem o exFAT pelo WSL, que não guarda permissões nem links.
+
+**Montar o `E:` no WSL.** Se `ls /mnt/e` responder "No such device", a montagem caiu
+(disco reconectado). O mantenedor remonta, porque pede senha:
+
+```bash
+sudo umount -l /mnt/e; sudo mount -t drvfs E: /mnt/e -o uid=1000,gid=1000
+```
+
+O Docker enxerga `/mnt/e/...` como bind mount comum. O caminho `/run/desktop/mnt/host/e`
+**não** é o HD: ele cria uma pasta vazia na VM do Docker.
+
+**Comandos** (imagem com a V4, código montado como na seção de ambiente; `/externo` é
+`/mnt/e/OpenDataBrasil-arquivo/bronze-b5`):
+
+```bash
+# ensaio: só mede
+odb bronze backup-gravar --raiz bronze=/lakehouse/bronze --destino /externo --nome volume-bronze-AAAAMMDD
+# grava (em <nome>.parcial, renomeia no fim; nunca sobrescreve; apaga a própria parcial se falhar)
+odb bronze backup-gravar ... --executar
+# relê tudo e compara com o catálogo
+odb bronze backup-conferir --conjunto /externo/volume-bronze-AAAAMMDD --esperados /saida/esperados.jsonl
+# restaura um prefixo num diretório vazio, conferindo o SHA de cada arquivo
+odb bronze backup-restaurar --conjunto /externo/... --prefixo bronze/cgu-arquivos/ --alvo /restauracao/00
+```
+
+Para os recibos de `data/logs`, use `--raiz logs=/logs`, os `--incluir` de cada recibo
+(`capture.json`, `attempt-*.json`, `captura-localizadores.json`, `plan.json`, `values.json`)
+e `--registrar-links` (há pastas-apelido por link). Deixe de fora, com `--excluir
+logs/<lote>`, todo lote **em captura**: o comando recusa um arquivo que muda durante a
+leitura, e um lote aberto entra no conjunto seguinte, depois de fechado.
+
+**Lista esperada.** Monte um JSONL `{"nome", "sha256"}` com o que o catálogo diz estar no
+volume: `operations.bronze_blob` (`locator_primary` em `/lakehouse/bronze/`, SHA
+`stored_sha256`) e, só leitura, `operations.bronze_artifact` (`storage_uri` em
+`/lakehouse/bronze/`, `checksum_sha256`), trocando o prefixo `/lakehouse/bronze/` por
+`bronze/`. A conferência falha se algum faltar ou divergir.
+
+**Aceite da B5:** releitura integral sem divergência, lista esperada completa e uma
+restauração por fonte, em diretório temporário, com os corpos SIDRA lidos pelo
+`abrir_corpo`. Os dumps do catálogo (`backups/catalogo-*`) vão num conjunto próprio.
+
+**B6 (feita em 02/01/2027).** Antes de apagar `backups/bronze/`, o `conferir_b6.py` das
+evidências confirmou que cada arquivo tinha cópia com o mesmo SHA no conjunto do volume, e o
+catálogo não tinha localizador para essa pasta. A lista dos arquivos apagados ficou em
+`b6-lista-antes-remocao.tsv`.
+
 ## Como os leitores acham um corpo
 
 `abrir_corpo(pasta)` é a única porta de leitura (`sidra_batch`, Silver, scripts de carga):
@@ -212,8 +267,6 @@ SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 | Onda | Condição | Observação |
 |---|---|---|
 | B4 | perfil por fonte | compressão dos JSON já no volume Bronze (SIDRA curada); DBC, ZIP e Parquet não recebem gzip |
-| B5 | disco externo (D3) | backup completo com manifesto, leitura integral e teste de restauração por fonte |
-| B6 | B5 verificado | sai `backups/bronze/` do SSD |
 | B7 | registro com localizadores | deduplicação das partições repetidas na origem, mantendo os recibos |
 
 ## Histórico
@@ -226,6 +279,8 @@ SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 | 01/01/2027 | B3 | 266 lotes, 14.056 promovidas e 87 repetidas, 0 erro; 158,4 → 2,3 GB; inventário seguinte com os 24.182 SHAs | `docs-local/retencao/b3-20270101/`, `b0-pos-b3-20270101/` |
 | 01/01/2027 | B3b | os 8 lotes restantes, pelo critério da seção 3: 10.131 promovidas e 41 repetidas, 0 erro; 35,4 → 0,55 GB. Todas as 24.315 partições ficaram no volume, com os 24.182 SHAs conferidos | `docs-local/retencao/b3b-20270101/`, `b0-pos-b3b-20270101/` |
 | 02/01/2027 | órfãs | 67 `values.json` sem `capture.json` classificados; 42 repetidas removidas (119,5 MB), 25 mantidas (ver abaixo) | `docs-local/retencao/orfas-20270101/` |
+| 02/01/2027 | B5 | três conjuntos no `E:`: volume Bronze (85.724 arquivos, 74,2 GB, 18 fatias, 15 min), recibos de `data/logs` (61.783 arquivos e 3.537 links, sem os dois lotes em captura) e dumps do catálogo (57 arquivos). Releitura integral sem divergência, 37.500 registros do catálogo conferidos, restauração das 8 fontes; os 13.206 arquivos de `backups/bronze/` cobertos | `docs-local/retencao/b5-20270102/` |
+| 02/01/2027 | B6 | `backups/bronze/` removido do SSD (13.206 arquivos, 70,0 GB), todos com cópia idêntica no `E:`; WSL 858 → 928 GB livres | `docs-local/retencao/b5-20270102/` (`b6-*`) |
 
 Na B3b entraram os oito lotes que a B3 deixou de fora. São eles: `carga-sidra-20261203`, com
 duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do orquestrador;

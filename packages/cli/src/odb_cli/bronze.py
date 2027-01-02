@@ -12,6 +12,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from odb_catalog import make_engine
 from odb_catalog.bronze_registro import RegistroInvalidoError, registrar, registrar_promocao
 from odb_common.settings import load_settings
+from odb_ingestion.bronze_backup import (
+    BackupInvalidoError,
+    como_dict,
+    comparar_esperados,
+    conferir_conjunto,
+    gravar_conjunto,
+    listar_arquivos,
+    restaurar_prefixo,
+)
 from odb_ingestion.bronze_inventario import InventarioInvalidoError, inventariar
 from odb_ingestion.bronze_promocao import PromocaoParticao, RelatorioLote, promover_lote
 
@@ -138,3 +147,105 @@ def promover(
     )
     if total["erros"]:
         raise typer.Exit(1)
+
+
+def _raizes(valores: list[str]) -> dict[str, Path]:
+    raizes: dict[str, Path] = {}
+    for valor in valores:
+        rotulo, sep, caminho = valor.partition("=")
+        if not sep or not rotulo or not caminho or rotulo in raizes:
+            raise typer.BadParameter(f"Use ROTULO=CAMINHO, com rótulo único: {valor!r}")
+        raizes[rotulo] = Path(caminho)
+    return raizes
+
+
+@bronze_app.command("backup-gravar")
+def backup_gravar(
+    *,
+    raiz: Annotated[
+        list[str], typer.Option(help="ROTULO=CAMINHO de uma raiz de origem. Pode ser repetida.")
+    ],
+    destino: Annotated[Path, typer.Option(help="Diretório do meio externo.")],
+    nome: Annotated[str, typer.Option(help="Nome novo do conjunto.")],
+    incluir: Annotated[
+        list[str] | None,
+        typer.Option(help="Padrão do nome de arquivo a incluir. Pode ser repetido."),
+    ] = None,
+    fatia_gib: Annotated[float, typer.Option(help="Tamanho máximo de cada fatia, em GiB.")] = 4.0,
+    excluir: Annotated[
+        list[str] | None,
+        typer.Option(help="Nome no conjunto (ROTULO/caminho) a deixar de fora. Pode ser repetido."),
+    ] = None,
+    registrar_links: Annotated[
+        bool,
+        typer.Option(
+            "--registrar-links", help="Anota os links simbólicos em links.jsonl em vez de recusar."
+        ),
+    ] = False,
+    executar: Annotated[
+        bool, typer.Option("--executar", help="Grava o conjunto. Sem ele, só mede.")
+    ] = False,
+) -> None:
+    """Grava um conjunto de backup com manifesto e SHA-256 por arquivo (B5)."""
+    try:
+        links: list[dict[str, str]] | None = [] if registrar_links else None
+        entradas = listar_arquivos(
+            _raizes(raiz), incluir=incluir or (), excluir=excluir or (), links=links
+        )
+        relatorio = gravar_conjunto(
+            entradas,
+            destino,
+            nome=nome,
+            executar=executar,
+            fatia_bytes=int(fatia_gib * 1024**3),
+            links=links or (),
+        )
+    except (BackupInvalidoError, OSError) as exc:
+        typer.echo(f"Falha no backup da Bronze: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(como_dict(relatorio), ensure_ascii=False))
+
+
+@bronze_app.command("backup-conferir")
+def backup_conferir(
+    *,
+    conjunto: Annotated[Path, typer.Option(help="Diretório do conjunto gravado.")],
+    esperados: Annotated[
+        Path | None,
+        typer.Option(help="JSONL com nome e sha256 esperados (por exemplo, do catálogo)."),
+    ] = None,
+) -> None:
+    """Relê o conjunto inteiro e confere cada arquivo e cada fatia."""
+    try:
+        relatorio = conferir_conjunto(conjunto)
+        saida = como_dict(relatorio)
+        ok = relatorio.ok
+        if esperados is not None:
+            with esperados.open(encoding="utf-8") as arquivo:
+                pares = [(str(d["nome"]), str(d["sha256"])) for d in map(json.loads, arquivo)]
+            comparacao = comparar_esperados(conjunto, pares)
+            saida["esperados"] = {"total": len(pares), **comparacao}
+            ok = ok and not comparacao["ausentes"] and not comparacao["divergentes"]
+            saida["ok"] = ok
+    except (BackupInvalidoError, OSError, KeyError, ValueError) as exc:
+        typer.echo(f"Falha na conferência do backup: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(saida, ensure_ascii=False))
+    if not ok:
+        raise typer.Exit(1)
+
+
+@bronze_app.command("backup-restaurar")
+def backup_restaurar(
+    *,
+    conjunto: Annotated[Path, typer.Option(help="Diretório do conjunto gravado.")],
+    prefixo: Annotated[str, typer.Option(help="Prefixo dos nomes a restaurar.")],
+    alvo: Annotated[Path, typer.Option(help="Diretório vazio que recebe os arquivos.")],
+) -> None:
+    """Restaura um prefixo do conjunto e confere o SHA de cada arquivo."""
+    try:
+        relatorio = restaurar_prefixo(conjunto, prefixo=prefixo, alvo=alvo)
+    except (BackupInvalidoError, OSError) as exc:
+        typer.echo(f"Falha na restauração do backup: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(como_dict(relatorio), ensure_ascii=False))

@@ -168,3 +168,79 @@ def test_promover_falha_com_relatorio_e_preserva_origem(tmp_path: Path) -> None:
     assert resultado.exit_code == 1
     assert json.loads(resultado.output)["total"]["erros"] == 1
     assert (pasta / "values.json").read_bytes() == b"[]"
+
+
+def test_comandos_de_backup_gravam_conferem_e_restauram(tmp_path: Path) -> None:
+    origem = tmp_path / "bronze" / "cgu"
+    origem.mkdir(parents=True)
+    (origem / "a.zip").write_bytes(b"conteudo")
+    externo = tmp_path / "externo"
+    externo.mkdir()
+    runner = CliRunner()
+    base = ["bronze", "backup-gravar", "--raiz", f"bronze={tmp_path / 'bronze'}"]
+    base += ["--destino", str(externo), "--nome", "b5"]
+
+    ensaio = runner.invoke(app, base)
+    assert ensaio.exit_code == 0, ensaio.output
+    assert json.loads(ensaio.output)["executado"] is False
+    assert not (externo / "b5").exists()
+
+    gravado = runner.invoke(app, [*base, "--executar"])
+    assert gravado.exit_code == 0, gravado.output
+    assert json.loads(gravado.output)["arquivos"] == 1
+
+    esperados = tmp_path / "esperados.jsonl"
+    nome = "bronze/cgu/a.zip"
+    esperados.write_text(
+        json.dumps({"nome": nome, "sha256": sha256(b"conteudo").hexdigest()})
+        + "\n"
+        + json.dumps({"nome": "bronze/cgu/b.zip", "sha256": "0" * 64})
+        + "\n"
+    )
+    conjunto = str(externo / "b5")
+    conferido = runner.invoke(app, ["bronze", "backup-conferir", "--conjunto", conjunto])
+    assert conferido.exit_code == 0, conferido.output
+    assert json.loads(conferido.output)["ok"] is True
+    com_esperados = runner.invoke(
+        app, ["bronze", "backup-conferir", "--conjunto", conjunto, "--esperados", str(esperados)]
+    )
+    assert com_esperados.exit_code == 1
+    assert json.loads(com_esperados.output)["esperados"]["ausentes"] == ["bronze/cgu/b.zip"]
+
+    alvo = tmp_path / "restaurado"
+    restaurado = runner.invoke(
+        app,
+        [
+            "bronze",
+            "backup-restaurar",
+            "--conjunto",
+            conjunto,
+            "--prefixo",
+            "bronze/",
+            "--alvo",
+            str(alvo),
+        ],
+    )
+    assert restaurado.exit_code == 0, restaurado.output
+    assert (alvo / nome).read_bytes() == b"conteudo"
+
+    repetido = runner.invoke(app, [*base, "--executar"])
+    assert repetido.exit_code == 1
+    assert "já existe" in repetido.output
+
+
+def test_backup_recusa_raiz_mal_formada(tmp_path: Path) -> None:
+    resultado = CliRunner().invoke(
+        app,
+        [
+            "bronze",
+            "backup-gravar",
+            "--raiz",
+            str(tmp_path),
+            "--destino",
+            str(tmp_path),
+            "--nome",
+            "b5",
+        ],
+    )
+    assert resultado.exit_code != 0

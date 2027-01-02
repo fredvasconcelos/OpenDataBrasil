@@ -1,6 +1,6 @@
 # ADR-0070 — Retenção da Bronze: capturas, backup e compressão
 
-Estado: **aprovada pelo mantenedor em 31/12/2026, com D1–D4 como propostas (gzip, volume Bronze, disco externo a indicar, comprimir antes do backup); B0, B1, B2 e B3 executadas em 01/01/2027 (ver §3); B4–B7 pendentes.**
+Estado: **aprovada pelo mantenedor em 31/12/2026, com D1–D4 como propostas (gzip, volume Bronze, disco externo a indicar, comprimir antes do backup); B0, B1, B2 e B3 executadas em 01/01/2027, B5 e B6 em 02/01/2027 (ver §3); D3 respondida: o E:; B4 e B7 pendentes.**
 Relacionadas: ADR-0069 (retenção da Gold), auditoria de 13/12
 (`docs/relatorios/2026-12-13-auditoria-copias-armazenamento.md`, §4 e §6), proposta de
 armazenamento de 13/12 (`docs/architecture/proposta-otimizacao-armazenamento-2026-12-13.md`,
@@ -89,8 +89,8 @@ Três riscos:
 
 ### 2.4. Backup em outro meio
 
-- O destino é um disco fora do SSD interno, hoje o E:. **Não há destino disponível
-  agora**, e isso bloqueia a onda B5.
+- O destino é um disco fora do SSD interno: o HD externo E: (D3, respondida em
+  02/01/2027). Por ora, a Bronze fica só na Fábrica e nesse HD.
 - Com a compressão, a Bronze inteira deve caber em cerca de 15 a 25 GB (estimativa a
   confirmar no piloto). Um backup externo completo fica barato, e um segundo meio
   (outro disco) passa a ser viável sem custo de serviço.
@@ -137,6 +137,17 @@ Na mesma data, esses oito lotes entraram numa B3b, pelo critério do §2.3.3 (lo
 conciliado, com partições integradas num release ou impedidas por decisão registrada):
 10.131 promovidas, 41 repetidas e 35,4 GB que viraram 0,55 GB. As 24.315 partições ficaram no
 volume.
+
+**Execução em 02/01/2027.** A **B5** veio antes da B4, como a D4 permite quando há espaço
+externo, para acabar logo com a cópia única. O comando `odb bronze backup-gravar` (V4) gravou
+no E: três conjuntos em fatias tar com manifesto e SHA-256 por arquivo: o volume Bronze
+(85.724 arquivos, 74,2 GB), os recibos de `data/logs` (61.783 arquivos e 3.537 links anotados,
+sem os dois lotes que outra sessão capturava) e os dumps do catálogo. A releitura integral
+não achou divergência, os 37.500 registros do catálogo que apontam para o volume estão no
+conjunto com o mesmo SHA, e uma restauração por fonte (8 fontes) voltou conferida, com os
+corpos SIDRA lidos pelo `abrir_corpo`. Os 13.206 arquivos de `backups/bronze/` (70,0 GB) têm
+cópia idêntica no E:. Com a aprovação do mantenedor, a **B6** apagou essa pasta no mesmo dia
+(70,0 GB), e cada original segue em dois meios: o volume no SSD e o HD externo.
 
 ## 4. Decisões para o mantenedor
 
