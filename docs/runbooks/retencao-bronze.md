@@ -180,18 +180,29 @@ fatias `fatia-NNNN.tar` de até 4 GiB, `manifesto.jsonl` (nome, bytes, SHA-256 e
 arquivo), `links.jsonl` quando há links, `resumo.json` e `SHA256SUMS`. Poucos arquivos
 grandes atravessam bem o exFAT pelo WSL, que não guarda permissões nem links.
 
-**Montar o `E:` no WSL.** Se `ls /mnt/e` responder "No such device", a montagem caiu
-(disco reconectado). O mantenedor remonta, porque pede senha:
+**Montar o `E:` no WSL.** O disco cai sozinho de tempos em tempos (USB ou repouso do HD):
+`ls /mnt/e` responde "No such device", embora o Windows mostre o `E:` saudável. Remonte
+antes de cada uso, sem senha:
 
 ```bash
-sudo umount -l /mnt/e; sudo mount -t drvfs E: /mnt/e -o uid=1000,gid=1000
+sudo -n /usr/local/sbin/odb-montar-e
 ```
 
-O Docker enxerga `/mnt/e/...` como bind mount comum. O caminho `/run/desktop/mnt/host/e`
-**não** é o HD: ele cria uma pasta vazia na VM do Docker.
+O script (dono root, em `/usr/local/sbin`) só age se a montagem estiver quebrada: tira as
+montagens velhas e monta `E:` com `uid=1000,gid=1000`. A regra
+`/etc/sudoers.d/odb-montar-e` libera só ele, sem argumentos; nenhuma senha fica guardada.
+Instalado pelo mantenedor em 02/01/2027; para desfazer, apague os dois arquivos.
 
-**Comandos** (imagem com a V4, código montado como na seção de ambiente; `/externo` é
-`/mnt/e/OpenDataBrasil-arquivo/bronze-b5`):
+**Docker e o `E:`.** Monte a raiz, `-v /mnt/e:/e`, e use
+`/e/OpenDataBrasil-arquivo/bronze-b5` dentro do contêiner. Se o disco cair enquanto um
+contêiner usa um caminho, o Docker Desktop guarda uma entrada velha desse caminho e recusa o
+bind depois ("error while creating mount source path … file exists"), mesmo com o WSL já
+remontado. Nesse caso, monte outro caminho do disco (a raiz ou o pai); a entrada só some ao
+reiniciar o Docker Desktop, o que pede o ok do mantenedor. O caminho
+`/run/desktop/mnt/host/e` **não** é o HD: ele cria uma pasta vazia na VM do Docker.
+
+**Comandos** (imagem com a V4, código montado como na seção de ambiente, `-v /mnt/e:/e`;
+abaixo, `/externo` é `/e/OpenDataBrasil-arquivo/bronze-b5`):
 
 ```bash
 # ensaio: só mede
