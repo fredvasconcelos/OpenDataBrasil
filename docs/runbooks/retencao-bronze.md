@@ -336,7 +336,9 @@ As ondas B0 a B7 terminaram em 02/01/2027. Fica a rotina:
   incremental grava só o que entrou desde as últimas somas e recusa se um arquivo antigo mudou
   ou sumiu: `docs-local/retencao/incremental-volume-e.sh <somas-anteriores> <letra>` (as
   somas mais recentes ficam em `docs-local/retencao/incremental-<AAAAMMDD><letra>/somas-agora.txt`).
-  Rode ao fim de cada lote da O3 que promova partições;
+  Se o `E:` cair na releitura ("Input/output error"), o script remonta e relê uma vez; a
+  cópia temporária só sai depois da releitura conferida. Rode ao fim de cada lote da O3 que
+  promova partições;
 - os recibos de `data/logs` de um lote fechado entram num conjunto de recibos novo;
 - a compressão (seção 7) vale para a SIDRA curada nova que entrar como `stored`.
 
@@ -356,6 +358,7 @@ As ondas B0 a B7 terminaram em 02/01/2027. Fica a rotina:
 | 02/01/2027 | B7 | encerrada sem remoção: a B3 já guardava só os recibos das 128 repetidas na mesma chave; restam 5 conteúdos iguais entre tabelas diferentes (0,13 MB), mantidos | — |
 | 02/01/2027 | conjunto pós-B4 | `volume-bronze-20270102b` no `E:` pela rota do WSL (bind do `E:` preso no Docker): 86.000 arquivos, 20,95 GB, 5 fatias, conferidos contra as somas lidas no volume; cobre a Bronze comprimida e o que a O3 promoveu até então | `docs-local/retencao/b4-20270102/` |
 | 02/01/2027 | incremental c | `volume-bronze-20270102c`: 2.513 arquivos (158 MB) promovidos pela O3 depois do conjunto pós-B4, conferidos; os 86.000 anteriores sem mudança | `docs-local/retencao/incremental-20270102c/` |
+| 02/01/2027 | incremental d | `volume-bronze-20270102d`: 600 arquivos (39 MB) da O3, conferidos; o `E:` caiu na releitura, que foi repetida depois de remontar | `docs-local/retencao/incremental-20270102d/` |
 
 Na B3b entraram os oito lotes que a B3 deixou de fora. São eles: `carga-sidra-20261203`, com
 duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do orquestrador;
