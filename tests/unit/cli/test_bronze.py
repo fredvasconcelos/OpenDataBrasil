@@ -1,3 +1,4 @@
+import gzip
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -244,3 +245,67 @@ def test_backup_recusa_raiz_mal_formada(tmp_path: Path) -> None:
         ],
     )
     assert resultado.exit_code != 0
+
+
+def test_comprimir_e_conferir_volume_cli(tmp_path: Path) -> None:
+    raiz = tmp_path / "bronze"
+    raiz.mkdir()
+    conteudo = b'[{"V": "10"}]\n'
+    arquivo = raiz / "dados.json"
+    arquivo.write_bytes(conteudo)
+    sha = sha256(conteudo).hexdigest()
+    lista = tmp_path / "lista.jsonl"
+    lista.write_text(
+        json.dumps({"storage_uri": arquivo.as_uri(), "sha256": sha, "bytes": len(conteudo)}) + "\n"
+    )
+    diario = tmp_path / "diario.jsonl"
+    runner = CliRunner()
+
+    sem_diario = runner.invoke(
+        app, ["bronze", "comprimir", "--lista", str(lista), "--raiz", str(raiz), "--executar"]
+    )
+    assert sem_diario.exit_code != 0
+
+    ensaio = runner.invoke(app, ["bronze", "comprimir", "--lista", str(lista), "--raiz", str(raiz)])
+    assert ensaio.exit_code == 0, ensaio.output
+    assert json.loads(ensaio.output)["por_estado"]["ensaio"] == 1
+    assert arquivo.is_file()
+
+    execucao = runner.invoke(
+        app,
+        [
+            "bronze",
+            "comprimir",
+            "--lista",
+            str(lista),
+            "--raiz",
+            str(raiz),
+            "--diario",
+            str(diario),
+            "--executar",
+        ],
+    )
+    assert execucao.exit_code == 0, execucao.output
+    assert json.loads(execucao.output)["por_estado"]["comprimido"] == 1
+    assert not arquivo.exists()
+    assert gzip.decompress(raiz.joinpath("dados.json.gz").read_bytes()) == conteudo
+
+    somas = tmp_path / "somas.txt"
+    somas.write_text(f"{sha}  dados.json\n")
+    conferencia = runner.invoke(
+        app, ["bronze", "conferir-volume", "--lista", str(somas), "--raiz", str(raiz)]
+    )
+    assert conferencia.exit_code == 0, conferencia.output
+    assert json.loads(conferencia.output)["conferidos"] == 1
+    assert json.loads(conferencia.output)["ok"] is True
+
+    somas_ruins = tmp_path / "somas_ruins.txt"
+    somas_ruins.write_text(f"{'0' * 64}  dados.json\n{sha}  falta.json\n")
+    falha = runner.invoke(
+        app, ["bronze", "conferir-volume", "--lista", str(somas_ruins), "--raiz", str(raiz)]
+    )
+    assert falha.exit_code == 1
+    resumo = json.loads(falha.output)
+    assert resumo["divergentes"] == 1
+    assert resumo["ausentes"] == 1
+    assert resumo["ok"] is False

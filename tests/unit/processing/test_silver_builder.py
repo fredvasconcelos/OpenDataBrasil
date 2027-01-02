@@ -117,6 +117,30 @@ def test_silver_confere_captura_reutilizada_contra_manifesto_e_catalogo(
     assert DeltaTable(resultado.target_uri).version() == resultado.delta_version
 
 
+def test_silver_sidra_le_artefato_gz_sem_manifesto(env: Env) -> None:
+    dataset = "ibge-sidra-4714"
+    env.ingest(dataset)
+    registro = env.ingestion.by_status("stored")[0]
+    original_path = Path(str(registro.storage_uri).removeprefix("file://"))
+    original = original_path.read_bytes()
+    gz_path = original_path.with_name(f"{original_path.name}.gz")
+    gz_path.write_bytes(gzip.compress(original, compresslevel=6, mtime=0))
+    original_path.chmod(0o644)
+    original_path.unlink()
+
+    assert _bronze_bytes(env.registry.current_inputs(dataset)) == len(original)
+    resultado = env.builder.build(dataset)
+    assert resultado.status == "succeeded", resultado.error
+    assert resultado.rows == 99
+
+    # SHA divergente no .gz falha com CorpoDivergenteError mesmo sem pré-conferência.
+    gz_path.write_bytes(gzip.compress(original + b"\n"))
+    recusado = env.builder.build(dataset, force=True)
+    assert recusado.status == "failed"
+    assert "CorpoDivergenteError" in (recusado.error or "")
+    assert DeltaTable(resultado.target_uri).version() == resultado.delta_version
+
+
 def test_rebuild_without_changes_is_skipped(env: Env) -> None:
     env.ingest("ibge-sidra-4714")
     first = env.builder.build("ibge-sidra-4714")

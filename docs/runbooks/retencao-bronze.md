@@ -4,8 +4,9 @@ Decisão e ondas: [ADR-0070](../adr/0070-retencao-da-bronze-capturas-backup-e-co
 Gold e releases: [gold.md](gold.md). Backup do catálogo: [backup.md](backup.md).
 
 Este runbook cobre as capturas em lote da SIDRA integral: como inventariar, registrar no
-catálogo, promover ao volume Bronze com compressão e conferir. Todos os comandos têm ensaio
-por padrão e só gravam com `--executar`.
+catálogo, promover ao volume Bronze com compressão e conferir. Cobre também a compressão dos
+JSON da SIDRA curada já no volume (B4, seção 7) e o backup externo (seção 6). Todos os
+comandos têm ensaio por padrão e só gravam com `--executar`.
 
 ## Onde ficam as coisas
 
@@ -16,6 +17,7 @@ por padrão e só gravam com `--executar`.
 | Recibos de uma chave repetida | `…/<chave>/recibos/<lote-slug>/` no destino |
 | Índice do lote | `data/logs/<lote>/captura-localizadores.json` (caminho antigo → destino, SHA) |
 | Registro no catálogo | `operations.bronze_blob` (um por conteúdo) e `operations.bronze_capture` (um por partição capturada), migração 0008 |
+| SIDRA curada (B4) | `/lakehouse/bronze/ibge-sidra/<dataset>/<snapshot>/<nome>.json.gz`; o `storage_uri` de `operations.bronze_artifact` continua `<nome>.json`, e a forma guardada fica em `operations.bronze_blob`. A quarentena (`…/quarantine/…`) fica sem compressão |
 | Backup externo (B5) | HD externo `E:` (exFAT), em `E:\OpenDataBrasil-arquivo\bronze-b5\<conjunto>\`, no WSL `/mnt/e/OpenDataBrasil-arquivo/bronze-b5/` |
 
 `<chave>` é o `partition_sha256` da partição (o nome da pasta). `<N>` é o número da tabela,
@@ -31,7 +33,8 @@ mesmo quando a pasta de origem se chama `t8159-vars-b5b3fd55` ou `t2609-history`
 - O JSON não é reserializado: comprimem-se os bytes exatos (gzip do Python, nível 6,
   `mtime=0`, determinístico).
 - Só se comprime **lote integrado** (§2.3.3). Lote em captura, sem conciliação ou da fila do
-  orquestrador fica como está.
+  orquestrador fica como está. Na Bronze curada, só o artefato `stored` do catálogo; DBC, ZIP,
+  Parquet e a quarentena não recebem gzip.
 - `data/logs` não é descartável enquanto guardar originais. A segunda cópia da Bronze fica
   no HD externo (seção 6); desde a B6 não há `backups/bronze/` no SSD. Um lote novo só deixa
   de ter cópia única quando entra num conjunto conferido no `E:`.
@@ -197,9 +200,27 @@ Instalado pelo mantenedor em 02/01/2027; para desfazer, apague os dois arquivos.
 `/e/OpenDataBrasil-arquivo/bronze-b5` dentro do contêiner. Se o disco cair enquanto um
 contêiner usa um caminho, o Docker Desktop guarda uma entrada velha desse caminho e recusa o
 bind depois ("error while creating mount source path … file exists"), mesmo com o WSL já
-remontado. Nesse caso, monte outro caminho do disco (a raiz ou o pai); a entrada só some ao
-reiniciar o Docker Desktop, o que pede o ok do mantenedor. O caminho
-`/run/desktop/mnt/host/e` **não** é o HD: ele cria uma pasta vazia na VM do Docker.
+remontado. Em 02/01/2027, depois de uma segunda queda, a raiz `/mnt/e` e a subpasta
+`/mnt/e/OpenDataBrasil-arquivo` ficaram presas também: conte com **nenhum** bind do `E:` até
+reiniciar o Docker Desktop, o que pede o ok do mantenedor e derruba os contêineres de todas
+as sessões. O caminho `/run/desktop/mnt/host/e` **não** é o HD: ele cria uma pasta vazia na
+VM do Docker.
+
+**Sem bind do `E:`: gravar pelo WSL.** O volume não é visível no WSL, mas o `E:` é. Sem
+reiniciar nada:
+
+1. Some cada arquivo do volume lendo o próprio volume (`find … | xargs sha256sum` num
+   contêiner com o volume `:ro`), sem os temporários `tmp*` de uma promoção em curso.
+2. Transmita exatamente esses arquivos por `tar` na saída padrão (`docker run -i … tar -cf -
+   --no-recursion -T -`) para uma cópia temporária no SSD (`backups/tmp-…`) e confira a cópia
+   com `sha256sum -c` contra as somas do passo 1.
+3. Grave e releia o conjunto com o `.venv` do checkout (`odb bronze backup-gravar --raiz
+   bronze=<cópia>` e `backup-conferir`), usando como lista esperada as somas do passo 1. A
+   conferência prova que o conjunto é o volume, mesmo passando pela cópia.
+4. Apague a cópia temporária.
+
+O roteiro de 02/01/2027 está em `docs-local/retencao/b4-20270102/` (`somas-volume-pos-b4.txt`,
+`esperados-pos-b4.jsonl`).
 
 **Comandos** (imagem com a V4, código montado como na seção de ambiente, `-v /mnt/e:/e`;
 abaixo, `/externo` é `/e/OpenDataBrasil-arquivo/bronze-b5`):
@@ -236,9 +257,42 @@ evidências confirmou que cada arquivo tinha cópia com o mesmo SHA no conjunto 
 catálogo não tinha localizador para essa pasta. A lista dos arquivos apagados ficou em
 `b6-lista-antes-remocao.tsv`.
 
+## 7. SIDRA curada no volume (B4)
+
+Os JSON da SIDRA curada (`ibge-sidra/`, um arquivo por partição e snapshot, do framework de
+ingestão) não têm `capture.json`. A forma guardada é `<nome>.json.gz` ao lado do nome
+registrado; o original sai só depois de o gzip estar gravado, sincronizado, relido e
+conferido pelo SHA do catálogo.
+
+```bash
+# lista: cada artefato stored da SIDRA curada, do catálogo (só leitura)
+psql … -Atc "SELECT json_build_object('storage_uri',storage_uri,'sha256',checksum_sha256,
+  'bytes',file_size_bytes) FROM operations.bronze_artifact WHERE ingestion_status='stored'
+  AND storage_uri LIKE 'file:///lakehouse/bronze/ibge-sidra/%' AND storage_uri LIKE '%.json'"
+# ensaio (volume :ro): confere o SHA e mede o gzip em memória
+odb bronze comprimir --lista /b4/lista-b4.jsonl --raiz /lakehouse/bronze
+# grava .gz, remove o original e anota cada item no diário (retomável)
+odb bronze comprimir --lista … --raiz /lakehouse/bronze --diario /b4/diario-b4.jsonl --executar
+# conferência independente: todo artefato stored do volume, original ou .gz
+odb bronze conferir-volume --lista /b4/stored-volume.sha256 --raiz /lakehouse/bronze
+```
+
+Rodar o mesmo `comprimir` de novo (sem `--executar`) dá `ja_comprimido` para cada item e é a
+releitura integral. Depois, grave o diário em `operations.bronze_blob` (`stored_as = gzip`,
+`stored_sha256`, `stored_bytes`, `locator_primary` com o `.gz`, `verified_at`) numa
+transação, contando antes quantos SHAs já existem (em 02/01/2027, nenhum). Um
+`<nome>.json.gz.parcial` que sobre de uma queda faz o comando parar: confira e apague à mão
+antes de retomar. O `backup.sh --verify` usa o mesmo `conferir-volume`
+([backup.md](backup.md)).
+
 ## Como os leitores acham um corpo
 
-`abrir_corpo(pasta)` é a única porta de leitura (`sidra_batch`, Silver, scripts de carga):
+`abrir_artefato(caminho, sha256_esperado=…)` lê um artefato da Bronze curada: o original se
+existir, senão o `<nome>.gz` ao lado, e confere o SHA-256 do catálogo. A Silver
+(`sidra_observation`), o inventário B0 e o `conferir-volume` passam por ela.
+
+`abrir_corpo(pasta)` é a única porta de leitura das capturas em lote (`sidra_batch`, Silver,
+scripts de carga):
 
 1. Há `values.json` ou `values.json.gz` na pasta: lê e confere contra o `capture.json` dela.
 2. Só há recibos: sobe até 6 níveis procurando `captura-localizadores.json`, acha a entrada da
@@ -273,12 +327,14 @@ descomprima o `values.json.gz` do destino para `values.json` na pasta de origem,
 SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 `abrir_corpo` usa a origem primeiro.
 
-## Ondas pendentes
+## Rotina depois das ondas
 
-| Onda | Condição | Observação |
-|---|---|---|
-| B4 | perfil por fonte | compressão dos JSON já no volume Bronze (SIDRA curada); DBC, ZIP e Parquet não recebem gzip |
-| B7 | registro com localizadores | deduplicação das partições repetidas na origem, mantendo os recibos |
+As ondas B0 a B7 terminaram em 02/01/2027. Fica a rotina:
+
+- lote promovido depois do último conjunto do volume no `E:` tem **cópia única** até entrar
+  num conjunto novo (`volume-bronze-AAAAMMDD<letra>`), gravado e relido como na seção 6;
+- os recibos de `data/logs` de um lote fechado entram num conjunto de recibos novo;
+- a compressão (seção 7) vale para a SIDRA curada nova que entrar como `stored`.
 
 ## Histórico
 
@@ -292,6 +348,9 @@ SHA contra o `capture.json` e mantenha o índice e o destino. Com corpo local, o
 | 02/01/2027 | órfãs | 67 `values.json` sem `capture.json` classificados; 42 repetidas removidas (119,5 MB), 25 mantidas (ver abaixo) | `docs-local/retencao/orfas-20270101/` |
 | 02/01/2027 | B5 | três conjuntos no `E:`: volume Bronze (85.724 arquivos, 74,2 GB, 18 fatias, 15 min), recibos de `data/logs` (61.783 arquivos e 3.537 links, sem os dois lotes em captura) e dumps do catálogo (57 arquivos). Releitura integral sem divergência, 37.500 registros do catálogo conferidos, restauração das 8 fontes; os 13.206 arquivos de `backups/bronze/` cobertos | `docs-local/retencao/b5-20270102/` |
 | 02/01/2027 | B6 | `backups/bronze/` removido do SSD (13.206 arquivos, 70,0 GB), todos com cópia idêntica no `E:`; WSL 858 → 928 GB livres | `docs-local/retencao/b5-20270102/` (`b6-*`) |
+| 02/01/2027 | B4 | 10.495 JSON `stored` da SIDRA curada: 54,4 → 1,12 GB (−97,9 %), 0 ausente, 0 divergente; releitura integral e 13.253 artefatos `stored` do volume conferidos; +10.495 linhas gzip em `bronze_blob`; 64 da quarentena sem compressão. `ibge-sidra/` de 52,0 para 1,2 GB | `docs-local/retencao/b4-20270102/` |
+| 02/01/2027 | B7 | encerrada sem remoção: a B3 já guardava só os recibos das 128 repetidas na mesma chave; restam 5 conteúdos iguais entre tabelas diferentes (0,13 MB), mantidos | — |
+| 02/01/2027 | conjunto pós-B4 | `volume-bronze-20270102b` no `E:` pela rota do WSL (bind do `E:` preso no Docker): 86.000 arquivos, 20,95 GB, 5 fatias, conferidos contra as somas lidas no volume; cobre a Bronze comprimida e o que a O3 promoveu até então | `docs-local/retencao/b4-20270102/` |
 
 Na B3b entraram os oito lotes que a B3 deixou de fora. São eles: `carga-sidra-20261203`, com
 duas partições da 6819 impedidas por publicar texto; os cinco lotes aceitos do orquestrador;

@@ -11,9 +11,12 @@ from odb_ingestion.corpo import (
     CorpoAmbiguoError,
     CorpoAusenteError,
     CorpoDivergenteError,
+    abrir_artefato,
     abrir_corpo,
     caminho_corpo,
+    caminho_guardado,
     corpo_existe,
+    tamanho_artefato,
 )
 
 ORIGINAL = '[  {"V": "1.2300", "Nome": "São Paulo"} ]\r\n'.encode()
@@ -166,3 +169,61 @@ def test_indice_sem_entrada_ou_fora_do_alcance(tmp_path: Path) -> None:
     )
     with pytest.raises(CorpoAusenteError):
         abrir_corpo(pasta)
+
+
+def test_abrir_e_tamanho_artefato_original_gz_e_ambos(tmp_path: Path) -> None:
+    caminho = tmp_path / "dados.json"
+    gz = tmp_path / "dados.json.gz"
+
+    with pytest.raises(CorpoAusenteError):
+        caminho_guardado(caminho)
+    with pytest.raises(CorpoAusenteError):
+        abrir_artefato(caminho, sha256_esperado=SHA)
+    with pytest.raises(CorpoAusenteError):
+        tamanho_artefato(caminho)
+
+    # Só o .gz, sem manifesto.
+    gz.write_bytes(gzip.compress(ORIGINAL))
+    assert caminho_guardado(caminho) == gz
+    assert abrir_artefato(caminho, sha256_esperado=SHA) == ORIGINAL
+    assert tamanho_artefato(caminho) == len(ORIGINAL)
+
+    # Com os dois presentes (janela da compressão), prioriza o original.
+    caminho.write_bytes(ORIGINAL)
+    gz.write_bytes(b"nao usado")
+    assert caminho_guardado(caminho) == caminho
+    assert abrir_artefato(caminho, sha256_esperado=SHA) == ORIGINAL
+    assert tamanho_artefato(caminho) == len(ORIGINAL)
+
+    # Só o original.
+    gz.unlink()
+    assert caminho_guardado(caminho) == caminho
+    assert abrir_artefato(caminho, sha256_esperado=SHA) == ORIGINAL
+    assert tamanho_artefato(caminho) == len(ORIGINAL)
+
+
+def test_abrir_artefato_recusa_sha_divergente_e_gzip_truncado(tmp_path: Path) -> None:
+    caminho = tmp_path / "dados.json"
+    gz = tmp_path / "dados.json.gz"
+
+    caminho.write_bytes(ORIGINAL)
+    with pytest.raises(CorpoDivergenteError):
+        abrir_artefato(caminho, sha256_esperado="0" * 64)
+    caminho.unlink()
+
+    gz.write_bytes(gzip.compress(ORIGINAL))
+    with pytest.raises(CorpoDivergenteError):
+        abrir_artefato(caminho, sha256_esperado="0" * 64)
+
+    gz.write_bytes(gzip.compress(ORIGINAL)[:-5])
+    with pytest.raises(CorpoDivergenteError, match="gzip inválido"):
+        abrir_artefato(caminho, sha256_esperado=SHA)
+    with pytest.raises(CorpoDivergenteError, match="gzip inválido"):
+        tamanho_artefato(caminho)
+
+
+def test_tamanho_artefato_descompacta_em_fluxo_acima_de_um_bloco(tmp_path: Path) -> None:
+    caminho = tmp_path / "grande.json"
+    conteudo = b"[" + b"0123456789" * 200_000 + b"]"
+    caminho.with_name("grande.json.gz").write_bytes(gzip.compress(conteudo))
+    assert tamanho_artefato(caminho) == len(conteudo)

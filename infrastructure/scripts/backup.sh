@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Backup da Bronze e do catálogo PostgreSQL (runbook público: docs/runbooks/backup.md).
+# Backup do catálogo PostgreSQL e conferência opcional da Bronze (docs/runbooks/backup.md).
 #
-# Só a Bronze e o catálogo entram no backup: a Silver e a Gold são reconstruídas a
-# partir deles com o código do Git (`odb silver build`, `odb gold build`).
+# Desde a B6 da ADR-0070, este script não copia mais a Bronze para backups/bronze no
+# mesmo SSD. O backup externo da Bronze é feito com `odb bronze backup-gravar` no HD
+# externo (runbook docs/runbooks/retencao-bronze.md, seção 6).
 #
 # Destino: ODB_BACKUP_DIR (no .env ou no ambiente); padrão: ./backups na raiz do
-# projeto, fora do Git. Pode apontar para outro disco ou para uma montagem de
-# armazenamento de objetos, sem mudar o script.
+# projeto, fora do Git.
 #
 # Uso:
-#   infrastructure/scripts/backup.sh            # Bronze (incremental) + catálogo
-#   infrastructure/scripts/backup.sh --verify   # também confere o SHA-256 de cada
-#                                               # artefato contra o catálogo
+#   infrastructure/scripts/backup.sh            # dump do catálogo
+#   infrastructure/scripts/backup.sh --verify   # também confere os artefatos stored no
+#                                               # volume Bronze (original ou .gz)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -42,7 +42,7 @@ PG_USER="$(env_value POSTGRES_USER)"; PG_USER="${PG_USER:-postgres}"
 PG_DB="$(env_value POSTGRES_DB)"; PG_DB="${PG_DB:-odb}"
 STAMP="$(date -u +%Y%m%dt%H%M%Sz)"
 
-mkdir -p "$DEST/bronze" "$DEST/catalog"
+mkdir -p "$DEST/catalog"
 echo "destino: $DEST"
 
 # 1. Catálogo: dump no formato custom (pg_restore), com retenção dos últimos $KEEP.
@@ -52,7 +52,7 @@ mv "$DUMP.part" "$DUMP"
 echo "catálogo: $(basename "$DUMP") ($(du -h "$DUMP" | cut -f1))"
 ls -1t "$DEST"/catalog/odb-*.dump | tail -n +"$((KEEP + 1))" | xargs -r rm --
 
-# Lista dos artefatos guardados e seus SHA-256, lida antes da cópia (ver o passo 3).
+# Lista dos artefatos guardados e seus SHA-256, lida antes da conferência (ver o passo 2).
 LIST="$DEST/catalog/checksums-$STAMP.txt"
 trap 'rm -f "$LIST"' EXIT
 if [ "$VERIFY" = 1 ]; then
@@ -61,17 +61,11 @@ if [ "$VERIFY" = 1 ]; then
        FROM operations.bronze_artifact WHERE ingestion_status = 'stored'" > "$LIST"
 fi
 
-# 2. Bronze: cópia incremental. Os artefatos são imutáveis (§6.5), então o que já
-#    está no destino não é copiado de novo nem sobrescrito.
-docker run --rm --user "$(id -u):$(id -g)" \
-  -v "${PROJECT}_lake_bronze:/src:ro" -v "$DEST/bronze:/dst" \
-  --entrypoint sh "$IMAGE" -c 'cp -a --no-clobber /src/. /dst/ && \
-    echo "bronze: $(find /src -type f | wc -l) arquivos na origem, $(find /dst -type f | wc -l) no backup ($(du -sh /dst | cut -f1))"'
-
-# 3. Conferência opcional: SHA-256 de cada artefato contra o catálogo. A lista foi
-#    lida antes da cópia; artefatos gravados depois (carga em andamento) entram na
-#    conferência do próximo backup.
+# 2. Conferência opcional: lê cada artefato stored no próprio volume (original ou .gz)
+#    e compara o SHA-256 do conteúdo com o catálogo. Artefatos gravados depois da lista
+#    entram na conferência da próxima execução.
 if [ "$VERIFY" = 1 ]; then
-  docker run --rm --user "$(id -u):$(id -g)" -v "$DEST/bronze:/dst:ro" -v "$LIST:/list:ro" \
-    -w /dst --entrypoint sh "$IMAGE" -c 'sha256sum --quiet -c /list && echo "conferência: $(wc -l < /list) artefatos com o SHA-256 do catálogo"'
+  docker run --rm --user "$(id -u):$(id -g)" \
+    -v "${PROJECT}_lake_bronze:/src:ro" -v "$LIST:/list:ro" \
+    --entrypoint odb "$IMAGE" bronze conferir-volume --lista /list --raiz /src
 fi

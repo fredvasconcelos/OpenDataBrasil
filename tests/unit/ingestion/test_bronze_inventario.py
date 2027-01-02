@@ -308,3 +308,60 @@ def test_inventario_aceita_gzip_anterior_ao_campo_stored_as(tmp_path: Path) -> N
     (artefato,) = _jsonl(saida / "artefatos.jsonl")
     assert artefato["sha_conferido"] is True
     assert artefato["stored_sha256"] == sha256(corpo.read_bytes()).hexdigest()
+
+
+def test_inventario_volume_gz_sem_original_e_com_os_dois(tmp_path: Path) -> None:
+    bronze, saida = tmp_path / "bronze", tmp_path / "saida"
+    conteudo_a = b'[{"V": "1"}]'
+    conteudo_b = b'[{"V": "2"}]'
+    gz_bytes_a = gzip.compress(conteudo_a, compresslevel=6, mtime=0)
+    snap_a = Path("ibge-sidra/ibge-sidra-1/20261230t000000z-1234abcd")
+    snap_b = Path("ibge-sidra/ibge-sidra-2/20261230t000000z-1234abcd")
+    so_gz = _gravar(bronze / snap_a / "dados.json.gz", gz_bytes_a)
+    original_b = _gravar(bronze / snap_b / "dados.json", conteudo_b)
+    _gravar(bronze / snap_b / "dados.json.gz", gzip.compress(b"ignorado"))
+
+    inventariar(capturas=[], bronze=bronze, saida=saida, conferir_sha=True)
+
+    artefatos = {a["dataset_id"]: a for a in _jsonl(saida / "artefatos.jsonl")}
+    assert artefatos.keys() == {"ibge-sidra-1", "ibge-sidra-2"}
+    assert artefatos["ibge-sidra-1"] == {
+        "source_id": "ibge-sidra",
+        "dataset_id": "ibge-sidra-1",
+        "capture_key": "20261230t000000z-1234abcd/dados.json",
+        "sha256": sha256(conteudo_a).hexdigest(),
+        "size_bytes": len(conteudo_a),
+        "stored_as": "gzip",
+        "stored_sha256": sha256(gz_bytes_a).hexdigest(),
+        "stored_bytes": len(gz_bytes_a),
+        "locator_primary": str(so_gz),
+        "locator_backup": None,
+        "origem": {},
+        "lote": None,
+        "integrado": None,
+        "sha_conferido": True,
+        "recibos": [],
+    }
+    assert artefatos["ibge-sidra-2"]["stored_as"] == "original"
+    assert artefatos["ibge-sidra-2"]["locator_primary"] == str(original_b)
+    assert artefatos["ibge-sidra-2"]["sha256"] == sha256(conteudo_b).hexdigest()
+
+
+def test_inventario_volume_gz_truncado_falha(tmp_path: Path) -> None:
+    bronze = tmp_path / "bronze"
+    snap = Path("ibge-sidra/ibge-sidra-1/20261230t000000z-1234abcd")
+    _gravar(bronze / snap / "dados.json.gz", gzip.compress(b"[1, 2, 3]")[:-5])
+    with pytest.raises(InventarioInvalidoError, match="Gzip inválido"):
+        inventariar(capturas=[], bronze=bronze, saida=tmp_path / "saida")
+
+
+def test_inventario_volume_gz_original_da_fonte_segue_como_artefato(tmp_path: Path) -> None:
+    bronze = tmp_path / "bronze"
+    snap = Path("cgu-arquivos/cgu-1/20261230t000000z-1234abcd")
+    fisico = gzip.compress(b"a;b\n1;2\n", mtime=0)
+    _gravar(bronze / snap / "dados.csv.gz", fisico)
+    inventariar(capturas=[], bronze=bronze, saida=tmp_path / "saida", conferir_sha=True)
+    (artefato,) = _jsonl(tmp_path / "saida" / "artefatos.jsonl")
+    assert artefato["capture_key"] == "20261230t000000z-1234abcd/dados.csv.gz"
+    assert artefato["stored_as"] == "original"
+    assert artefato["sha256"] == sha256(fisico).hexdigest()

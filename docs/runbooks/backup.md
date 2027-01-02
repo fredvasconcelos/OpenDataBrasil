@@ -14,18 +14,25 @@ Decisão do mantenedor (2026-11-13, pontos 2 e 20 do relatório de pontos críti
 ## Fazer o backup
 
 ```bash
-infrastructure/scripts/backup.sh            # catálogo + Bronze (incremental)
-infrastructure/scripts/backup.sh --verify   # e confere o SHA-256 de cada artefato
+infrastructure/scripts/backup.sh            # dump do catálogo
+infrastructure/scripts/backup.sh --verify   # e confere os artefatos stored no volume Bronze
 ```
 
 O script:
 
 1. grava o dump do catálogo em `catalog/odb-<instante>.dump` (`pg_dump -Fc`) e mantém
    os 14 mais recentes (`ODB_BACKUP_KEEP_DUMPS`);
-2. copia a Bronze para `bronze/`. É incremental: os artefatos são imutáveis (§6.5), e o
-   que já está no destino não é copiado de novo nem sobrescrito;
-3. com `--verify`, confere o SHA-256 de cada artefato guardado (`ingestion_status =
-   'stored'`) contra o catálogo. Uma divergência faz o script falhar.
+2. com `--verify`, gera a lista dos artefatos guardados (`ingestion_status = 'stored'`)
+   a partir do catálogo e roda `odb bronze conferir-volume` contra o volume Bronze
+   montado em modo somente leitura, aceitando tanto o arquivo original quanto a forma
+   `.gz` ao lado (B4 da ADR-0070). Uma ausência ou divergência faz o script falhar;
+3. não copia mais a Bronze para `backups/bronze/`: essa pasta foi removida na B6 da
+   ADR-0070 por ficar no mesmo SSD do volume.
+
+> **Retenção e backup externo da Bronze:** o backup em outro meio agora é feito com
+> `odb bronze backup-gravar` no HD externo, com manifesto e conferência integral. Veja
+> [retencao-bronze.md](retencao-bronze.md) (§6) e a
+> [ADR-0070](../adr/0070-retencao-da-bronze-capturas-backup-e-compressao.md).
 
 **Quando rodar:** no fim de cada ciclo de atualização ([atualizacao.md](atualizacao.md)),
 depois da ingestão e antes de ativar o release. Rode com `--verify` ao menos uma vez
@@ -40,9 +47,9 @@ docker compose up -d postgres
 # 1. Catálogo (o dump mais recente):
 docker compose exec -T postgres pg_restore -U postgres -d odb --clean --if-exists \
   < backups/catalog/odb-<instante>.dump
-# 2. Bronze, de volta ao volume:
-docker run --rm -v opendatabrasil_lake_bronze:/dst -v "$PWD/backups/bronze:/src:ro" \
-  --entrypoint sh opendatabrasil/odb:dev -c 'cp -a /src/. /dst/'
+# 2. Bronze, a partir do conjunto externo no HD (ver retencao-bronze.md §6):
+odb bronze backup-restaurar --conjunto /externo/volume-bronze-<instante> \
+  --prefixo bronze/ --alvo /lakehouse/bronze
 # 3. Silver e Gold a partir da Bronze, e o release:
 docker compose --profile data run --rm worker odb silver build --all
 docker compose --profile data run --rm worker odb gold build

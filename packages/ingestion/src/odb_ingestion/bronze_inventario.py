@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import re
+import zlib
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
@@ -288,10 +289,25 @@ def _capturas(
     return artefatos, derivados, promovidas
 
 
+def _ler_sha_tamanho_gzip(caminho: Path) -> tuple[str, int]:
+    """Descompacta em fluxo para obter o SHA-256 e o tamanho do conteúdo original."""
+    digest = hashlib.sha256()
+    tamanho = 0
+    try:
+        with gzip.open(caminho, "rb") as fluxo:
+            while bloco := fluxo.read(1024 * 1024):
+                digest.update(bloco)
+                tamanho += len(bloco)
+    except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
+        raise InventarioInvalidoError(f"Gzip inválido ou incompleto em {caminho}") from exc
+    return digest.hexdigest(), tamanho
+
+
 def _volume(raiz: Path, arquivos: list[_Arquivo], conferir_sha: bool) -> list[_Artefato]:
     artefatos = []
     particoes: dict[Path, list[_Arquivo]] = defaultdict(list)
     recibos: dict[Path, list[Path]] = defaultdict(list)
+    originais = {arquivo.caminho for arquivo in arquivos}
     for arquivo in arquivos:
         relativo = arquivo.caminho.relative_to(raiz)
         pastas = relativo.parts[:-1]
@@ -309,6 +325,29 @@ def _volume(raiz: Path, arquivos: list[_Arquivo], conferir_sha: bool) -> list[_A
         if len(pastas) == _PASTAS_QUARENTENA and pastas[2] == QUARANTINE_DIR:
             pastas = (*pastas[:2], pastas[3])
         if len(pastas) == _PASTAS_VOLUME and _SNAPSHOT.fullmatch(pastas[2]):
+            # Só o JSON que a B4 comprimiu; um .gz original de outra fonte segue como artefato.
+            if relativo.name.endswith(".json.gz"):
+                original = arquivo.caminho.with_name(relativo.name.removesuffix(".gz"))
+                if original in originais:
+                    # Janela da compressão (B4): inventaria o original e ignora o .gz ao lado.
+                    continue
+                sha_fisico = sha256_file(arquivo.caminho)
+                sha, tamanho = _ler_sha_tamanho_gzip(arquivo.caminho)
+                artefatos.append(
+                    _Artefato(
+                        arquivo,
+                        pastas[0],
+                        pastas[1],
+                        Path(*relativo.parts[2:-1], original.name).as_posix(),
+                        sha,
+                        tamanho,
+                        "gzip",
+                        sha_fisico,
+                        True,
+                        {},
+                    )
+                )
+                continue
             sha = sha256_file(arquivo.caminho)
             artefatos.append(
                 _Artefato(

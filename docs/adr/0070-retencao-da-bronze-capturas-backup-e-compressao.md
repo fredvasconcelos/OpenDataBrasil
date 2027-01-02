@@ -1,6 +1,6 @@
 # ADR-0070 — Retenção da Bronze: capturas, backup e compressão
 
-Estado: **aprovada pelo mantenedor em 31/12/2026, com D1–D4 como propostas (gzip, volume Bronze, disco externo a indicar, comprimir antes do backup); B0, B1, B2 e B3 executadas em 01/01/2027, B5 e B6 em 02/01/2027 (ver §3); D3 respondida: o E:; B4 e B7 pendentes.**
+Estado: **aprovada pelo mantenedor em 31/12/2026, com D1–D4 como propostas (gzip, volume Bronze, disco externo a indicar, comprimir antes do backup); B0, B1, B2 e B3 executadas em 01/01/2027, B5, B6, B4 e B7 em 02/01/2027 (ver §3); D3 respondida: o E:. Ondas concluídas.**
 Relacionadas: ADR-0069 (retenção da Gold), auditoria de 13/12
 (`docs/relatorios/2026-12-13-auditoria-copias-armazenamento.md`, §4 e §6), proposta de
 armazenamento de 13/12 (`docs/architecture/proposta-otimizacao-armazenamento-2026-12-13.md`,
@@ -114,7 +114,7 @@ Três riscos:
 | B1 | Sai o temporário da 4412; sai `captura/*/lakehouse` dos lotes integrados na `integrado/` | ≈7,8 GB | B0 sem pendência; registro da falha preservado |
 | B2 | Piloto de compressão num lote: medir a taxa, ler pela Silver, conferir SHA e tempo | — | `abrir_corpo` com testes |
 | B3 | Capturas promovidas ao volume Bronze e comprimidas, lote a lote | ≈150 GB | B2 aprovado; SHA conferido por partição |
-| B4 | Compressão dos JSON do volume Bronze, por fonte medida | até ≈45 GB | perfil por fonte |
+| B4 | Compressão dos JSON do volume Bronze, por fonte medida | até ≈45 GB (medido: 53,3 GB) | perfil por fonte |
 | B5 | Backup completo da Bronze comprimida em disco externo, com teste de restauração | — | destino disponível (D3) |
 | B6 | Sai `backups/bronze/` do SSD | ≈66 GB | B5 verificado |
 | B7 | Deduplicação das 57 partições repetidas, mantendo os recibos | ≈0,5 GB | registro com localizadores |
@@ -148,6 +148,22 @@ conjunto com o mesmo SHA, e uma restauração por fonte (8 fontes) voltou confer
 corpos SIDRA lidos pelo `abrir_corpo`. Os 13.206 arquivos de `backups/bronze/` (70,0 GB) têm
 cópia idêntica no E:. Com a aprovação do mantenedor, a **B6** apagou essa pasta no mesmo dia
 (70,0 GB), e cada original segue em dois meios: o volume no SSD e o HD externo.
+
+Ainda em 02/01/2027, a **B4** comprimiu os JSON da SIDRA curada. O perfil por fonte mostrou
+que só a `ibge-sidra` tem JSON no volume: DATASUS, CGU, GeoFTP e as demais fontes guardam
+DBC, ZIP, XLSX e CSV pequenos, e ficaram de fora. Antes, a Silver (`sidra_observation`), o
+inventário B0 e o `backup.sh --verify` passaram a ler pela função `abrir_artefato`, que aceita
+o original ou o `<nome>.gz` ao lado e confere o SHA do catálogo; o `storage_uri` de
+`operations.bronze_artifact` não mudou. O comando `odb bronze comprimir` tratou os 10.495
+artefatos `stored`: 54,4 GB viraram 1,12 GB (−97,9 %), sem ausência nem divergência, e a
+releitura integral e a conferência dos 13.253 artefatos `stored` do volume passaram. A forma
+guardada foi registrada em `operations.bronze_blob`. Os 64 JSON em quarentena (86 MB) ficaram
+como estão. O original de cada um segue no conjunto da B5 no E:.
+
+A **B7** não tinha mais o que fazer em escala. A B3 já havia guardado só os recibos das 128
+partições repetidas na mesma chave. Sobraram 5 conteúdos iguais em tabelas diferentes
+(por exemplo, 6415 e 7436), 0,13 MB no total. Eles ficam como estão, porque apontar uma
+tabela para a pasta de outra criaria uma indireção sem ganho (§2.5).
 
 ## 4. Decisões para o mantenedor
 

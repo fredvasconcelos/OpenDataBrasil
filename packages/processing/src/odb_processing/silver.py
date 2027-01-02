@@ -38,7 +38,7 @@ from odb_ingestion.bronze import sha256_file
 from odb_ingestion.config import ConfigError, DatasetConfig, SourceCatalog
 from odb_ingestion.connectors.http_periodic import CsvContract, HttpPeriodicConnector
 from odb_ingestion.connectors.sidra import SidraConnector, SidraParams, shared_table_partition
-from odb_ingestion.corpo import NOMES_CORPO, abrir_corpo
+from odb_ingestion.corpo import NOMES_CORPO, abrir_artefato, abrir_corpo, tamanho_artefato
 from odb_lakehouse import DeltaReader, DeltaWriter
 from odb_processing import contas
 from odb_processing.contas_layout import (
@@ -125,17 +125,19 @@ def _bronze_bytes(inputs: Sequence[SilverInput]) -> int:
         path = Path(uri_to_local_path(item.storage_uri))
         if path.name in NOMES_CORPO:
             total += int(json.loads((path.parent / "capture.json").read_bytes())["bytes"])
+        elif not path.is_file() and path.with_name(f"{path.name}.gz").is_file():
+            total += tamanho_artefato(path)
         else:
             total += path.stat().st_size
     return total
 
 
 def _ler_sidra(item: SilverInput) -> bytes:
-    """Uma entrada reutilizada por SHA pode apontar para uma captura de lote."""
+    """Lê uma captura de lote (com manifesto) ou um artefato SIDRA (original ou ``.gz``)."""
     path = Path(uri_to_local_path(item.storage_uri))
     if path.name in NOMES_CORPO:
         return abrir_corpo(path.parent, sha256_esperado=item.checksum_sha256)
-    return path.read_bytes()
+    return abrir_artefato(path, sha256_esperado=item.checksum_sha256)
 
 
 def _period_of(item: SilverInput) -> str:
@@ -488,7 +490,10 @@ class SilverBuilder:
         transformer = self.transformer(dataset)
         for item in inputs:
             path = Path(uri_to_local_path(item.storage_uri))
-            if transformer == "sidra_observation" and path.name in NOMES_CORPO:
+            if transformer == "sidra_observation" and (
+                path.name in NOMES_CORPO
+                or (not path.is_file() and path.with_name(f"{path.name}.gz").is_file())
+            ):
                 # O SHA do catálogo é do original. Conferi-lo na leitura, antes do parser.
                 continue
             if not path.is_file() or sha256_file(path) != item.checksum_sha256:

@@ -144,3 +144,36 @@ def abrir_corpo(diretorio: Path, *, sha256_esperado: str | None = None) -> bytes
     if sha256_esperado is not None:
         _conferir(caminho, sha256_esperado, obtido)
     return conteudo
+
+
+def caminho_guardado(caminho: Path) -> Path:
+    """Devolve o original se existir; senão ``<nome>.gz`` ao lado; senão erro."""
+    if caminho.is_file():
+        return caminho
+    comprimido = caminho.with_name(f"{caminho.name}.gz")
+    if comprimido.is_file():
+        return comprimido
+    raise CorpoAusenteError(f"Artefato ausente: {caminho} (nem {comprimido.name})")
+
+
+def abrir_artefato(caminho: Path, *, sha256_esperado: str) -> bytes:
+    """Lê o artefato (original ou ``.gz``) sem manifesto e confere o SHA-256 do conteúdo."""
+    guardado = caminho_guardado(caminho)
+    conteudo = _ler_gzip(guardado, {}) if guardado != caminho else guardado.read_bytes()
+    _conferir(guardado, sha256_esperado, hashlib.sha256(conteudo).hexdigest())
+    return conteudo
+
+
+def tamanho_artefato(caminho: Path) -> int:
+    """Tamanho do conteúdo original (descompactando o ``.gz`` em fluxo quando necessário)."""
+    guardado = caminho_guardado(caminho)
+    if guardado == caminho:
+        return guardado.stat().st_size
+    total = 0
+    try:
+        with gzip.open(guardado, "rb") as fluxo:
+            while bloco := fluxo.read(1024 * 1024):
+                total += len(bloco)
+    except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
+        raise CorpoDivergenteError(f"{guardado}: gzip inválido ou incompleto") from exc
+    return total

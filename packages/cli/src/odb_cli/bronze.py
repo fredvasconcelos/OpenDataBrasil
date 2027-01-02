@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from odb_catalog import make_engine
 from odb_catalog.bronze_registro import RegistroInvalidoError, registrar, registrar_promocao
 from odb_common.settings import load_settings
+from odb_common.storage import LakehouseLayout, Layer, StorageError, uri_to_local_path
 from odb_ingestion.bronze_backup import (
     BackupInvalidoError,
     como_dict,
@@ -20,6 +21,12 @@ from odb_ingestion.bronze_backup import (
     gravar_conjunto,
     listar_arquivos,
     restaurar_prefixo,
+)
+from odb_ingestion.bronze_compressao import (
+    CompressaoInvalidaError,
+    comprimir_lista,
+    conferir_volume,
+    relatorio_como_dict,
 )
 from odb_ingestion.bronze_inventario import InventarioInvalidoError, inventariar
 from odb_ingestion.bronze_promocao import PromocaoParticao, RelatorioLote, promover_lote
@@ -249,3 +256,76 @@ def backup_restaurar(
         typer.echo(f"Falha na restauração do backup: {exc}", err=True)
         raise typer.Exit(1) from exc
     typer.echo(json.dumps(como_dict(relatorio), ensure_ascii=False))
+
+
+def _raiz_bronze(raiz: Path | None) -> Path:
+    if raiz is not None:
+        return raiz
+    layout = LakehouseLayout(load_settings().lakehouse_root_uri)
+    return Path(uri_to_local_path(layout.layer_uri(Layer.BRONZE)))
+
+
+@bronze_app.command("comprimir")
+def comprimir(
+    *,
+    lista: Annotated[
+        Path,
+        typer.Option(help="JSONL com storage_uri, sha256 e bytes de cada artefato .json."),
+    ],
+    raiz: Annotated[
+        Path | None,
+        typer.Option(help="Raiz local do volume Bronze (padrão: layout do ambiente)."),
+    ] = None,
+    diario: Annotated[
+        Path | None,
+        typer.Option(help="Diário JSONL (anexado). Obrigatório com --executar."),
+    ] = None,
+    executar: Annotated[
+        bool,
+        typer.Option("--executar", help="Grava os .gz e remove os originais. Sem ele, ensaia."),
+    ] = False,
+    limite: Annotated[
+        int | None,
+        typer.Option(min=0, help="Processa no máximo N itens da lista."),
+    ] = None,
+) -> None:
+    """Comprime em gzip os JSON da Bronze curada listados em JSONL (B4)."""
+    if executar and diario is None:
+        raise typer.BadParameter("--diario é obrigatório com --executar.")
+    try:
+        relatorio = comprimir_lista(
+            lista,
+            raiz=_raiz_bronze(raiz),
+            diario=diario,
+            executar=executar,
+            limite=limite,
+        )
+    except (CompressaoInvalidaError, StorageError, OSError) as exc:
+        typer.echo(f"Falha na compressão da Bronze: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(relatorio_como_dict(relatorio), ensure_ascii=False))
+    if not relatorio.ok:
+        raise typer.Exit(1)
+
+
+@bronze_app.command("conferir-volume")
+def conferir_volume_cmd(
+    *,
+    lista: Annotated[
+        Path,
+        typer.Option(help="Arquivo no formato sha256sum (<sha>  <caminho relativo à raiz>)."),
+    ],
+    raiz: Annotated[
+        Path | None,
+        typer.Option(help="Raiz local do volume Bronze (padrão: layout do ambiente)."),
+    ] = None,
+) -> None:
+    """Confere os artefatos da lista no volume Bronze (original ou .gz)."""
+    try:
+        relatorio = conferir_volume(lista, raiz=_raiz_bronze(raiz))
+    except (CompressaoInvalidaError, StorageError, OSError) as exc:
+        typer.echo(f"Falha na conferência do volume Bronze: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(relatorio_como_dict(relatorio), ensure_ascii=False))
+    if not relatorio.ok:
+        raise typer.Exit(1)
